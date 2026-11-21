@@ -13912,5 +13912,17 @@
         "other": [["count"], " tarefas"]
       }
     ]
-  ]
+  ],
+  "cf1ca506ff89250d": "Erros do provedor",
+  "06e2de68da5e8b79": "Retomar após erros do provedor",
+  "1a8546bc3686d227": "Retoma um turno que falhou por erro de servidor ou de conexão do provedor, até três vezes, após 15 segundos, 1 minuto e 3 minutos.",
+  "616081cb601e0462": "Disponível em servidores Linux, onde os agentes rodam em scopes do systemd.",
+  "6528d742d4475ae2": "Memória que cada agente e os comandos que ele executa podem usar, sem swap, antes que o sistema o pare.",
+  "7a0226b342756348": "Limite de memória dos agentes",
+  "e1f02cc40286d823": "Sem limite",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "d15aae897e1e0bcd": "Dado a cada agente neste escopo, em cada provedor, incluindo os agentes que ele inicia.",
+  "873218f592f8558a": "Instruções permanentes",
+  "fbda18083a6279a9": "Misto. Digite instruções para aplicar a todos os destinos selecionados.",
+  "91fac789c57f3f06": "Fazer merge e deploy quando as verificações passarem. Perguntar antes de reiniciar serviços compartilhados."
 }

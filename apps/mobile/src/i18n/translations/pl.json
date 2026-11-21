@@ -15015,5 +15015,17 @@
         "other": [["count"], " zadania"]
       }
     ]
-  ]
+  ],
+  "cf1ca506ff89250d": "Błędy dostawcy",
+  "06e2de68da5e8b79": "Wznawiaj po błędach dostawcy",
+  "1a8546bc3686d227": "Wznawia turę, która nie powiodła się z powodu błędu serwera lub połączenia dostawcy, maksymalnie trzy razy: po 15 sekundach, 1 minucie i 3 minutach.",
+  "616081cb601e0462": "Dostępne na serwerach Linux, gdzie agenci działają w zakresach systemd.",
+  "6528d742d4475ae2": "Pamięć, której każdy agent i uruchamiane przez niego polecenia mogą używać bez swapu, zanim system go zatrzyma.",
+  "7a0226b342756348": "Limit pamięci agenta",
+  "e1f02cc40286d823": "Bez limitu",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "d15aae897e1e0bcd": "Przekazywane każdemu agentowi w tym zakresie, u każdego dostawcy, łącznie z agentami, które uruchamia.",
+  "873218f592f8558a": "Stałe instrukcje",
+  "fbda18083a6279a9": "Różne. Wpisz instrukcje, aby zastosować je do wszystkich wybranych celów.",
+  "91fac789c57f3f06": "Scalaj i wdrażaj, gdy checki przejdą. Pytaj przed restartem współdzielonych usług."
 }
