@@ -22566,5 +22566,6 @@
   "8c3bf46c20fd8bba": "Geheimnisse in der Werkzeugausgabe",
   "f9b575deb23fa4d1": "Ersetzt Geheimnisse, die T3 kennt, private Schlüssel und Passwörter in URLs in der gespeicherten und angezeigten Befehls- und Werkzeugausgabe durch [redacted].",
   "9782a145ba2ac2c1": "Maskierung von Geheimnissen in der Werkzeugausgabe auf Standard zurücksetzen",
-  "a3a46b1834d20799": "schwärzen verbergen geheimnisse passwörter tokens schlüssel befehlsausgabe leck"
+  "a3a46b1834d20799": "schwärzen verbergen geheimnisse passwörter tokens schlüssel befehlsausgabe leck",
+  "5f2880bcab957d87": "Planmodus"
 }

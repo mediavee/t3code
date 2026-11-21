@@ -22335,5 +22335,6 @@
   "8c3bf46c20fd8bba": "Hemligheter i verktygsutdata",
   "f9b575deb23fa4d1": "Ersätter hemligheter som T3 känner till, privata nycklar och lösenord i URL:er med [redacted] i kommando- och verktygsutdata som sparas och visas.",
   "9782a145ba2ac2c1": "Återställ maskering av hemligheter i verktygsutdata till standard",
-  "a3a46b1834d20799": "maskera dölj hemligheter lösenord token nycklar kommandoutdata läcka"
+  "a3a46b1834d20799": "maskera dölj hemligheter lösenord token nycklar kommandoutdata läcka",
+  "5f2880bcab957d87": "Planeringsläge"
 }

@@ -22499,5 +22499,6 @@
   "8c3bf46c20fd8bba": "Secretos en la salida de herramientas",
   "f9b575deb23fa4d1": "Sustituye por [redacted] los secretos que T3 conoce, las claves privadas y las contraseñas en URL en la salida de comandos y herramientas que guarda y muestra.",
   "9782a145ba2ac2c1": "Restablecer la ocultación de secretos en la salida de herramientas al valor predeterminado",
-  "a3a46b1834d20799": "ocultar redactar secretos contraseñas tokens claves salida de comandos fuga"
+  "a3a46b1834d20799": "ocultar redactar secretos contraseñas tokens claves salida de comandos fuga",
+  "5f2880bcab957d87": "Modo plan"
 }
