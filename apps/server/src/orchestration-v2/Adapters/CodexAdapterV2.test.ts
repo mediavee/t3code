@@ -9222,7 +9222,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ),
           ["interrupted"],
         );
-        assert.equal(projection.runs.at(-1)?.status, "completed");
+        const [run, continuation] = projection.runs;
+        assert.equal(run?.status, "completed");
+        // The command was the thread's background work, so its loss wakes the run that left it.
+        assert.equal(continuation?.restartContinuationOfRunId, run?.id);
         assert.deepEqual(
           (yield* orchestrator.getThreadShell(threadId))?.pendingBackgroundTasks,
           [],
@@ -10710,6 +10713,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       if ("expectedRetryable" in scenario) {
         assert.equal(terminal.failure.retryable, scenario.expectedRetryable);
       }
+      assert.notInclude(terminal.failure.message, "dummy-sensitive");
       assert.equal(terminal.threadDisposition, "reusable");
       if (scenario.name === "message-reset")
         assert.equal(
