@@ -2828,8 +2828,6 @@
   "330452831840724c": "Entre entornos",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Aplicar los valores predeterminados de resolución automática",
-  "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
-  "a3fb8ed4e97fd182": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "35aeafc51ae40ad1": "Rama predeterminada",
   "5dd232f61ab522d2": "Hacer pull automáticamente",
   "6c4bb78722352f63": "Mantiene actualizada la rama predeterminada cuando no hay cambios locales.",
@@ -13942,21 +13940,41 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " en ejecución"], "other": [["count"], " en ejecución"] }
+      {
+        "one": [["count"], " en ejecución"],
+        "other": [["count"], " en ejecución"]
+      }
     ]
   ],
   "b7699bf8ae4569c3": [
     [
       "count",
       "plural",
-      { "one": [["count"], " con errores"], "other": [["count"], " con errores"] }
+      {
+        "one": [["count"], " con errores"],
+        "other": [["count"], " con errores"]
+      }
     ]
   ],
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " terminado"], "other": [["count"], " terminados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " terminado"],
+        "other": [["count"], " terminados"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " PR abierta"], "other": [["count"], " PR abiertas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " PR abierta"],
+        "other": [["count"], " PR abiertas"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Hilos hijos",
   "88b97ddb88ae5054": [
@@ -13968,5 +13986,7 @@
         "other": [["count"], " esperan una respuesta"]
       }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Quitar créditos de agentes de las pull requests",
+  "dac4ef5e7f25fa57": "Quita las líneas de crédito de agentes reconocidas de las descripciones de pull requests que T3 escribe o vincula y de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes."
 }

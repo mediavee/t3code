@@ -2782,8 +2782,6 @@
   "330452831840724c": "Across environments",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Apply auto-settle defaults",
-  "e2c145d54ad3df58": "Remove agent credits when merging",
-  "a3fb8ed4e97fd182": "Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "35aeafc51ae40ad1": "Default branch",
   "5dd232f61ab522d2": "Automatically pull",
   "6c4bb78722352f63": "Keep the default branch current when there are no local changes.",
@@ -13724,16 +13722,44 @@
   "73c7eaacd2ea08dd": "memory ceiling",
   "9e09d40ef2078af9": "memory",
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " running"], "other": [["count"], " running"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " running"],
+        "other": [["count"], " running"]
+      }
+    ]
   ],
   "b7699bf8ae4569c3": [
-    ["count", "plural", { "one": [["count"], " failed"], "other": [["count"], " failed"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " failed"],
+        "other": [["count"], " failed"]
+      }
+    ]
   ],
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " done"], "other": [["count"], " done"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " done"],
+        "other": [["count"], " done"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " open PR"], "other": [["count"], " open PRs"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open PR"],
+        "other": [["count"], " open PRs"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Child threads",
   "88b97ddb88ae5054": [
@@ -13745,5 +13771,7 @@
         "other": [["count"], " waiting for an answer"]
       }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Remove agent credits from pull requests",
+  "dac4ef5e7f25fa57": "Remove recognized agent credit lines, keeping human co-authors, from pull request descriptions T3 writes or links and from merge and squash messages on hosts that support it. Includes auto-merge. Excludes merge queues, stack merges, and existing commits."
 }
