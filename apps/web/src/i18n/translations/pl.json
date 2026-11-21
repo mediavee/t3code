@@ -13265,5 +13265,13 @@
   "185aca00f0cc4446": "Użyj modelu dla roli {role}",
   "afefb672d4c5c274": "agent polityka reguły uprawnienia autonomia prompt każdy wątek subagenci policy rules permissions autonomy every thread subagents",
   "8a3aabfbbfb30487": "Modele według ról",
-  "69bad5ed2f17955e": "deleguj zadanie routing przegląd research projektowanie test implementacja model delegate task review design implementation"
+  "69bad5ed2f17955e": "deleguj zadanie routing przegląd research projektowanie test implementacja model delegate task review design implementation",
+  "8fab0f72ffbbf3e8": "Bez limitu",
+  "c8b895e219d6fc93": "{gib} GiB",
+  "7f2c29b2312bd297": "Zasoby agentów",
+  "faf853c484b2b6fc": "Pamięć, której każdy agent i uruchamiane przez niego polecenia mogą używać bez swapu, zanim system go zatrzyma.",
+  "f77cd905c392b357": "Dostępne na serwerach Linux, gdzie agenci działają w zakresach systemd.",
+  "633d27014d678cbf": "Przywróć domyślny limit pamięci agenta",
+  "70957383caba7e76": "Limit pamięci agenta",
+  "b3be8f59fe52c268": "pamięć limit ram oom brak pamięci cgroup systemd memorymax tmpdir temp memory out of memory"
 }
