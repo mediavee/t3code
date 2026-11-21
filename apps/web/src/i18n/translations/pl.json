@@ -24673,5 +24673,12 @@
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
   "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
   "a6accb76b7718260": "Inna maszyna",
-  "8885c9d62a51634b": [["title"], ", delegowane z ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " zadanie"], "few": [["count"], " zadania"], "many": [["count"], " zadań"], "other": [["count"], " zadania"]}]]
+  "8885c9d62a51634b": [["title"], ", delegowane z ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " zadanie"], "few": [["count"], " zadania"], "many": [["count"], " zadań"], "other": [["count"], " zadania"]}]],
+  "06e2de68da5e8b79": "Wznawiaj po błędach dostawcy",
+  "cf1ca506ff89250d": "Błędy dostawcy",
+  "1a8546bc3686d227": "Wznawia turę, która nie powiodła się z powodu błędu serwera lub połączenia dostawcy, maksymalnie trzy razy: po 15 sekundach, 1 minucie i 3 minutach.",
+  "6edd156bb4ae7389": "ponów ponowienie nieudane błąd 502 503 brama połączenie odzyskaj kontynuuj retry failed error gateway connection recover continue",
+  "d4f2687eb4ebd9ee": "Nie udało się wznowić nieudanych sesji",
+  "6138dba25a998399": [["count", "plural", {"one": [["count"], " sesja nie powiodła się w ostatniej godzinie"], "few": [["count"], " sesje nie powiodły się w ostatniej godzinie"], "many": [["count"], " sesji nie powiodło się w ostatniej godzinie"], "other": [["count"], " sesji nie powiodło się w ostatniej godzinie"]}]],
+  "3a1689835035219c": "Wznów wszystkie"
 }
