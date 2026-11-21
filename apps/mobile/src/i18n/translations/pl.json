@@ -3779,8 +3779,6 @@
   "19e1f74805f4a1fb": "Dostęp agenta do przeglądarki",
   "74d09db9719594eb": "Pozwalaj agentom używać przeglądarki podglądu w aplikacji.",
   "13087312bc6a0b45": "Pull requesty",
-  "efb65f53a2382026": "Usuwaj informacje o autorstwie agentów przy scalaniu",
-  "88631d9ea293eccd": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów.",
   "15ed472fb3ba4a6d": "Domyślna gałąź",
   "abe5615aea30066d": "Automatycznie pulluj",
   "17782375efd2c928": "Utrzymuj domyślną gałąź na bieżąco, gdy nie ma lokalnych zmian.",
@@ -5852,5 +5850,7 @@
   "67d4a779cd49a863": "{count, plural, one {{count} gotowe} few {{count} gotowe} many {{count} gotowych} other {{count} gotowych}}",
   "5c412fd3159e13f3": "{count, plural, one {{count} otwarty PR} few {{count} otwarte PR-y} many {{count} otwartych PR-ów} other {{count} otwartych PR-ów}}",
   "5c73b69a42cb7616": "Wątki podrzędne",
-  "fa97f7ae0f746034": "{count, plural, one {{count} czeka na odpowiedź} few {{count} czekają na odpowiedź} many {{count} czeka na odpowiedź} other {{count} czeka na odpowiedź}}"
+  "fa97f7ae0f746034": "{count, plural, one {{count} czeka na odpowiedź} few {{count} czekają na odpowiedź} many {{count} czeka na odpowiedź} other {{count} czeka na odpowiedź}}",
+  "96e8de4616689f16": "Usuń wkład agentów z pull requestów",
+  "213780898d161464": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów."
 }
