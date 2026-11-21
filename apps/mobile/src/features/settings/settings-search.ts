@@ -181,6 +181,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`manage environments`,
     msg({ context: "settings search keyword" })`memory ceiling`,
     msg({ context: "settings search keyword" })`memory`,
+    msg({ context: "settings search keyword" })`secrets`,
+    msg({ context: "settings search keyword" })`mask`,
+    msg({ context: "settings search keyword" })`redact`,
   ],
   SettingsAbout: [
     msg({ context: "settings search keyword" })`version`,
