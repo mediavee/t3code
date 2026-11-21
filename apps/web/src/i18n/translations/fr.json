@@ -23168,5 +23168,21 @@
       }
     ]
   ],
-  "3a1689835035219c": "Tout reprendre"
+  "3a1689835035219c": "Tout reprendre",
+  "4b155ec368397cd9": "Implémentation",
+  "80eea8bf570080ab": "Revue",
+  "c88e416e195a76ea": "Recherche",
+  "32f47ed89434ad8f": "Conception",
+  "684733fba0a0e65b": "Modèle de rôle non enregistré",
+  "d15aae897e1e0bcd": "Donné à chaque agent de cette portée, sur chaque fournisseur, y compris aux agents qu’ils démarrent.",
+  "9fa9d2f78c8b7331": "Réinitialiser les instructions permanentes",
+  "873218f592f8558a": "Instructions permanentes",
+  "91fac789c57f3f06": "Fusionner et déployer quand les vérifications passent. Demander avant de redémarrer les services partagés.",
+  "9b5aaf076dc5f160": ["Modèle ", ["role"]],
+  "4da7757a08cd48fc": "Les tâches déléguées avec ce rôle s’exécutent ici, sauf si l’agent nomme un fournisseur ou un modèle. Désactivé : le modèle du parent s’applique.",
+  "388378f8fae07a5c": "Les cibles sélectionnées utilisent des modèles de rôle différents. Sélectionnez-en une pour modifier.",
+  "3eb540dee22bcf3d": ["Utiliser un modèle pour le rôle ", ["role"]],
+  "31c7d032aa2eaeb4": "Modèles par rôle",
+  "451a3482c3f5f536": "politique agent règles permissions autonomie prompt chaque fil sous-agents",
+  "db2ad9431ce027a9": "déléguer tâche routage revue recherche conception test implémentation modèle"
 }
