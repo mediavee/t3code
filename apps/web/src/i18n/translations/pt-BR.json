@@ -22453,5 +22453,21 @@
     ["machine"],
     ", ",
     ["count", "plural", { "one": [["count"], " tarefa"], "other": [["count"], " tarefas"] }]
-  ]
+  ],
+  "06e2de68da5e8b79": "Retomar após erros do provedor",
+  "cf1ca506ff89250d": "Erros do provedor",
+  "1a8546bc3686d227": "Retoma um turno que falhou por erro de servidor ou de conexão do provedor, até três vezes, após 15 segundos, 1 minuto e 3 minutos.",
+  "6edd156bb4ae7389": "tentar novamente falha erro 502 503 gateway conexão recuperar continuar",
+  "d4f2687eb4ebd9ee": "Não foi possível retomar as sessões com falha",
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sessão falhou na última hora"],
+        "other": [["count"], " sessões falharam na última hora"]
+      }
+    ]
+  ],
+  "3a1689835035219c": "Retomar todas"
 }

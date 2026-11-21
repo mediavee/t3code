@@ -22504,5 +22504,21 @@
     ["machine"],
     ", ",
     ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]
-  ]
+  ],
+  "06e2de68da5e8b79": "Nach Anbieterfehlern fortsetzen",
+  "cf1ca506ff89250d": "Anbieterfehler",
+  "1a8546bc3686d227": "Setzt einen Turn, der an einem Server- oder Verbindungsfehler des Anbieters gescheitert ist, bis zu dreimal fort: nach 15 Sekunden, 1 Minute und 3 Minuten.",
+  "6edd156bb4ae7389": "erneut versuchen fehlgeschlagen fehler 502 503 gateway verbindung wiederherstellen fortsetzen",
+  "d4f2687eb4ebd9ee": "Die fehlgeschlagenen Sitzungen konnten nicht fortgesetzt werden",
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Sitzung ist in der letzten Stunde fehlgeschlagen"],
+        "other": [["count"], " Sitzungen sind in der letzten Stunde fehlgeschlagen"]
+      }
+    ]
+  ],
+  "3a1689835035219c": "Alle fortsetzen"
 }
