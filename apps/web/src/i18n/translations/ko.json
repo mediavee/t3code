@@ -21902,5 +21902,9 @@
   "616081cb601e0462": "에이전트가 systemd 스코프에서 실행되는 Linux 서버에서 사용할 수 있습니다.",
   "43b98c500199d405": "에이전트 메모리 상한 기본값으로 재설정",
   "7a0226b342756348": "에이전트 메모리 상한",
-  "13f557014dd39a19": "메모리 제한 RAM OOM 메모리 부족 cgroup systemd memorymax tmpdir 임시"
+  "13f557014dd39a19": "메모리 제한 RAM OOM 메모리 부족 cgroup systemd memorymax tmpdir 임시",
+  "ecd4742fd5bd945b": [["count", "plural", { "other": ["완료 ", ["count"], "개"] }]],
+  "77b072c232cf7402": [["count", "plural", { "other": ["열린 PR ", ["count"], "개"] }]],
+  "96988fc7ca9833e8": "하위 스레드",
+  "88b97ddb88ae5054": [["count", "plural", { "other": ["답변 대기 ", ["count"], "개"] }]]
 }
