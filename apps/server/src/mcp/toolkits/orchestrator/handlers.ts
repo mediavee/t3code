@@ -128,6 +128,7 @@ const handlers = {
         modelSelection,
         workspaceStrategy,
         runtimeMode,
+        gate,
       }) =>
         Effect.gen(function* () {
           if (scheduledTaskId === undefined) return yield* Effect.die("unreachable");
@@ -144,6 +145,7 @@ const handlers = {
             modelSelection,
             workspaceStrategy,
             runtimeMode,
+            gate,
           });
         }),
     ),

@@ -22932,5 +22932,28 @@
   "f9b575deb23fa4d1": "Ersätter hemligheter som T3 känner till, privata nycklar och lösenord i URL:er med [redacted] i kommando- och verktygsutdata som sparas och visas.",
   "9782a145ba2ac2c1": "Återställ maskering av hemligheter i verktygsutdata till standard",
   "a3a46b1834d20799": "maskera dölj hemligheter lösenord token nycklar kommandoutdata läcka",
-  "5f2880bcab957d87": "Planeringsläge"
+  "5f2880bcab957d87": "Planeringsläge",
+  "47c5c7f170d40187": "Körningen startade",
+  "2a51c4a42d70d0ba": "Hoppades över: kommandot avslutades med 78",
+  "fb737fb83e28954c": "Hoppades över: samma utdata som senaste körningen",
+  "07e528ea3a2927e0": "Misslyckades",
+  "083e6b4523ae8838": "Blockerad av policy",
+  "2c1ed0f8436aa612": "Kontrollkommando",
+  "fd57ce952a2aa416": "valfritt",
+  "0b8a08c66b13b39d": "Körs i ett skal som serverns användare före varje schemalagd körning. Slutkod 0 startar körningen med kommandots utdata; 78, eller samma utdata som senast startade körning, hoppar över den; allt annat gör att den misslyckas.",
+  "c3743c38279ca06a": "Bara en enhet med terminalåtkomst kan ändra kontrollen.",
+  "ab19ec0df105a9fb": "Kontrollens mapp",
+  "78e58b70ef525dc5": "standard: projektmappen",
+  "dd3f1fcb77acd9f5": "Kontrollens tidsgräns",
+  "dc181d0fc51292a4": "sekunder, standard 30",
+  "f9f74e7b9f1090fd": [
+    "Senaste kontroll: ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Ogiltig kontroll",
+  "59b791df7e6b9722": "En webhook-uppgift kan inte ha ett kontrollkommando.",
+  "9e10b1a25bb734ec": ["Ange hela sekunder från 1 till ", ["max"], ", eller lämna tomt."]
 }
