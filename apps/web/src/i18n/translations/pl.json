@@ -24148,5 +24148,28 @@
   "f9b575deb23fa4d1": "Zastępuje znane T3 sekrety, klucze prywatne i hasła w adresach URL tekstem [redacted] w poleceniach i wynikach narzędzi, które zapisuje i pokazuje.",
   "9782a145ba2ac2c1": "Przywróć domyślne maskowanie sekretów w wynikach narzędzi",
   "a3a46b1834d20799": "ukryj zamaskuj sekrety hasła tokeny klucze wynik polecenia wyciek redact hide secrets passwords tokens keys command output leak",
-  "5f2880bcab957d87": "Tryb planowania"
+  "5f2880bcab957d87": "Tryb planowania",
+  "47c5c7f170d40187": "Uruchomiono przebieg",
+  "2a51c4a42d70d0ba": "Pominięto: polecenie zakończyło się kodem 78",
+  "fb737fb83e28954c": "Pominięto: ten sam wynik co przy ostatnim przebiegu",
+  "07e528ea3a2927e0": "Niepowodzenie",
+  "083e6b4523ae8838": "Zablokowane przez politykę",
+  "2c1ed0f8436aa612": "Polecenie bramki",
+  "fd57ce952a2aa416": "opcjonalne",
+  "0b8a08c66b13b39d": "Działa w powłoce jako użytkownik tego serwera przed każdym zaplanowanym przebiegiem. Kod 0 uruchamia przebieg z wynikiem polecenia; kod 78 lub taki sam wynik jak przy ostatnim uruchomionym przebiegu go pomija; każdy inny powoduje niepowodzenie.",
+  "c3743c38279ca06a": "Tylko urządzenie z dostępem do terminala może zmienić bramkę.",
+  "ab19ec0df105a9fb": "Folder bramki",
+  "78e58b70ef525dc5": "domyślnie: folder projektu",
+  "dd3f1fcb77acd9f5": "Limit czasu bramki",
+  "dc181d0fc51292a4": "sekundy, domyślnie 30",
+  "f9f74e7b9f1090fd": [
+    "Ostatnia bramka: ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Nieprawidłowa bramka",
+  "59b791df7e6b9722": "Zadanie webhooka nie może mieć polecenia bramki.",
+  "9e10b1a25bb734ec": ["Wpisz pełne sekundy od 1 do ", ["max"], " albo zostaw puste."]
 }
