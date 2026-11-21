@@ -23130,5 +23130,13 @@
   "3eb540dee22bcf3d": ["Ein Modell für die Rolle ", ["role"], " verwenden"],
   "31c7d032aa2eaeb4": "Modelle nach Rolle",
   "451a3482c3f5f536": "Agent Richtlinie Regeln Berechtigungen Autonomie Prompt jeder Thread Subagenten",
-  "db2ad9431ce027a9": "Aufgabe delegieren Routing Review Recherche Design Test Implementierung Modell"
+  "db2ad9431ce027a9": "Aufgabe delegieren Routing Review Recherche Design Test Implementierung Modell",
+  "e1f02cc40286d823": "Keine Obergrenze",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "e20f668de66a5b9c": "Agentenressourcen",
+  "6528d742d4475ae2": "Arbeitsspeicher, den jeder Agent und die von ihm gestarteten Befehle ohne Swap nutzen dürfen, bevor das System ihn beendet.",
+  "616081cb601e0462": "Verfügbar auf Linux-Servern, auf denen Agenten in systemd-Scopes laufen.",
+  "43b98c500199d405": "Speicherobergrenze für Agenten auf Standard zurücksetzen",
+  "7a0226b342756348": "Speicherobergrenze für Agenten",
+  "13f557014dd39a19": "Speicher Limit RAM OOM Speichermangel cgroup systemd memorymax tmpdir temporär"
 }

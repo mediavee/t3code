@@ -22904,5 +22904,13 @@
   "3eb540dee22bcf3d": ["Använd en modell för rollen ", ["role"]],
   "31c7d032aa2eaeb4": "Modeller per roll",
   "451a3482c3f5f536": "agent policy regler behörigheter autonomi prompt varje tråd subagenter",
-  "db2ad9431ce027a9": "delegera uppgift routning granskning research design test implementering modell"
+  "db2ad9431ce027a9": "delegera uppgift routning granskning research design test implementering modell",
+  "e1f02cc40286d823": "Ingen gräns",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "e20f668de66a5b9c": "Agentresurser",
+  "6528d742d4475ae2": "Minne som varje agent och kommandona den kör får använda, utan swap, innan systemet stoppar den.",
+  "616081cb601e0462": "Tillgängligt på Linux-servrar, där agenter körs i systemd-scopes.",
+  "43b98c500199d405": "Återställ agenternas minnesgräns till standard",
+  "7a0226b342756348": "Agenternas minnesgräns",
+  "13f557014dd39a19": "minne gräns ram oom slut på minne cgroup systemd memorymax tmpdir temporär"
 }

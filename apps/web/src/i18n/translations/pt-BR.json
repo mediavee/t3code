@@ -23071,5 +23071,13 @@
   "3eb540dee22bcf3d": ["Usar um modelo para o papel ", ["role"]],
   "31c7d032aa2eaeb4": "Modelos por papel",
   "451a3482c3f5f536": "agente política regras permissões autonomia prompt cada thread subagentes",
-  "db2ad9431ce027a9": "delegar tarefa roteamento revisão pesquisa design teste implementação modelo"
+  "db2ad9431ce027a9": "delegar tarefa roteamento revisão pesquisa design teste implementação modelo",
+  "e1f02cc40286d823": "Sem limite",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "e20f668de66a5b9c": "Recursos dos agentes",
+  "6528d742d4475ae2": "Memória que cada agente e os comandos que ele executa podem usar, sem swap, antes que o sistema o pare.",
+  "616081cb601e0462": "Disponível em servidores Linux, onde os agentes rodam em scopes do systemd.",
+  "43b98c500199d405": "Redefinir o limite de memória dos agentes para o padrão",
+  "7a0226b342756348": "Limite de memória dos agentes",
+  "13f557014dd39a19": "memória limite ram oom sem memória cgroup systemd memorymax tmpdir temporário"
 }
