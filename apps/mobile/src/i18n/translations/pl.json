@@ -15089,5 +15089,13 @@
     ]
   ],
   "816e849866a6ba68": "Usuń wkład agentów z pull requestów",
-  "dac4ef5e7f25fa57": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów."
+  "dac4ef5e7f25fa57": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
+  "8c3bf46c20fd8bba": "Sekrety w wynikach narzędzi",
+  "b35f3e01cce70c76": "Resetuj",
+  "9782a145ba2ac2c1": "Przywróć domyślne maskowanie sekretów w wynikach narzędzi",
+  "457aae52546ea010": "Maskuj sekrety w wynikach narzędzi",
+  "f9b575deb23fa4d1": "Zastępuje znane T3 sekrety, klucze prywatne i hasła w adresach URL tekstem [redacted] w poleceniach i wynikach narzędzi, które zapisuje i pokazuje.",
+  "5df30bd321698c5f": "sekrety",
+  "48322eba90d3a030": "maskuj",
+  "c481aa84ba4d7bc6": "ukryj"
 }
