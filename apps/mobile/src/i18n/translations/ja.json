@@ -12130,5 +12130,11 @@
   "010246df1d074809": "プロバイダーのエラー",
   "1f69c1317b7daa89": "再試行",
   "73c7eaacd2ea08dd": "メモリ上限",
-  "9e09d40ef2078af9": "メモリ"
+  "9e09d40ef2078af9": "メモリ",
+  "7a101aceb8045610": [["count", "plural", { "other": [["count"], " 件実行中"] }]],
+  "b7699bf8ae4569c3": [["count", "plural", { "other": [["count"], " 件失敗"] }]],
+  "ecd4742fd5bd945b": [["count", "plural", { "other": ["完了 ", ["count"]] }]],
+  "77b072c232cf7402": [["count", "plural", { "other": ["オープンな PR ", ["count"]] }]],
+  "96988fc7ca9833e8": "子スレッド",
+  "88b97ddb88ae5054": [["count", "plural", { "other": ["回答待ち ", ["count"]] }]]
 }
