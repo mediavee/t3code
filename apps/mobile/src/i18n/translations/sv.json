@@ -13756,5 +13756,17 @@
   "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
   "a6accb76b7718260": "Annan dator",
   "8885c9d62a51634b": [["title"], ", delegerad från ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]]
+  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]],
+  "cf1ca506ff89250d": "Leverantörsfel",
+  "06e2de68da5e8b79": "Återuppta efter leverantörsfel",
+  "1a8546bc3686d227": "Återupptar en tur som misslyckades på ett server- eller anslutningsfel hos leverantören, upp till tre gånger, efter 15 sekunder, 1 minut och 3 minuter.",
+  "616081cb601e0462": "Tillgängligt på Linux-servrar, där agenter körs i systemd-scopes.",
+  "6528d742d4475ae2": "Minne som varje agent och kommandona den kör får använda, utan swap, innan systemet stoppar den.",
+  "7a0226b342756348": "Agenternas minnesgräns",
+  "e1f02cc40286d823": "Ingen gräns",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "d15aae897e1e0bcd": "Ges till varje agent i det här omfånget, hos varje leverantör, även till agenterna den startar.",
+  "873218f592f8558a": "Stående instruktioner",
+  "fbda18083a6279a9": "Blandat. Ange instruktioner som ska gälla för alla valda mål.",
+  "91fac789c57f3f06": "Merga och driftsätt när kontrollerna går igenom. Fråga innan delade tjänster startas om."
 }
