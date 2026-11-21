@@ -9215,10 +9215,8 @@
   "1a58c587c585a39e": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "4f2a1d5aef3f73a5": "Resetuj automatyczny pull do wyłączenia",
   "0c8037e10e1354fa": "Domyślny automatyczny pull",
-  "553f7007fe9693e2": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "f90a903847ac4a4d": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "edf48fd6b2e8f9df": "Zachowuj wkład agentów",
-  "efb65f53a2382026": "Usuń wkład agentów przy scalaniu",
   "b71098a28f603418": "Pull requesty w tym projekcie zaczynają od tej metody.",
   "1c4109d2a6c4b8dd": "Pull requesty zaczynają od tej metody. Ostatnio wybrane ponownie używa tego, co ostatnio wybrałeś na tym urządzeniu.",
   "6fb22bf5a8cbdd30": "Resetuj domyślną metodę scalania pull requestów do wartości domyślnej",
@@ -13277,5 +13275,7 @@
   "67d4a779cd49a863": "{count, plural, one {{count} gotowe} few {{count} gotowe} many {{count} gotowych} other {{count} gotowych}}",
   "5c412fd3159e13f3": "{count, plural, one {{count} otwarty PR} few {{count} otwarte PR-y} many {{count} otwartych PR-ów} other {{count} otwartych PR-ów}}",
   "5c73b69a42cb7616": "Wątki podrzędne",
-  "fa97f7ae0f746034": "{count, plural, one {{count} czeka na odpowiedź} few {{count} czekają na odpowiedź} many {{count} czeka na odpowiedź} other {{count} czeka na odpowiedź}}"
+  "fa97f7ae0f746034": "{count, plural, one {{count} czeka na odpowiedź} few {{count} czekają na odpowiedź} many {{count} czeka na odpowiedź} other {{count} czeka na odpowiedź}}",
+  "213780898d161464": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
+  "96e8de4616689f16": "Usuń wkład agentów z pull requestów"
 }
