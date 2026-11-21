@@ -24680,5 +24680,21 @@
   "6edd156bb4ae7389": "ponów ponowienie nieudane błąd 502 503 brama połączenie odzyskaj kontynuuj retry failed error gateway connection recover continue",
   "d4f2687eb4ebd9ee": "Nie udało się wznowić nieudanych sesji",
   "6138dba25a998399": [["count", "plural", {"one": [["count"], " sesja nie powiodła się w ostatniej godzinie"], "few": [["count"], " sesje nie powiodły się w ostatniej godzinie"], "many": [["count"], " sesji nie powiodło się w ostatniej godzinie"], "other": [["count"], " sesji nie powiodło się w ostatniej godzinie"]}]],
-  "3a1689835035219c": "Wznów wszystkie"
+  "3a1689835035219c": "Wznów wszystkie",
+  "4b155ec368397cd9": "Implementacja",
+  "80eea8bf570080ab": "Przegląd",
+  "c88e416e195a76ea": "Research",
+  "32f47ed89434ad8f": "Projektowanie",
+  "684733fba0a0e65b": "Nie zapisano modelu roli",
+  "d15aae897e1e0bcd": "Przekazywane każdemu agentowi w tym zakresie, u każdego dostawcy, łącznie z agentami, które uruchamia.",
+  "9fa9d2f78c8b7331": "Przywróć domyślne stałe instrukcje",
+  "873218f592f8558a": "Stałe instrukcje",
+  "91fac789c57f3f06": "Scalaj i wdrażaj, gdy checki przejdą. Pytaj przed restartem współdzielonych usług.",
+  "9b5aaf076dc5f160": ["Model: ", ["role"]],
+  "4da7757a08cd48fc": "Delegowane zadania z tą rolą działają tutaj, chyba że agent wskaże dostawcę lub model. Wyłączone dziedziczy model wątku nadrzędnego.",
+  "388378f8fae07a5c": "Wybrane cele używają różnych modeli ról. Wybierz jeden, aby edytować.",
+  "3eb540dee22bcf3d": ["Użyj modelu dla roli ", ["role"]],
+  "31c7d032aa2eaeb4": "Modele według ról",
+  "451a3482c3f5f536": "agent polityka reguły uprawnienia autonomia prompt każdy wątek subagenci policy rules permissions autonomy every thread subagents",
+  "db2ad9431ce027a9": "deleguj zadanie routing przegląd research projektowanie test implementacja model delegate task review design implementation"
 }
