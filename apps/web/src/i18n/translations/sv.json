@@ -22890,5 +22890,21 @@
         "other": [["count"], " uppgifter"]
       }
     ]
-  ]
+  ],
+  "06e2de68da5e8b79": "Återuppta efter leverantörsfel",
+  "cf1ca506ff89250d": "Leverantörsfel",
+  "1a8546bc3686d227": "Återupptar en tur som misslyckades på ett server- eller anslutningsfel hos leverantören, upp till tre gånger, efter 15 sekunder, 1 minut och 3 minuter.",
+  "6edd156bb4ae7389": "försök igen misslyckades fel 502 503 gateway anslutning återställ fortsätt",
+  "d4f2687eb4ebd9ee": "Det gick inte att återuppta de misslyckade sessionerna",
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " session misslyckades den senaste timmen"],
+        "other": [["count"], " sessioner misslyckades den senaste timmen"]
+      }
+    ]
+  ],
+  "3a1689835035219c": "Återuppta alla"
 }
