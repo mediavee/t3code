@@ -15027,5 +15027,10 @@
   "d15aae897e1e0bcd": "Przekazywane każdemu agentowi w tym zakresie, u każdego dostawcy, łącznie z agentami, które uruchamia.",
   "873218f592f8558a": "Stałe instrukcje",
   "fbda18083a6279a9": "Różne. Wpisz instrukcje, aby zastosować je do wszystkich wybranych celów.",
-  "91fac789c57f3f06": "Scalaj i wdrażaj, gdy checki przejdą. Pytaj przed restartem współdzielonych usług."
+  "91fac789c57f3f06": "Scalaj i wdrażaj, gdy checki przejdą. Pytaj przed restartem współdzielonych usług.",
+  "d7317f6d5468bd33": "stałe instrukcje",
+  "010246df1d074809": "błędy dostawcy",
+  "1f69c1317b7daa89": "ponów",
+  "73c7eaacd2ea08dd": "limit pamięci",
+  "9e09d40ef2078af9": "pamięć"
 }

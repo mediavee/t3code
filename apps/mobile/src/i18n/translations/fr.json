@@ -13981,5 +13981,10 @@
   "d15aae897e1e0bcd": "Donné à chaque agent de cette portée, sur chaque fournisseur, y compris aux agents qu’ils démarrent.",
   "873218f592f8558a": "Instructions permanentes",
   "fbda18083a6279a9": "Mixte. Saisissez des instructions à appliquer à toutes les cibles sélectionnées.",
-  "91fac789c57f3f06": "Fusionner et déployer quand les vérifications passent. Demander avant de redémarrer les services partagés."
+  "91fac789c57f3f06": "Fusionner et déployer quand les vérifications passent. Demander avant de redémarrer les services partagés.",
+  "d7317f6d5468bd33": "instructions permanentes",
+  "010246df1d074809": "erreurs du fournisseur",
+  "1f69c1317b7daa89": "réessayer",
+  "73c7eaacd2ea08dd": "plafond mémoire",
+  "9e09d40ef2078af9": "mémoire"
 }

@@ -13974,5 +13974,10 @@
   "d15aae897e1e0bcd": "Wird jedem Agenten in diesem Bereich gegeben, bei jedem Anbieter, auch den Agenten, die er startet.",
   "873218f592f8558a": "Dauerhafte Anweisungen",
   "fbda18083a6279a9": "Gemischt. Gib Anweisungen ein, die für alle ausgewählten Ziele gelten.",
-  "91fac789c57f3f06": "Mergen und deployen, wenn die Checks bestehen. Vor dem Neustart gemeinsamer Dienste fragen."
+  "91fac789c57f3f06": "Mergen und deployen, wenn die Checks bestehen. Vor dem Neustart gemeinsamer Dienste fragen.",
+  "d7317f6d5468bd33": "dauerhafte Anweisungen",
+  "010246df1d074809": "Anbieterfehler",
+  "1f69c1317b7daa89": "erneut versuchen",
+  "73c7eaacd2ea08dd": "Speicherobergrenze",
+  "9e09d40ef2078af9": "Speicher"
 }
