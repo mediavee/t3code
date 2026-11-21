@@ -22912,5 +22912,19 @@
   "616081cb601e0462": "Tillgängligt på Linux-servrar, där agenter körs i systemd-scopes.",
   "43b98c500199d405": "Återställ agenternas minnesgräns till standard",
   "7a0226b342756348": "Agenternas minnesgräns",
-  "13f557014dd39a19": "minne gräns ram oom slut på minne cgroup systemd memorymax tmpdir temporär"
+  "13f557014dd39a19": "minne gräns ram oom slut på minne cgroup systemd memorymax tmpdir temporär",
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " klar"], "other": [["count"], " klara"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " öppen PR"], "other": [["count"], " öppna PR"] }]
+  ],
+  "96988fc7ca9833e8": "Undertrådar",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " väntar på svar"], "other": [["count"], " väntar på svar"] }
+    ]
+  ]
 }

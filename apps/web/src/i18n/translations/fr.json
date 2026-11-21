@@ -23174,5 +23174,19 @@
   "616081cb601e0462": "Disponible sur les serveurs Linux, où les agents tournent dans des scopes systemd.",
   "43b98c500199d405": "Réinitialiser le plafond mémoire des agents à la valeur par défaut",
   "7a0226b342756348": "Plafond mémoire des agents",
-  "13f557014dd39a19": "mémoire limite ram oom manque de mémoire cgroup systemd memorymax tmpdir temporaire"
+  "13f557014dd39a19": "mémoire limite ram oom manque de mémoire cgroup systemd memorymax tmpdir temporaire",
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " terminé"], "other": [["count"], " terminés"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " PR ouverte"], "other": [["count"], " PR ouvertes"] }]
+  ],
+  "96988fc7ca9833e8": "Fils enfants",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " attend une réponse"], "other": [["count"], " attendent une réponse"] }
+    ]
+  ]
 }
