@@ -14037,5 +14037,13 @@
     ]
   ],
   "816e849866a6ba68": "Retirer les crédits d’agent des pull requests",
-  "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants."
+  "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
+  "8c3bf46c20fd8bba": "Secrets dans la sortie des outils",
+  "b35f3e01cce70c76": "Réinitialiser",
+  "9782a145ba2ac2c1": "Réinitialiser le masquage des secrets dans la sortie des outils à la valeur par défaut",
+  "457aae52546ea010": "Masquer les secrets dans la sortie des outils",
+  "f9b575deb23fa4d1": "Remplace par [redacted] les secrets que T3 connaît, les clés privées et les mots de passe dans les URL, dans la sortie des commandes et des outils qu’il stocke et affiche.",
+  "5df30bd321698c5f": "secrets",
+  "48322eba90d3a030": "masquer",
+  "c481aa84ba4d7bc6": "caviarder"
 }
