@@ -113,3 +113,28 @@ it("advertises null for t3_queue beforeRunId, which moves a queued message to th
     anyOf: [{ type: "string" }, { type: "null" }],
   });
 });
+
+it("advertises the key-checked dispatch objects without allOf or open additionalProperties", () => {
+  const keys: Array<string> = [];
+  const open: Array<unknown> = [];
+  const collect = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (typeof node !== "object" || node === null) return;
+    for (const [key, value] of Object.entries(node)) {
+      keys.push(key);
+      if (key === "additionalProperties" && (value === true || JSON.stringify(value) === "{}"))
+        open.push(value);
+      collect(value);
+    }
+  };
+  const propertiesOf = (tool: Tool.Any) =>
+    advertisedJsonSchema(tool).properties as Record<string, unknown>;
+  const { target } = propertiesOf(OrchestratorToolkit.tools.delegate_task);
+  const { modelSelection } = propertiesOf(ProjectToolkit.tools.t3_thread_launch);
+  collect([target, modelSelection]);
+
+  expect(keys).not.toContain("allOf");
+  expect(open).toEqual([]);
+  expect(target).toMatchObject({ properties: { model: {}, options: {} } });
+  expect(modelSelection).toMatchObject({ required: ["model"] });
+});
