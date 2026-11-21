@@ -13918,5 +13918,10 @@
   "d15aae897e1e0bcd": "Se da a cada agente de este ámbito, en cada proveedor, incluidos los agentes que inicia.",
   "873218f592f8558a": "Instrucciones permanentes",
   "fbda18083a6279a9": "Mixto. Introduce instrucciones para aplicarlas a todos los destinos seleccionados.",
-  "91fac789c57f3f06": "Fusionar y desplegar cuando pasen las comprobaciones. Preguntar antes de reiniciar servicios compartidos."
+  "91fac789c57f3f06": "Fusionar y desplegar cuando pasen las comprobaciones. Preguntar antes de reiniciar servicios compartidos.",
+  "d7317f6d5468bd33": "instrucciones permanentes",
+  "010246df1d074809": "errores del proveedor",
+  "1f69c1317b7daa89": "reintentar",
+  "73c7eaacd2ea08dd": "límite de memoria",
+  "9e09d40ef2078af9": "memoria"
 }

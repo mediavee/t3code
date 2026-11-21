@@ -28,6 +28,13 @@ const SECTIONS = [
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
   },
+  {
+    title: "Environment",
+    rows: [
+      { id: "SettingsThreads", label: "Threads" },
+      { id: "SettingsEnvironmentMaintenance", label: "Maintenance" },
+    ],
+  },
 ];
 
 function visible(query: string) {
@@ -54,6 +61,11 @@ describe("filterSettingsSections", () => {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
     },
+    { query: "standing instructions", expected: [["Environment", ["Threads"]]] },
+    { query: "provider errors", expected: [["Environment", ["Threads"]]] },
+    { query: "retry", expected: [["Environment", ["Threads"]]] },
+    { query: "memory ceiling", expected: [["Environment", ["Maintenance"]]] },
+    { query: "memory", expected: [["Environment", ["Maintenance"]]] },
   ])("$query", ({ query, expected }) => {
     expect(visible(query)).toEqual(expected);
   });
