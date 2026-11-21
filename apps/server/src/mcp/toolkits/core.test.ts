@@ -914,8 +914,8 @@ it.effect(
               getThreadShell: (id) =>
                 Effect.succeed(McpToolAccessTestkit.liveThreadShell(id, { activeRunId: null })),
               awaitBackgroundTasks: ({ threadId, taskIds }) =>
-                taskIds.includes("checks")
-                  ? Effect.succeed({ matched: taskIds, unmatched: [] })
+                taskIds === undefined || taskIds.includes("checks")
+                  ? Effect.succeed({ matched: taskIds ?? [], unmatched: [] })
                   : Effect.fail(
                       new ThreadManagement.ThreadManagementBackgroundWaitError({
                         threadId,
