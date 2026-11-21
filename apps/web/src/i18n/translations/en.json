@@ -22161,5 +22161,21 @@
       }
     ]
   ],
-  "3a1689835035219c": "Resume all"
+  "3a1689835035219c": "Resume all",
+  "4b155ec368397cd9": "Implementation",
+  "80eea8bf570080ab": "Review",
+  "c88e416e195a76ea": "Research",
+  "32f47ed89434ad8f": "Design",
+  "684733fba0a0e65b": "Role model not saved",
+  "d15aae897e1e0bcd": "Given to every agent in this scope, on every provider, including the agents they start.",
+  "9fa9d2f78c8b7331": "Reset standing instructions to default",
+  "873218f592f8558a": "Standing instructions",
+  "91fac789c57f3f06": "Merge and deploy when checks pass. Ask before restarting shared services.",
+  "9b5aaf076dc5f160": [["role"], " model"],
+  "4da7757a08cd48fc": "Delegated tasks with this role run here unless the agent names a provider or model. Off inherits the parent's model.",
+  "388378f8fae07a5c": "The selected targets use different role models. Select one to edit.",
+  "3eb540dee22bcf3d": ["Use a model for the ", ["role"], " role"],
+  "31c7d032aa2eaeb4": "Models by role",
+  "451a3482c3f5f536": "agent policy rules permissions autonomy prompt every thread subagents",
+  "db2ad9431ce027a9": "delegate task routing review research design test implementation model"
 }

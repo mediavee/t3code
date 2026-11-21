@@ -22292,5 +22292,21 @@
       }
     ]
   ],
-  "3a1689835035219c": "Återuppta alla"
+  "3a1689835035219c": "Återuppta alla",
+  "4b155ec368397cd9": "Implementering",
+  "80eea8bf570080ab": "Granskning",
+  "c88e416e195a76ea": "Research",
+  "32f47ed89434ad8f": "Design",
+  "684733fba0a0e65b": "Rollmodellen sparades inte",
+  "d15aae897e1e0bcd": "Ges till varje agent i det här omfånget, hos varje leverantör, även till agenterna den startar.",
+  "9fa9d2f78c8b7331": "Återställ stående instruktioner",
+  "873218f592f8558a": "Stående instruktioner",
+  "91fac789c57f3f06": "Merga och driftsätt när kontrollerna går igenom. Fråga innan delade tjänster startas om.",
+  "9b5aaf076dc5f160": [["role"], "-modell"],
+  "4da7757a08cd48fc": "Delegerade uppgifter med den här rollen körs här om inte agenten anger en leverantör eller modell. Av ärver förälderns modell.",
+  "388378f8fae07a5c": "De valda målen använder olika rollmodeller. Välj ett för att redigera.",
+  "3eb540dee22bcf3d": ["Använd en modell för rollen ", ["role"]],
+  "31c7d032aa2eaeb4": "Modeller per roll",
+  "451a3482c3f5f536": "agent policy regler behörigheter autonomi prompt varje tråd subagenter",
+  "db2ad9431ce027a9": "delegera uppgift routning granskning research design test implementering modell"
 }
