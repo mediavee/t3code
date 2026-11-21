@@ -17550,10 +17550,8 @@
   "f3615838d74a4416": "Réinitialiser le pull automatique par défaut à la valeur par défaut",
   "0cea10482d460bc6": "Désactiver le pull automatique",
   "4151c479194b4590": "Pull automatique par défaut",
-  "afcc7d5b90debb54": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "ad503706e1739f5f": "Réinitialiser la suppression des crédits d’agent à la valeur par défaut",
   "657c5f528413deee": "Garder les crédits d’agent",
-  "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
   "48d82f4386068679": "Les pull requests de ce projet démarrent avec cette méthode.",
   "55c39062c69ac536": "Les pull requests démarrent avec cette méthode. Dernière sélection reprend votre choix le plus récent sur cet appareil.",
   "e75beb9a442dee19": "Réinitialiser la méthode de fusion par défaut à la valeur par défaut",
@@ -22602,5 +22600,7 @@
       "plural",
       { "one": [["count"], " attend une réponse"], "other": [["count"], " attendent une réponse"] }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
+  "816e849866a6ba68": "Retirer les crédits d’agent des pull requests"
 }

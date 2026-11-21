@@ -9749,8 +9749,6 @@
   "cc274ca68179cb42": "Agent browser access",
   "f10b70ce3d236ea6": "Allow agents to use the in-app preview browser.",
   "b6bcd5a674924f68": "Pull requests",
-  "e2c145d54ad3df58": "Remove agent credits when merging",
-  "a3fb8ed4e97fd182": "Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "35aeafc51ae40ad1": "Default branch",
   "5dd232f61ab522d2": "Automatically pull",
   "6c4bb78722352f63": "Keep the default branch current when there are no local changes.",
@@ -12667,5 +12665,7 @@
         "other": [["count"], " waiting for an answer"]
       }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Remove agent credits from pull requests",
+  "dac4ef5e7f25fa57": "Remove recognized agent credit lines, keeping human co-authors, from pull request descriptions T3 writes or links and from merge and squash messages on hosts that support it. Includes auto-merge. Excludes merge queues, stack merges, and existing commits."
 }

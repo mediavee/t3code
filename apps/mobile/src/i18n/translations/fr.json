@@ -9972,8 +9972,6 @@
   "cc274ca68179cb42": "Accès des agents au navigateur",
   "f10b70ce3d236ea6": "Autorise les agents à utiliser le navigateur d’aperçu intégré.",
   "b6bcd5a674924f68": "Pull requests",
-  "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
-  "a3fb8ed4e97fd182": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "35aeafc51ae40ad1": "Branche par défaut",
   "5dd232f61ab522d2": "Pull automatique",
   "6c4bb78722352f63": "Maintient la branche par défaut à jour quand il n’y a pas de modifications locales.",
@@ -12917,5 +12915,7 @@
       "plural",
       { "one": [["count"], " attend une réponse"], "other": [["count"], " attendent une réponse"] }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Retirer les crédits d’agent des pull requests",
+  "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants."
 }

@@ -10,6 +10,8 @@ const AGENT_EMAILS = new Set([
 
 const GENERATED_BY_AGENT =
   /^(?:🤖\s*)?generated (?:with|by)\s+(?:claude(?: code)?|codex|cursor|github copilot|copilot|opencode|grok|antigravity)[.!]?$/i;
+// Cursor's PR footer, plain or linked to cursor.com.
+const MADE_WITH_CURSOR = /^made with cursor[.!]?$/i;
 
 const CO_AUTHOR_PREFIX = /^co-authored-by:/i;
 
@@ -24,6 +26,19 @@ function isAgentAuthor(text: string): boolean {
   return (
     email !== "noreply@github.com" ||
     /^(?:github )?copilot$/i.test(text.slice(prefix[0].length, emailStart).trim())
+  );
+}
+
+const AGENT_LINK =
+  /\[([^[\]\r\n]+)\]\(https:\/\/(?:claude\.ai|claude\.com|www\.anthropic\.com|chatgpt\.com|openai\.com|cursor\.com|github\.com|opencode\.ai|x\.ai|antigravity\.google)(?:\/[^\s)[\]]*)?\)/gi;
+const CURSOR_LINK = /\[([^[\]\r\n]+)\]\(https:\/\/(?:www\.)?cursor\.com(?:\/[^\s)[\]]*)?\)/gi;
+
+function isCreditLine(line: string): boolean {
+  const text = line.trim().replace(/^(?:[-*]\s+)/, "");
+  return (
+    isAgentAuthor(text) ||
+    GENERATED_BY_AGENT.test(text.replace(AGENT_LINK, "$1")) ||
+    MADE_WITH_CURSOR.test(text.replace(CURSOR_LINK, "$1"))
   );
 }
 
@@ -49,14 +64,7 @@ export function removeAgentCredits(message: string): string {
       return true;
     }
     if (fence !== undefined) return true;
-    const text = line.trim().replace(/^(?:[-*]\s+)/, "");
-    if (!isAgentAuthor(text)) {
-      const footer = text.replace(
-        /\[([^[\]\r\n]+)\]\(https:\/\/(?:claude\.ai|claude\.com|www\.anthropic\.com|chatgpt\.com|openai\.com|cursor\.com|github\.com|opencode\.ai|x\.ai|antigravity\.google)(?:\/[^\s)[\]]*)?\)/gi,
-        "$1",
-      );
-      if (!GENERATED_BY_AGENT.test(footer)) return true;
-    }
+    if (!isCreditLine(line)) return true;
     removed = true;
     return false;
   });
@@ -65,4 +73,29 @@ export function removeAgentCredits(message: string): string {
     lines.pop();
   }
   return lines.join("").replace(/\r?\n$/, "");
+}
+
+/**
+ * A PR description keeps its own Markdown: only the credit lines that end it go, with the
+ * blank lines between them. A commit message uses `removeAgentCredits`.
+ */
+export function removeAgentCreditFooter(body: string): string {
+  const lines = body.split(/(?<=\n)/);
+  let end = lines.length;
+  let removed = false;
+  while (end > 0) {
+    const line = lines[end - 1]!.replace(/\r?\n$/, "");
+    if (/^[ \t]*$/.test(line)) {
+      end -= 1;
+      continue;
+    }
+    if (/^(?: {4}|\t)/.test(line) || !isCreditLine(line)) break;
+    end -= 1;
+    removed = true;
+  }
+  if (!removed) return body;
+  return lines
+    .slice(0, end)
+    .join("")
+    .replace(/\r?\n$/, "");
 }

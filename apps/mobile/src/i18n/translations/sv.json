@@ -9841,8 +9841,6 @@
   "cc274ca68179cb42": "Agenters webbläsaråtkomst",
   "f10b70ce3d236ea6": "Låt agenter använda förhandsvisningswebbläsaren i appen.",
   "b6bcd5a674924f68": "Pull requests",
-  "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
-  "a3fb8ed4e97fd182": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "35aeafc51ae40ad1": "Standardgren",
   "5dd232f61ab522d2": "Pulla automatiskt",
   "6c4bb78722352f63": "Håll standardgrenen aktuell när det inte finns några lokala ändringar.",
@@ -12741,5 +12739,7 @@
       "plural",
       { "one": [["count"], " väntar på svar"], "other": [["count"], " väntar på svar"] }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Ta bort agentmedförfattare från pull requests",
+  "dac4ef5e7f25fa57": "Ta bort igenkända agentrader för medförfattare från beskrivningar av pull requests som T3 skriver eller länkar och från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits."
 }

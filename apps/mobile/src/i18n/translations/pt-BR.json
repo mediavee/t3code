@@ -9918,8 +9918,6 @@
   "cc274ca68179cb42": "Acesso dos agentes ao navegador",
   "f10b70ce3d236ea6": "Permite que os agentes usem o navegador de pré-visualização do app.",
   "b6bcd5a674924f68": "Pull requests",
-  "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",
-  "a3fb8ed4e97fd182": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
   "35aeafc51ae40ad1": "Branch padrão",
   "5dd232f61ab522d2": "Fazer pull automaticamente",
   "6c4bb78722352f63": "Mantém o branch padrão atualizado quando não há alterações locais.",
@@ -12868,5 +12866,7 @@
       "plural",
       { "one": [["count"], " aguardando resposta"], "other": [["count"], " aguardando resposta"] }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Remover créditos de agentes dos pull requests",
+  "dac4ef5e7f25fa57": "Remove as linhas de crédito de agentes reconhecidas das descrições de pull requests que o T3 escreve ou vincula e das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes."
 }
