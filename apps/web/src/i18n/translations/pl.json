@@ -24746,5 +24746,6 @@
   "8c3bf46c20fd8bba": "Sekrety w wynikach narzędzi",
   "f9b575deb23fa4d1": "Zastępuje znane T3 sekrety, klucze prywatne i hasła w adresach URL tekstem [redacted] w poleceniach i wynikach narzędzi, które zapisuje i pokazuje.",
   "9782a145ba2ac2c1": "Przywróć domyślne maskowanie sekretów w wynikach narzędzi",
-  "a3a46b1834d20799": "ukryj zamaskuj sekrety hasła tokeny klucze wynik polecenia wyciek redact hide secrets passwords tokens keys command output leak"
+  "a3a46b1834d20799": "ukryj zamaskuj sekrety hasła tokeny klucze wynik polecenia wyciek redact hide secrets passwords tokens keys command output leak",
+  "5f2880bcab957d87": "Tryb planowania"
 }

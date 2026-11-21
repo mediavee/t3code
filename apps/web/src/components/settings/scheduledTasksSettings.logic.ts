@@ -13,6 +13,8 @@ import {
   type ScheduledTaskUpsertSchedule,
   scheduledTaskThreadMode,
   type ModelSelection,
+  type ProviderInstanceId,
+  type ProviderOptionDescriptor,
   type RuntimeMode,
   type ProviderInteractionMode,
   type ServerSettings,
@@ -30,6 +32,7 @@ import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-ti
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-react";
 
+import { createModelSelection } from "@t3tools/shared/model";
 import {
   resolveProjectSettings,
   type LegacyProjectSettingsFields,
@@ -514,4 +517,22 @@ export function scheduledRelativeLabel(
   const hours = Math.round(minutes / 60);
   if (hours < 24) return resolve(msg`in ${{ hours }}h`);
   return resolve(msg`in ${{ days: Math.round(hours / 24) }}d`);
+}
+
+/** A model pick keeps each current option the new model offers with a value it accepts. */
+export function pickScheduledTaskModel(
+  current: ModelSelection | null,
+  instanceId: ProviderInstanceId,
+  model: string,
+  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+): ModelSelection {
+  if (current?.instanceId === instanceId && current.model === model) return current;
+  const kept = (current?.options ?? []).filter((option) => {
+    const descriptor = descriptors.find((candidate) => candidate.id === option.id);
+    if (descriptor === undefined) return false;
+    return descriptor.type === "boolean"
+      ? typeof option.value === "boolean"
+      : descriptor.options.some((choice) => choice.id === option.value);
+  });
+  return createModelSelection(instanceId, model, kept);
 }

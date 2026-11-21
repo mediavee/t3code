@@ -23098,5 +23098,6 @@
   "8c3bf46c20fd8bba": "Segredos na saída das ferramentas",
   "f9b575deb23fa4d1": "Substitui por [redacted] os segredos que o T3 conhece, chaves privadas e senhas em URLs na saída de comandos e ferramentas que ele armazena e mostra.",
   "9782a145ba2ac2c1": "Redefinir a ocultação de segredos na saída das ferramentas para o padrão",
-  "a3a46b1834d20799": "ocultar redigir segredos senhas tokens chaves saída de comandos vazamento"
+  "a3a46b1834d20799": "ocultar redigir segredos senhas tokens chaves saída de comandos vazamento",
+  "5f2880bcab957d87": "Modo plano"
 }

@@ -22799,5 +22799,6 @@
   "8c3bf46c20fd8bba": "Secrets in tool output",
   "f9b575deb23fa4d1": "Replace secrets T3 knows, private keys and passwords in URLs with [redacted] in the command and tool output it stores and shows.",
   "9782a145ba2ac2c1": "Reset secret masking in tool output to default",
-  "a3a46b1834d20799": "redact hide secrets passwords tokens keys command output leak"
+  "a3a46b1834d20799": "redact hide secrets passwords tokens keys command output leak",
+  "5f2880bcab957d87": "Plan mode"
 }

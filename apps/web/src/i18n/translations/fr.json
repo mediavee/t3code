@@ -23193,5 +23193,6 @@
   "8c3bf46c20fd8bba": "Secrets dans la sortie des outils",
   "f9b575deb23fa4d1": "Remplace par [redacted] les secrets que T3 connaît, les clés privées et les mots de passe dans les URL, dans la sortie des commandes et des outils qu’il stocke et affiche.",
   "9782a145ba2ac2c1": "Réinitialiser le masquage des secrets dans la sortie des outils à la valeur par défaut",
-  "a3a46b1834d20799": "masquer cacher secrets mots de passe jetons clés sortie de commande fuite"
+  "a3a46b1834d20799": "masquer cacher secrets mots de passe jetons clés sortie de commande fuite",
+  "5f2880bcab957d87": "Mode plan"
 }
