@@ -89,6 +89,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   lastError: "null",
   lastErrorClass: "null",
   lastErrorCode: "null",
+  lastErrorRetryable: "keep",
   usageLimitResetAt: "null",
   pendingRuntimeRequest: "null",
   pendingGuestMessageCount: { default: 0 },
