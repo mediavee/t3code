@@ -13289,5 +13289,12 @@
   "bd9130b2a7ca2500": "{count, plural, =1 {Försökte söka efter pull requests} other {Försökte söka efter pull requests {count} gånger}}",
   "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}",
   "3d4448e3c061f894": "Annan dator",
-  "349587beaf00ce5e": "{title}, delegerad från {machine}, {count, plural, one {{count} uppgift} other {{count} uppgifter}}"
+  "349587beaf00ce5e": "{title}, delegerad från {machine}, {count, plural, one {{count} uppgift} other {{count} uppgifter}}",
+  "bc34446a962cdcfe": "Återuppta efter leverantörsfel",
+  "079d0bd4815b5348": "Leverantörsfel",
+  "bb9d9afd0523940a": "Återupptar en tur som misslyckades på ett server- eller anslutningsfel hos leverantören, upp till tre gånger, efter 15 sekunder, 1 minut och 3 minuter.",
+  "ae62ee82e0c146bb": "försök igen misslyckades fel 502 503 gateway anslutning återställ fortsätt",
+  "0d1c02eb9bb693c4": "Det gick inte att återuppta de misslyckade sessionerna",
+  "72516ad01a8e3386": "{count, plural, one {{count} session misslyckades den senaste timmen} other {{count} sessioner misslyckades den senaste timmen}}",
+  "253a12fc99873da8": "Återuppta alla"
 }
