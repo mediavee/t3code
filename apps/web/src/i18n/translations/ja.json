@@ -22016,5 +22016,19 @@
   "15cf1e5f6faf65ee": "一致する音声はありません。",
   "466fedece1f482ae": "モデル",
   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
-  "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
+  "a6accb76b7718260": "別のマシン",
+  "8885c9d62a51634b": [
+    ["title"],
+    "、",
+    ["machine"],
+    " から委任、",
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のタスク"]
+      }
+    ]
+  ]
 }
