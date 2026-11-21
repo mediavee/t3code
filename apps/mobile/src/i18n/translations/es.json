@@ -5818,5 +5818,8 @@
   "7385ca17ce898a69": "Subagentes en ejecución",
   "f1fe5ff1f4c8bef4": "Mantén pulsado un elemento para arrastrarlo a otra línea, o a Oculto para ocultarlo. Toca el título, Rama o Entorno para cambiar cómo se muestra.",
   "0d42104c6921fb4a": "Una línea",
-  "c799f2ecb8c6429a": "Ajustar a dos líneas"
+  "c799f2ecb8c6429a": "Ajustar a dos líneas",
+  "3d4448e3c061f894": "Otra máquina",
+  "349587beaf00ce5e": "{title}, delegado desde {machine}, {count, plural, one {{count} tarea} other {{count} tareas}}",
+  "88bcb7d812dfb32a": "{machine} · {count, plural, one {{count} tarea} other {{count} tareas}}"
 }
