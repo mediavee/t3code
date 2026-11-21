@@ -5797,5 +5797,11 @@
   "7e7d4096dc62b6ee": "błędy dostawcy",
   "af4ab7661eccbfbb": "ponów",
   "bbff1a6a729676d2": "limit pamięci",
-  "92df2bec4cb8bcc8": "pamięć"
+  "92df2bec4cb8bcc8": "pamięć",
+  "948185631ef288e6": "{count, plural, one {{count} działa} few {{count} działają} many {{count} działa} other {{count} działa}}",
+  "425e4a3d6c5c2867": "{count, plural, one {{count} nieudane} few {{count} nieudane} many {{count} nieudanych} other {{count} nieudanych}}",
+  "67d4a779cd49a863": "{count, plural, one {{count} gotowe} few {{count} gotowe} many {{count} gotowych} other {{count} gotowych}}",
+  "5c412fd3159e13f3": "{count, plural, one {{count} otwarty PR} few {{count} otwarte PR-y} many {{count} otwartych PR-ów} other {{count} otwartych PR-ów}}",
+  "5c73b69a42cb7616": "Wątki podrzędne",
+  "fa97f7ae0f746034": "{count, plural, one {{count} czeka na odpowiedź} few {{count} czekają na odpowiedź} many {{count} czeka na odpowiedź} other {{count} czeka na odpowiedź}}"
 }
