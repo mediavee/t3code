@@ -13903,5 +13903,8 @@
   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+  "a6accb76b7718260": "Otra máquina",
+  "8885c9d62a51634b": [["title"], ", delegado desde ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tarea"], "other": [["count"], " tareas"]}]],
+  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " tarea"], "other": [["count"], " tareas"]}]]
 }
