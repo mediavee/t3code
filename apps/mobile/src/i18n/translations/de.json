@@ -13931,5 +13931,32 @@
     ]
   ],
   "aee6ee218f9a6d73": "Hebt die Auswahl dieses Threads auf.",
-  "7e2ae05570ad9a39": "Wählt diesen Thread aus."
+  "7e2ae05570ad9a39": "Wählt diesen Thread aus.",
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ]
 }

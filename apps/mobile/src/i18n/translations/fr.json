@@ -13938,5 +13938,32 @@
     ]
   ],
   "aee6ee218f9a6d73": "Désélectionne ce fil.",
-  "7e2ae05570ad9a39": "Sélectionne ce fil."
+  "7e2ae05570ad9a39": "Sélectionne ce fil.",
+  "a6accb76b7718260": "Autre machine",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", délégué depuis ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche"],
+        "other": [["count"], " tâches"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche"],
+        "other": [["count"], " tâches"]
+      }
+    ]
+  ]
 }

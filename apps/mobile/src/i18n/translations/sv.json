@@ -13743,5 +13743,32 @@
     ]
   ],
   "aee6ee218f9a6d73": "Avmarkerar denna tråd.",
-  "7e2ae05570ad9a39": "Markerar denna tråd."
+  "7e2ae05570ad9a39": "Markerar denna tråd.",
+  "a6accb76b7718260": "Annan dator",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegerad från ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppgift"],
+        "other": [["count"], " uppgifter"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppgift"],
+        "other": [["count"], " uppgifter"]
+      }
+    ]
+  ]
 }

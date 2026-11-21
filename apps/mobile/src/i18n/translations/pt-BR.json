@@ -13881,5 +13881,32 @@
     ]
   ],
   "aee6ee218f9a6d73": "Desmarca esta thread.",
-  "7e2ae05570ad9a39": "Seleciona esta thread."
+  "7e2ae05570ad9a39": "Seleciona esta thread.",
+  "a6accb76b7718260": "Outra máquina",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado de ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ]
 }
