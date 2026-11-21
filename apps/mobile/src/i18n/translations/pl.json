@@ -5780,5 +5780,17 @@
   "0d23483df1d6fc87": "Zajmuje {usage}, gdy ta maszyna jest przeciążona. Zatrzymanie go pomoże pozostałym.",
   "3d4448e3c061f894": "Inna maszyna",
   "349587beaf00ce5e": "{title}, delegowane z {machine}, {count, plural, one {{count} zadanie} few {{count} zadania} many {{count} zadań} other {{count} zadania}}",
-  "88bcb7d812dfb32a": "{machine} · {count, plural, one {{count} zadanie} few {{count} zadania} many {{count} zadań} other {{count} zadania}}"
+  "88bcb7d812dfb32a": "{machine} · {count, plural, one {{count} zadanie} few {{count} zadania} many {{count} zadań} other {{count} zadania}}",
+  "079d0bd4815b5348": "Błędy dostawcy",
+  "bc34446a962cdcfe": "Wznawiaj po błędach dostawcy",
+  "bb9d9afd0523940a": "Wznawia turę, która nie powiodła się z powodu błędu serwera lub połączenia dostawcy, maksymalnie trzy razy: po 15 sekundach, 1 minucie i 3 minutach.",
+  "f77cd905c392b357": "Dostępne na serwerach Linux, gdzie agenci działają w zakresach systemd.",
+  "faf853c484b2b6fc": "Pamięć, której każdy agent i uruchamiane przez niego polecenia mogą używać bez swapu, zanim system go zatrzyma.",
+  "70957383caba7e76": "Limit pamięci agenta",
+  "8fab0f72ffbbf3e8": "Bez limitu",
+  "c8b895e219d6fc93": "{gib} GiB",
+  "9b956a2e78983634": "Przekazywane każdemu agentowi w tym zakresie, u każdego dostawcy, łącznie z agentami, które uruchamia.",
+  "9c66fa8659d60792": "Stałe instrukcje",
+  "011a880d28ad813b": "Różne. Wpisz instrukcje, aby zastosować je do wszystkich wybranych celów.",
+  "9227dca0f915c2c8": "Scalaj i wdrażaj, gdy checki przejdą. Pytaj przed restartem współdzielonych usług."
 }
