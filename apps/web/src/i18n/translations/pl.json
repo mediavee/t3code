@@ -24046,5 +24046,22 @@
         "other": [["count"], " kolejnych czeka poza tym filtrem."]
       }
     ]
+  ],
+  "a6accb76b7718260": "Inna maszyna",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegowane z ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
   ]
 }

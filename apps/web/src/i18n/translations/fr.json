@@ -22540,5 +22540,13 @@
         "other": [["count"], " autres attendent hors de ce filtre."]
       }
     ]
+  ],
+  "a6accb76b7718260": "Autre machine",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", délégué depuis ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " tâche"], "other": [["count"], " tâches"] }]
   ]
 }

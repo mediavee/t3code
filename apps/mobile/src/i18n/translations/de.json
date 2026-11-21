@@ -12859,5 +12859,18 @@
   "0ee67c40e79362f8": "Arbeitsordner fehlt",
   "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
   "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
-  "6837963e9a802a65": "Aktueller Ordner"
+  "6837963e9a802a65": "Aktueller Ordner",
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]
+  ]
 }

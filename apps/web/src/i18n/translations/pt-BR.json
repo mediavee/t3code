@@ -22445,5 +22445,13 @@
         "other": [["count"], " outras aguardam fora deste filtro."]
       }
     ]
+  ],
+  "a6accb76b7718260": "Outra máquina",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado de ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " tarefa"], "other": [["count"], " tarefas"] }]
   ]
 }

@@ -22496,5 +22496,13 @@
         "other": [["count"], " weitere warten außerhalb dieses Filters."]
       }
     ]
+  ],
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]
   ]
 }
