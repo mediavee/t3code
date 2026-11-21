@@ -2821,8 +2821,6 @@
   "330452831840724c": "Entre ambientes",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Aplicar padrões de conclusão automática",
-  "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",
-  "a3fb8ed4e97fd182": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
   "35aeafc51ae40ad1": "Branch padrão",
   "5dd232f61ab522d2": "Fazer pull automaticamente",
   "6c4bb78722352f63": "Mantém o branch padrão atualizado quando não há alterações locais.",
@@ -13916,24 +13914,53 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " em execução"], "other": [["count"], " em execução"] }
+      {
+        "one": [["count"], " em execução"],
+        "other": [["count"], " em execução"]
+      }
     ]
   ],
   "b7699bf8ae4569c3": [
-    ["count", "plural", { "one": [["count"], " com falha"], "other": [["count"], " com falha"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " com falha"],
+        "other": [["count"], " com falha"]
+      }
+    ]
   ],
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " concluído"], "other": [["count"], " concluídos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " concluído"],
+        "other": [["count"], " concluídos"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " PR aberta"], "other": [["count"], " PRs abertas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " PR aberta"],
+        "other": [["count"], " PRs abertas"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Threads filhas",
   "88b97ddb88ae5054": [
     [
       "count",
       "plural",
-      { "one": [["count"], " aguardando resposta"], "other": [["count"], " aguardando resposta"] }
+      {
+        "one": [["count"], " aguardando resposta"],
+        "other": [["count"], " aguardando resposta"]
+      }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Remover créditos de agentes dos pull requests",
+  "dac4ef5e7f25fa57": "Remove as linhas de crédito de agentes reconhecidas das descrições de pull requests que o T3 escreve ou vincula e das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes."
 }

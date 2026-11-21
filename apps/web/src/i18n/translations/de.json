@@ -17883,10 +17883,8 @@
   "f3615838d74a4416": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "0cea10482d460bc6": "Automatisches Pullen auf Aus zurücksetzen",
   "4151c479194b4590": "Standard für automatisches Pullen",
-  "afcc7d5b90debb54": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "ad503706e1739f5f": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "657c5f528413deee": "Agenten-Credits behalten",
-  "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
   "48d82f4386068679": "Pull Requests in diesem Projekt starten mit dieser Methode.",
   "55c39062c69ac536": "Pull Requests starten mit dieser Methode. „Zuletzt ausgewählt“ übernimmt, was du zuletzt auf diesem Gerät gewählt hast.",
   "e75beb9a442dee19": "Standard-Merge-Methode auf Standard zurücksetzen",
@@ -23155,5 +23153,7 @@
         "other": [["count"], " warten auf eine Antwort"]
       }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Erkannte Agenten-Credits aus Pull-Request-Beschreibungen, die T3 schreibt oder verknüpft, sowie aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
+  "816e849866a6ba68": "Agenten-Credits aus Pull Requests entfernen"
 }

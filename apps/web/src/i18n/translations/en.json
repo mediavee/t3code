@@ -17588,10 +17588,8 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
-  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
-  "e2c145d54ad3df58": "Remove agent credits when merging",
   "48d82f4386068679": "Pull requests in this project start with this method.",
   "55c39062c69ac536": "Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.",
   "e75beb9a442dee19": "Reset default merge method to default",
@@ -22794,5 +22792,7 @@
         "other": [["count"], " waiting for an answer"]
       }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Remove recognized agent credit lines, keeping human co-authors, from pull request descriptions T3 writes or links and from merge and squash messages on hosts that support it. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
+  "816e849866a6ba68": "Remove agent credits from pull requests"
 }
