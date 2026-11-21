@@ -125,6 +125,7 @@ import * as McpAppRequests from "../src/mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "../src/mcpApps/McpSignIn.ts";
 import * as OtlpEndpointCheck from "../src/observability/OtlpEndpointCheck.ts";
 import * as CommandOutputHub from "../src/orchestration-v2/CommandOutputHub.ts";
+import * as KnownSecrets from "../src/secrets/KnownSecrets.ts";
 import * as EventSink from "../src/orchestration-v2/EventSink.ts";
 import * as EventStore from "../src/orchestration-v2/EventStore.ts";
 import * as OrchestrationHttp from "../src/orchestration-v2/http.ts";
@@ -1074,7 +1075,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         WorkspacePreviewRevisions.layer,
         ServerLifecycleEvents.layer,
         BackgroundPolicy.layer,
-        CommandOutputHub.layer,
+        CommandOutputHub.layer.pipe(Layer.provide(KnownSecrets.layerTest())),
         ThreadViewers.layer,
       ).pipe(Layer.provideMerge(layerSettingsAndPower));
 
