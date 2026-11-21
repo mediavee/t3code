@@ -123,6 +123,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`usage limits`,
     msg({ context: "settings search keyword" })`auto-resume`,
     msg({ context: "settings search keyword" })`thread behavior`,
+    msg({ context: "settings search keyword" })`standing instructions`,
+    msg({ context: "settings search keyword" })`provider errors`,
+    msg({ context: "settings search keyword" })`retry`,
   ],
   SettingsFollowUp: [
     msg({ context: "settings search keyword" })`follow-ups`,
@@ -176,6 +179,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`provider updates`,
     msg({ context: "settings search keyword" })`restart`,
     msg({ context: "settings search keyword" })`manage environments`,
+    msg({ context: "settings search keyword" })`memory ceiling`,
+    msg({ context: "settings search keyword" })`memory`,
   ],
   SettingsAbout: [
     msg({ context: "settings search keyword" })`version`,
