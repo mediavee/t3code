@@ -17798,10 +17798,8 @@
   "f3615838d74a4416": "Restablecer el pull automático predeterminado al valor predeterminado",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
   "4151c479194b4590": "Pull automático predeterminado",
-  "afcc7d5b90debb54": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "ad503706e1739f5f": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "657c5f528413deee": "Mantener créditos de agentes",
-  "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
   "48d82f4386068679": "Las pull requests de este proyecto empiezan con este método.",
   "55c39062c69ac536": "Las pull requests empiezan con este método. Última selección reutiliza lo que elegiste más recientemente en este dispositivo.",
   "e75beb9a442dee19": "Restablecer el método de fusión predeterminado al valor predeterminado",
@@ -23098,5 +23096,7 @@
         "other": [["count"], " esperan una respuesta"]
       }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Quita las líneas de crédito de agentes reconocidas de las descripciones de pull requests que T3 escribe o vincula y de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
+  "816e849866a6ba68": "Quitar créditos de agentes de las pull requests"
 }
