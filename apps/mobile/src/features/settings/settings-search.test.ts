@@ -27,6 +27,13 @@ const SECTIONS = [
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
   },
+  {
+    title: "Environment",
+    rows: [
+      { id: "SettingsThreads", label: "Threads" },
+      { id: "SettingsEnvironmentMaintenance", label: "Maintenance" },
+    ],
+  },
 ];
 
 function visible(query: string) {
@@ -59,7 +66,19 @@ describe("filterSettingsSections", () => {
       query: "accounts",
       expected: [["Server settings", ["Provider accounts"]]],
     },
-    { query: "usage", expected: [[null, ["Usage"]]] },
+    { query: "standing instructions", expected: [["Environment", ["Threads"]]] },
+    { query: "provider errors", expected: [["Environment", ["Threads"]]] },
+    { query: "retry", expected: [["Environment", ["Threads"]]] },
+    { query: "memory ceiling", expected: [["Environment", ["Maintenance"]]] },
+    { query: "memory", expected: [["Environment", ["Maintenance"]]] },
+    // Threads holds the usage limits setting.
+    {
+      query: "usage",
+      expected: [
+        [null, ["Usage"]],
+        ["Environment", ["Threads"]],
+      ],
+    },
     { query: "pin", expected: [["Code", ["Projects"]]] },
     { query: "pin project", expected: [["Code", ["Projects"]]] },
     { query: "pinned projects", expected: [["Code", ["Projects"]]] },
