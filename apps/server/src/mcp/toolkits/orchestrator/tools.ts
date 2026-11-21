@@ -148,11 +148,10 @@ const WorkflowStopTool = Tool.make("t3_workflow_stop", {
 
 const BackgroundWaitTool = Tool.make("t3_background_wait", {
   description:
-    "Keep thread Working for a background shell/Monitor: pass `taskIds` once started (not subagents, delegates, dev servers). `waiting=false` clears.",
+    "Keep thread Working for a background shell/Monitor: pass `taskIds` once started, or omit them for all running ones (not subagents, delegates, dev servers). `waiting=false` clears. Doesn't stop tasks.",
   parameters: Schema.Struct({
-    taskIds: Schema.Array(TrimmedNonEmptyString).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(20),
+    taskIds: Schema.optional(
+      Schema.Array(TrimmedNonEmptyString).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
     ),
     waiting: Schema.optional(Schema.Boolean),
   }),
