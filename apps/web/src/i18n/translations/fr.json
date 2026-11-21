@@ -23184,5 +23184,13 @@
   "3eb540dee22bcf3d": ["Utiliser un modèle pour le rôle ", ["role"]],
   "31c7d032aa2eaeb4": "Modèles par rôle",
   "451a3482c3f5f536": "politique agent règles permissions autonomie prompt chaque fil sous-agents",
-  "db2ad9431ce027a9": "déléguer tâche routage revue recherche conception test implémentation modèle"
+  "db2ad9431ce027a9": "déléguer tâche routage revue recherche conception test implémentation modèle",
+  "e1f02cc40286d823": "Aucun plafond",
+  "aa28ecd5d7ff2e39": [["gib"], " Gio"],
+  "e20f668de66a5b9c": "Ressources des agents",
+  "6528d742d4475ae2": "Mémoire que chaque agent et les commandes qu’il lance peuvent utiliser, sans swap, avant que le système ne l’arrête.",
+  "616081cb601e0462": "Disponible sur les serveurs Linux, où les agents tournent dans des scopes systemd.",
+  "43b98c500199d405": "Réinitialiser le plafond mémoire des agents à la valeur par défaut",
+  "7a0226b342756348": "Plafond mémoire des agents",
+  "13f557014dd39a19": "mémoire limite ram oom manque de mémoire cgroup systemd memorymax tmpdir temporaire"
 }
