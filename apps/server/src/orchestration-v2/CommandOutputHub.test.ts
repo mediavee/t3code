@@ -31,6 +31,7 @@ import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as KnownSecrets from "../secrets/KnownSecrets.ts";
+import { truncateCommandOutput } from "./payloadRetention.ts";
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
 const layerTestStores = Layer.merge(
@@ -313,11 +314,13 @@ layer("CommandOutputHub", (it) => {
       yield* writeCommandItem(threadId, { status: "completed", exitCode: 0, output });
       const frames = yield* subscribeFrames(threadId);
       const final = yield* takeFrame(frames);
-      const normalized = normalizeTerminalOutput(output);
+      // The projection keeps only the head and tail of output this long.
+      const normalized = normalizeTerminalOutput(truncateCommandOutput(output));
+      assert.isTrue(normalized.text.endsWith(`${"x".repeat(1024)}\nOK`));
       assert.deepEqual(final, {
         kind: "replace",
         text: normalized.text,
-        truncated: normalized.truncated,
+        truncated: true,
         running: false,
       });
     }),
