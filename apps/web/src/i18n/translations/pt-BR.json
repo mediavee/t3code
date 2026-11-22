@@ -23140,5 +23140,7 @@
   ],
   "f18d845916365680": "Verificação inválida",
   "59b791df7e6b9722": "Uma tarefa de webhook não pode ter um comando de verificação.",
-  "9e10b1a25bb734ec": ["Digite segundos inteiros de 1 a ", ["max"], " ou deixe em branco."]
+  "9e10b1a25bb734ec": ["Digite segundos inteiros de 1 a ", ["max"], " ou deixe em branco."],
+  "f7b3543609c65620": "Detalhes removidos após 14 dias no arquivo.",
+  "7d592f3346a6ad61": "Detalhes removidos após 14 dias no arquivo."
 }

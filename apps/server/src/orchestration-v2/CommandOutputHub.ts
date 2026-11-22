@@ -28,6 +28,7 @@ import * as KnownSecrets from "../secrets/KnownSecrets.ts";
 import { SecretRedactionStream } from "../secrets/secretRedaction.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { isTruncatedCommandOutput } from "./payloadRetention.ts";
 
 /** Output bypasses orchestration events; expanded rows receive tails, coalesced appends, then persisted output. */
 
@@ -89,7 +90,8 @@ function persistedCommandOutput(output: string | undefined): {
   const normalized = normalizeTerminalOutput(source);
   return {
     text: normalized.text,
-    truncated: normalized.truncated || source.length !== output.length,
+    truncated:
+      normalized.truncated || source.length !== output.length || isTruncatedCommandOutput(output),
   };
 }
 
@@ -138,10 +140,7 @@ export const make = Effect.gen(function* () {
   const appendVisible = (key: string, text: string) =>
     Effect.suspend(() => {
       if (text.length === 0) return Effect.void;
-      const tail = appendTerminalOutputScreen(
-        tails.get(key) ?? EMPTY_TERMINAL_OUTPUT_SCREEN,
-        text,
-      );
+      const tail = appendTerminalOutputScreen(tails.get(key) ?? EMPTY_TERMINAL_OUTPUT_SCREEN, text);
       setBounded(tails, key, tail, MAX_LIVE_COMMANDS, (oldest) => {
         redactions.delete(oldest);
         // Eviction invalidates viewers' state; resync on their next frame.

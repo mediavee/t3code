@@ -22841,5 +22841,7 @@
   ],
   "f18d845916365680": "Invalid gate",
   "59b791df7e6b9722": "A webhook task cannot have a gate command.",
-  "9e10b1a25bb734ec": ["Enter whole seconds from 1 to ", ["max"], ", or leave it blank."]
+  "9e10b1a25bb734ec": ["Enter whole seconds from 1 to ", ["max"], ", or leave it blank."],
+  "f7b3543609c65620": "Details removed after 14 days in the archive.",
+  "7d592f3346a6ad61": "Details removed after 14 days in the archive."
 }

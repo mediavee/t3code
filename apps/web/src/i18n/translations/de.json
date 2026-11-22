@@ -23202,5 +23202,7 @@
   ],
   "f18d845916365680": "Ungültige Prüfung",
   "59b791df7e6b9722": "Eine Webhook-Aufgabe kann keinen Prüfbefehl haben.",
-  "9e10b1a25bb734ec": ["Gib ganze Sekunden von 1 bis ", ["max"], " ein oder lass das Feld leer."]
+  "9e10b1a25bb734ec": ["Gib ganze Sekunden von 1 bis ", ["max"], " ein oder lass das Feld leer."],
+  "f7b3543609c65620": "Details nach 14 Tagen im Archiv entfernt.",
+  "7d592f3346a6ad61": "Details nach 14 Tagen im Archiv entfernt."
 }
