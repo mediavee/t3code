@@ -23127,5 +23127,7 @@
   ],
   "f18d845916365680": "Control no válido",
   "59b791df7e6b9722": "Una tarea de webhook no puede tener un comando de control.",
-  "9e10b1a25bb734ec": ["Introduce segundos enteros de 1 a ", ["max"], " o déjalo en blanco."]
+  "9e10b1a25bb734ec": ["Introduce segundos enteros de 1 a ", ["max"], " o déjalo en blanco."],
+  "f7b3543609c65620": "Detalles eliminados tras 14 días en el archivo.",
+  "7d592f3346a6ad61": "Detalles eliminados tras 14 días en el archivo."
 }
