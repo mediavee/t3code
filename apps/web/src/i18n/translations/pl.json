@@ -13245,5 +13245,7 @@
   ],
   "fe3927cdd40da07b": "Nieprawidłowa bramka",
   "74ff2ebf21a05651": "Zadanie webhooka nie może mieć polecenia bramki.",
-  "ceb3cbae8957e562": "Wpisz pełne sekundy od 1 do {max} albo zostaw puste."
+  "ceb3cbae8957e562": "Wpisz pełne sekundy od 1 do {max} albo zostaw puste.",
+  "bb03c67cf65b5223": "Szczegóły usuwane po 14 dniach w archiwum.",
+  "7d592f3346a6ad61": "Szczegóły usuwane po 14 dniach w archiwum."
 }
