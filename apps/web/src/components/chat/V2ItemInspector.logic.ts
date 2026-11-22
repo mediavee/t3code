@@ -49,7 +49,8 @@ export function fileChangeInspectorPaths(
 
 export function inspectorRepeatsLabel(item: OrchestrationV2TurnItem, label: string): boolean {
   const text = label.trim();
-  if (!text) return false;
+  // A trimmed item still expands so the inspector can say why its details are gone.
+  if (!text || item.detailsRemoved === true) return false;
   switch (item.type) {
     case "system_notice":
       return item.message.trim() === text;
