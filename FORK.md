@@ -1,9 +1,10 @@
 # mediavee/t3code fork
 
 This fork is pingdotgg/t3code plus Mediavee's orchestration and agent-quality work. It follows upstream's
-**nightly** tags: on each new one, the Mac mini's `t3-fork-sync` LaunchAgent (dotfiles, polls `git ls-remote`
-every 15 min, no LLM) starts a fresh T3 thread "🔄 Sync fork T3 › <tag>" in this project, which runs the
-procedure below. Rebase, build and prerelease are automatic; **deployment waits for the owner's "go"**.
+**nightly** tags. A sync starts only when the owner asks for one, onto the latest nightly; the thread that
+gets the request runs the procedure below. Nothing polls upstream, since a sync per nightly cost several
+agent runs a day. Rebase, build and prerelease then run on their own; **deployment waits for the owner's
+"go"**, which the request may already give.
 
 ## Rules for fork code
 
@@ -23,7 +24,7 @@ procedure below. Rebase, build and prerelease are automatic; **deployment waits 
 Reports to the owner are in French. Use the `chantier` skill's worker and review contracts for dispatches.
 
 1. **Check.** `git fetch fork` and fetch the tag: `git fetch https://github.com/pingdotgg/t3code.git tag <T>`.
-   If `git merge-base --is-ancestor <T> fork/main`, run `t3-fork-sync done <T>` and stop.
+   If `git merge-base --is-ancestor <T> fork/main`, say so and stop.
 2. **Rebase (worker on dev2).** `delegate_task` to dev2 (environment `63316d1d-fa7b-4064-95bd-dca7b5972579`,
    project `mcp:2d13059b-8fac-4c04-aa76-4e5f441af62a`, Claude Opus, effort medium). The worker:
    - branches `sync/<T>` from fork/main and runs `git rebase <T>` (never a merge);
@@ -54,10 +55,9 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
    every old fork commit survives, except the dropped ones the PR names. GitHub then marks the PR merged.
    Never `gh pr merge` or `ship`: each would rewrite or merge the commits. If fork/main moved meanwhile,
    rebase the new fork commits onto `sync/<T>` first.
-   A P1 left after the fix round, a red gate or a conflict the worker cannot resolve: run
-   `t3-fork-sync abort <T>`, land nothing, and ask the owner.
-   From here on `<T>` is landed: a failure in steps 4-5 is reported in this thread and fixed there, never
-   with `abort` (step 1 would then skip `<T>` without a release).
+   A P1 left after the fix round, a red gate or a conflict the worker cannot resolve: land nothing and
+   ask the owner.
+   From here on `<T>` is landed: a failure in steps 4-5 is reported in this thread and fixed there.
 4. **Build.** Give both build workers the new fork/main SHA and check both archives carry the same
    `<version>`. Darwin arm64 archive and desktop DMG on the mini (a worker in this project; `RUSTC_WRAPPER=`
    for cargo), linux-x64 archive on dev2, each smoke-tested in a sandbox `HOME`. Publish a prerelease
@@ -65,7 +65,7 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
 5. **Prepare the deploy.** A mediavee/infra PR moving `T3_VERSION` and `T3_SERVER_VERSION` in
    `dev2/agent-bootstrap.sh` and the versions in `macmini/services/t3code.md` and `macmini/agent-stack.md`;
    do not merge it.
-6. **Free the trigger and ask.** `t3-fork-sync done <T>`, then ask the owner in this thread: version, what
+6. **Ask.** Unless the request already gave the "go", ask the owner in this thread: version, what
    upstream brought, conflicts and how they were resolved, the review's residual risks, and "go ?". A newer
    sync that reaches this step supersedes earlier ones: the newer thread closes their infra PRs and says so.
 7. **Deploy on "go".** In order dev2, ci1, then the infra PR (boats take it at their 03:40 maintenance), the
