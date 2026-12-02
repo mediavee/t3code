@@ -50,14 +50,15 @@ export interface ProjectionMaintenanceV2Shape {
     threadId: ThreadId,
   ) => Effect.Effect<number, ProjectionMaintenanceError>;
   /**
-   * Truncates long command output written before truncation existed, then drops the tool
-   * details of threads archived longer than the retention. Messages and thread rows stay.
+   * Truncates long command output written before truncation existed, drops the tool details of
+   * threads archived longer than the retention, and prunes expired or revoked auth sessions.
    */
   readonly trimPayloads: (betweenPages?: Effect.Effect<void>) => Effect.Effect<
     {
       readonly truncatedOutputCount: number;
       readonly trimmedThreadCount: number;
       readonly trimmedItemCount: number;
+      readonly prunedAuthSessionCount: number;
     },
     ProjectionMaintenanceError
   >;
@@ -101,7 +102,9 @@ export const DELETED_THREAD_CONTENT_TABLES = [
 ] as const;
 
 // An archived thread keeps its conversation; its tool details go once it stays archived this long.
-const ARCHIVED_DETAIL_RETENTION = Duration.days(14);
+const ARCHIVED_DETAIL_RETENTION = Duration.days(7);
+const AUTH_SESSION_RETENTION = Duration.days(30);
+const AUTH_PRUNE_BATCH_SIZE = 500;
 const OUTPUT_TRUNCATION_MARK = "command-output-truncation";
 // Rows scanned per statement: node:sqlite runs on the server's thread, so each statement stays short.
 const SCAN_WINDOW = 2000;
@@ -833,7 +836,46 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
             trimmedThreadCount += marked.length;
           }
         }
-        return { truncatedOutputCount, trimmedThreadCount, trimmedItemCount };
+        const authCutoff = DateTime.formatIso(
+          DateTime.subtractDuration(now, AUTH_SESSION_RETENTION),
+        );
+        let prunedAuthSessionCount = 0;
+        while (true) {
+          const rows = yield* sql<{ readonly session_id: string }>`
+            DELETE FROM auth_sessions
+            WHERE session_id IN (
+              SELECT session_id FROM auth_sessions
+              WHERE (revoked_at IS NOT NULL AND revoked_at < ${authCutoff})
+                OR (expires_at < ${authCutoff})
+              LIMIT ${AUTH_PRUNE_BATCH_SIZE}
+            )
+            RETURNING session_id
+          `;
+          prunedAuthSessionCount += rows.length;
+          yield* betweenPages;
+          if (rows.length < AUTH_PRUNE_BATCH_SIZE) break;
+        }
+        while (true) {
+          const rows = yield* sql<{ readonly id: string }>`
+            DELETE FROM auth_pairing_links
+            WHERE id IN (
+              SELECT id FROM auth_pairing_links
+              WHERE (revoked_at IS NOT NULL AND revoked_at < ${authCutoff})
+                OR (consumed_at IS NOT NULL AND consumed_at < ${authCutoff})
+                OR (expires_at < ${authCutoff})
+              LIMIT ${AUTH_PRUNE_BATCH_SIZE}
+            )
+            RETURNING id
+          `;
+          yield* betweenPages;
+          if (rows.length < AUTH_PRUNE_BATCH_SIZE) break;
+        }
+        return {
+          truncatedOutputCount,
+          trimmedThreadCount,
+          trimmedItemCount,
+          prunedAuthSessionCount,
+        };
       },
       Effect.mapError(
         (cause) => new ProjectionMaintenanceError({ operation: "trim payloads", cause }),
