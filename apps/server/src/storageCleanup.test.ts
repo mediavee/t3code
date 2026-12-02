@@ -379,6 +379,7 @@ const cleanupFixture = (
     let gitInspections = 0;
     const worktreeListCalls: Array<string> = [];
     let snapshotReads = 0;
+    let archivedThreadIds: ThreadId[] = [];
     let terminals: TerminalSummary[] = [];
     let taskFolders: Pick<TaskFolders.TaskFolders["Service"], "find" | "remove"> = {
       find: () => Effect.succeed(null),
@@ -471,6 +472,13 @@ const cleanupFixture = (
               threads = threads.map((thread) =>
                 thread.id === command.threadId && thread.branch === command.expectedBranch
                   ? { ...thread, branch }
+                  : thread,
+              );
+            } else if (command.type === "thread.archive") {
+              archivedThreadIds = [...archivedThreadIds, command.threadId];
+              threads = threads.map((thread) =>
+                thread.id === command.threadId
+                  ? { ...thread, archivedAt: DateTime.makeUnsafe(NOW_MS) }
                   : thread,
               );
             }
@@ -663,6 +671,7 @@ const cleanupFixture = (
       statusCommands: () => statusCommands,
       snapshotReads: () => snapshotReads,
       sessionLiveChecks: () => sessionLiveChecks,
+      archivedThreadIds: () => archivedThreadIds,
       activate: (domainEvents: Stream.Stream<OrchestrationV2DomainEvent>) => {
         events = domainEvents;
         return Deferred.succeed(activated, undefined);
@@ -838,25 +847,30 @@ describe("checkpoint ref cleanup", () => {
     ),
   );
 
-  it.live("removes a deleted thread's expired provider event log and keeps a live one", () =>
-    runCleanupTest(
-      Effect.gen(function* () {
-        const { service, fs, config, addThread, enableFiles } = yield* checkpointCleanupFixture();
-        yield* addThread("deleted", { deleted: true });
-        yield* addThread("active");
-        enableFiles();
-        yield* fs.makeDirectory(config.providerLogsDir, { recursive: true });
-        const deletedLog = `${config.providerLogsDir}/events.deleted.log`;
-        const activeLog = `${config.providerLogsDir}/events.active.log`;
-        for (const file of [deletedLog, activeLog]) {
-          yield* fs.writeFileString(file, "[2026-01-01T00:00:00.000Z] NTIVE: {}\n");
-          yield* fs.utimes(file, 1, 1);
-        }
-        yield* service.runNow;
-        expect(yield* fs.exists(deletedLog)).toBe(false);
-        expect(yield* fs.exists(activeLog)).toBe(true);
-      }).pipe(Effect.provide(Sqlite.layerMemory)),
-    ),
+  it.live(
+    "removes deleted and archived threads' expired provider event logs and keeps a live one",
+    () =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          const { service, fs, config, addThread, enableFiles } = yield* checkpointCleanupFixture();
+          yield* addThread("deleted", { deleted: true });
+          yield* addThread("archived", { archived: true });
+          yield* addThread("active");
+          enableFiles();
+          yield* fs.makeDirectory(config.providerLogsDir, { recursive: true });
+          const deletedLog = `${config.providerLogsDir}/events.deleted.log`;
+          const archivedLog = `${config.providerLogsDir}/events.archived.log`;
+          const activeLog = `${config.providerLogsDir}/events.active.log`;
+          for (const file of [deletedLog, archivedLog, activeLog]) {
+            yield* fs.writeFileString(file, "[2026-01-01T00:00:00.000Z] NTIVE: {}\n");
+            yield* fs.utimes(file, 1, 1);
+          }
+          yield* service.runNow;
+          expect(yield* fs.exists(deletedLog)).toBe(false);
+          expect(yield* fs.exists(archivedLog)).toBe(false);
+          expect(yield* fs.exists(activeLog)).toBe(true);
+        }).pipe(Effect.provide(Sqlite.layerMemory)),
+      ),
   );
 
   it.live("waits for a deleted thread's pending checkpoint effects", () =>
@@ -4859,3 +4873,80 @@ it.effect("keeps saved usage data when removing a settled checkout", () =>
     }),
   ),
 );
+
+describe("settled thread auto-archive", () => {
+  it.effect(
+    "archives settled idle threads after archiveSettledAfterDays and protects active, pinned, snoozed, and scheduled threads",
+    () =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(NOW_MS);
+          const fixture = yield* cleanupFixture();
+          const eligible = shell({
+            id: ThreadId.make("thread-eligible"),
+            settledAt: at(-8 * DAY_MS),
+            updatedAt: at(-8 * DAY_MS),
+          });
+          const recent = shell({
+            id: ThreadId.make("thread-recent"),
+            settledAt: at(-3 * DAY_MS),
+            updatedAt: at(-3 * DAY_MS),
+          });
+          const pinned = shell({
+            id: ThreadId.make("thread-pinned"),
+            settledAt: at(-10 * DAY_MS),
+            pinnedAt: at(-10 * DAY_MS),
+          });
+          const snoozed = shell({
+            id: ThreadId.make("thread-snoozed"),
+            settledAt: at(-10 * DAY_MS),
+            snoozedUntil: at(DAY_MS),
+          });
+          const scheduled = shell({
+            id: ThreadId.make("thread-scheduled"),
+            settledAt: at(-10 * DAY_MS),
+          });
+          const running = shell({
+            id: ThreadId.make("thread-running"),
+            settledAt: at(-10 * DAY_MS),
+            status: "running",
+            activeRunId: "run-1" as never,
+          });
+          const withTerminal = shell({
+            id: ThreadId.make("thread-1"),
+            settledAt: at(-10 * DAY_MS),
+          });
+          fixture.setThreads([eligible, recent, pinned, snoozed, scheduled, running, withTerminal]);
+          fixture.setScheduledThreadIds([scheduled.id]);
+          yield* fixture.openTerminal({ cwd: fixture.repo, worktreePath: null });
+
+          yield* fixture.service.runNow;
+          expect(fixture.archivedThreadIds()).toEqual([eligible.id]);
+        }),
+      ),
+  );
+
+  it.effect("does not auto-archive when archiveSettledAfterDays is null", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const fixture = yield* cleanupFixture();
+        fixture.setSettings({
+          storageCleanup: {
+            ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+            archiveSettledAfterDays: null,
+          },
+        });
+        fixture.setThreads([
+          shell({
+            id: ThreadId.make("thread-old"),
+            settledAt: at(-30 * DAY_MS),
+            updatedAt: at(-30 * DAY_MS),
+          }),
+        ]);
+        yield* fixture.service.runNow;
+        expect(fixture.archivedThreadIds()).toEqual([]);
+      }),
+    ),
+  );
+});
