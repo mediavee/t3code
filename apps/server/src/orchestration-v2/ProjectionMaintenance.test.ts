@@ -16,6 +16,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
@@ -791,7 +792,7 @@ const storedPayloads = (threadId: ThreadId) =>
     ),
   );
 
-it.effect("drops tool details of threads archived for 14 days and keeps their conversation", () =>
+it.effect("drops tool details of threads archived for 7 days and keeps their conversation", () =>
   Effect.gen(function* () {
     const maintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -803,7 +804,7 @@ it.effect("drops tool details of threads archived for 14 days and keeps their co
     const before = yield* storedPayloads(archived);
     const unarchivedBefore = yield* storedPayloads(unarchived);
 
-    yield* TestClock.adjust("13 days");
+    yield* TestClock.adjust("6 days");
     assert.equal((yield* maintenance.trimPayloads()).trimmedThreadCount, 0);
     assert.deepEqual(yield* storedPayloads(archived), before);
 
@@ -812,6 +813,7 @@ it.effect("drops tool details of threads archived for 14 days and keeps their co
       truncatedOutputCount: 0,
       trimmedThreadCount: 1,
       trimmedItemCount: 4,
+      prunedAuthSessionCount: 0,
     });
     const trimmed = yield* storedPayloads(archived);
     const expected = before.map(({ source, title, payload }) => {
@@ -842,6 +844,7 @@ it.effect("drops tool details of threads archived for 14 days and keeps their co
       truncatedOutputCount: 0,
       trimmedThreadCount: 0,
       trimmedItemCount: 0,
+      prunedAuthSessionCount: 0,
     });
     assert.deepEqual(yield* storedPayloads(archived), trimmed);
 
@@ -923,5 +926,38 @@ it.effect("truncates long command output as it is written and once for older row
     assert.equal((yield* maintenance.trimPayloads()).truncatedOutputCount, 1);
     assert.deepEqual(yield* outputs(), expected);
     assert.equal((yield* maintenance.trimPayloads()).truncatedOutputCount, 0);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("prunes revoked and expired auth sessions older than 30 days", () =>
+  Effect.gen(function* () {
+    const maintenance = yield* ProjectionMaintenance.ProjectionMaintenanceV2;
+    const sql = yield* SqlClient.SqlClient;
+    const now = yield* DateTime.now;
+    const iso = (daysDelta: number) =>
+      DateTime.formatIso(
+        daysDelta >= 0
+          ? DateTime.addDuration(now, Duration.days(daysDelta))
+          : DateTime.subtractDuration(now, Duration.days(-daysDelta)),
+      );
+    const insertSession = (id: string, expiresAt: string, revokedAt: string | null) => sql`
+      INSERT INTO auth_sessions (
+        session_id, subject, scopes, method, issued_at, expires_at, revoked_at
+      ) VALUES (${id}, 'mcp-client', '[]', 'bearer', ${iso(-60)}, ${expiresAt}, ${revokedAt})
+    `;
+    yield* insertSession("old-revoked", iso(10), iso(-31));
+    yield* insertSession("old-expired", iso(-31), null);
+    yield* insertSession("recent-revoked", iso(10), iso(-5));
+    yield* insertSession("active", iso(10), null);
+
+    const result = yield* maintenance.trimPayloads();
+    assert.equal(result.prunedAuthSessionCount, 2);
+    const remaining = yield* sql<{ readonly session_id: string }>`
+      SELECT session_id FROM auth_sessions ORDER BY session_id
+    `;
+    assert.deepEqual(
+      remaining.map((row) => row.session_id),
+      ["active", "recent-revoked"],
+    );
   }).pipe(Effect.provide(layerTest)),
 );
