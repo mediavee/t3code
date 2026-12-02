@@ -160,6 +160,7 @@ const make = Effect.gen(function* () {
     if (
       trimmed.truncatedOutputCount > 0 ||
       trimmed.trimmedItemCount > 0 ||
+      trimmed.prunedAuthSessionCount > 0 ||
       result.deletedEventCount > 0 ||
       result.deletedReceiptCount > 0 ||
       result.purgedRowCount > 0

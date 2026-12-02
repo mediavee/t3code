@@ -81,7 +81,12 @@ const compactionLayer = (
         pruneEventStore,
         purgeDeletedThread: () => Effect.succeed(0),
         trimPayloads: () =>
-          Effect.succeed({ truncatedOutputCount: 0, trimmedThreadCount: 0, trimmedItemCount: 0 }),
+          Effect.succeed({
+            truncatedOutputCount: 0,
+            trimmedThreadCount: 0,
+            trimmedItemCount: 0,
+            prunedAuthSessionCount: 0,
+          }),
       }),
     ),
     Layer.provide(Sqlite.layerMemory),
