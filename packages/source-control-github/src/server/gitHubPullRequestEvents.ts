@@ -10,6 +10,7 @@ import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 
 /** Readers fetch the pull request on every event, so check suites' conclusions go unused. */
@@ -280,6 +281,6 @@ export const make = Effect.gen(function* () {
         Effect.map((app) => (Option.isSome(app) ? subscribed() : Stream.empty)),
         Effect.orElseSucceed(() => Stream.empty),
       ),
-    );
+    ).pipe(Stream.provideService(GitHubCredentials.TargetRepository, target.repository));
   };
 });

@@ -16,6 +16,7 @@ import {
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
 
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -187,11 +188,15 @@ export const make = Effect.gen(function* () {
   });
 
   const graphql =
-    (host: string, operation: string) =>
+    (input: { readonly host: string; readonly scope?: string }, operation: string) =>
     <A, E extends GitHubRequestPolicy.GitHubApiError | GraphQLClientError.GraphQLClientError, R>(
       effect: Effect.Effect<A, E, R>,
     ) =>
-      effect.pipe(GitHubGraphQlClient.call({ host, operation }), Effect.mapError(fail(operation)));
+      effect.pipe(
+        GitHubGraphQlClient.call({ host: input.host, operation }),
+        Effect.mapError(fail(operation)),
+        GitHubCredentials.forRepository(input.scope),
+      );
 
   const verifiedIssue = Effect.fn("GitHubIssueTracker.verifiedIssue")(function* (
     input: { readonly host: string; readonly scope: string; readonly key: string },
@@ -202,7 +207,7 @@ export const make = Effect.gen(function* () {
     // REST issue endpoints also accept pull requests; resolve an Issue before writing.
     const result = yield* client
       .IssueNodeId({ owner, name, number })
-      .pipe(graphql(input.host, operation));
+      .pipe(graphql(input, operation));
     const found = result.repository?.issue;
     if (found == null) return yield* notFound(operation);
     return { ...target, id: found.id, state: found.state, stateReason: found.stateReason };
@@ -210,7 +215,7 @@ export const make = Effect.gen(function* () {
 
   /** The repository's statuses and the issue's, or null on a host without them. */
   const issueStatuses = Effect.fn("GitHubIssueTracker.issueStatuses")(function* (
-    input: { readonly host: string },
+    input: { readonly host: string; readonly scope: string },
     owner: string,
     name: string,
     number: number,
@@ -218,7 +223,7 @@ export const make = Effect.gen(function* () {
   ) {
     if (!asksStatuses(input.host)) return null;
     return yield* client.IssueStatuses({ owner, name, number }).pipe(
-      graphql(input.host, operation),
+      graphql(input, operation),
       Effect.map((result) => result.repository),
       Effect.catchIf(statusesRefused, () => Effect.succeed(null)),
     );
@@ -238,7 +243,7 @@ export const make = Effect.gen(function* () {
 
     getViewer: (input) =>
       client.IssueViewer({}).pipe(
-        graphql(input.host, "getViewer"),
+        graphql(input, "getViewer"),
         Effect.map(({ viewer }) => viewer.login),
       ),
 
@@ -252,10 +257,10 @@ export const make = Effect.gen(function* () {
           };
           const legacy = client
             .IssueSearch(variables)
-            .pipe(graphql(input.host, "listIssues"), Effect.map(toIssueSearch));
+            .pipe(graphql(input, "listIssues"), Effect.map(toIssueSearch));
           return asksStatuses(input.host)
             ? client.IssueSearchWithStatus(variables).pipe(
-                graphql(input.host, "listIssues"),
+                graphql(input, "listIssues"),
                 Effect.map(toIssueSearch),
                 Effect.catchIf(statusesRefused, () => legacy),
               )
@@ -266,12 +271,12 @@ export const make = Effect.gen(function* () {
     getIssue: Effect.fn("GitHubIssueTracker.getIssue")(function* (input) {
       const { owner, name, number } = yield* issue(input, "getIssue");
       const legacy = client.IssueDetail({ owner, name, number }).pipe(
-        graphql(input.host, "getIssue"),
+        graphql(input, "getIssue"),
         Effect.map((result) => ({ result, statusRead: null })),
       );
       const { result, statusRead } = yield* asksStatuses(input.host)
         ? client.IssueDetailWithStatus({ owner, name, number }).pipe(
-            graphql(input.host, "getIssue"),
+            graphql(input, "getIssue"),
             Effect.map((result) => ({ result, statusRead: result.repository })),
             Effect.catchIf(statusesRefused, () => legacy),
           )
@@ -325,7 +330,7 @@ export const make = Effect.gen(function* () {
             withAssignees: assigneesCursor !== null,
             withClosingPullRequests: closingPullRequestsCursor !== null,
           })
-          .pipe(graphql(input.host, "getIssue"));
+          .pipe(graphql(input, "getIssue"));
         const next = page.repository?.issue;
         if (next == null) return yield* notFound("getIssue");
         if (labelsCursor !== null) {
@@ -391,7 +396,7 @@ export const make = Effect.gen(function* () {
       const { owner, name, number } = yield* issue(input, "getIssue");
       const result = yield* client
         .IssueLinkMetadata({ owner, name, number })
-        .pipe(graphql(input.host, "getIssue"));
+        .pipe(graphql(input, "getIssue"));
       const found = result.repository?.issue;
       if (found == null) return yield* notFound("getIssue");
       return { displayKey: `#${found.number}`, title: found.title, url: found.url };
@@ -402,7 +407,7 @@ export const make = Effect.gen(function* () {
         Effect.flatMap(({ owner, name, number }) =>
           client
             .IssueComments({ owner, name, number, cursor: input.cursor })
-            .pipe(graphql(input.host, "getComments")),
+            .pipe(graphql(input, "getComments")),
         ),
         Effect.flatMap((result) =>
           result.repository?.issue == null
@@ -508,7 +513,7 @@ export const make = Effect.gen(function* () {
       if (status !== undefined && status.category.key !== "duplicate") {
         return yield* client
           .SetIssueStatus({ issueId: id, statusId: status.id })
-          .pipe(graphql(input.host, "setState"), Effect.asVoid);
+          .pipe(graphql(input, "setState"), Effect.asVoid);
       }
       if (status === undefined && statuses.length > 0) {
         return yield* invalid("setState", `This repository has no "${input.state}" issue status.`);
@@ -552,7 +557,7 @@ export const make = Effect.gen(function* () {
         // Node ids are global: prove the comment belongs to this issue before writing.
         const result = yield* client
           .IssueCommentScope({ owner, name, number, commentId: input.subjectId })
-          .pipe(graphql(input.host, "setReaction"));
+          .pipe(graphql(input, "setReaction"));
         const expected = result.repository?.issue?.id;
         if (
           expected === undefined ||
@@ -571,13 +576,13 @@ export const make = Effect.gen(function* () {
         input.reacted
           ? client.AddReaction(variables).pipe(Effect.asVoid)
           : client.RemoveReaction(variables).pipe(Effect.asVoid)
-      ).pipe(graphql(input.host, "setReaction"));
+      ).pipe(graphql(input, "setReaction"));
     }),
 
     listTemplates: (input) =>
       repository(input.scope, "listTemplates").pipe(
         Effect.flatMap(({ owner, name }) =>
-          client.IssueTemplates({ owner, name }).pipe(graphql(input.host, "listTemplates")),
+          client.IssueTemplates({ owner, name }).pipe(graphql(input, "listTemplates")),
         ),
         Effect.flatMap(({ repository }) =>
           repository === null
@@ -589,7 +594,7 @@ export const make = Effect.gen(function* () {
     listCandidates: (input) =>
       repository(input.scope, "listCandidates").pipe(
         Effect.flatMap(({ owner, name }) =>
-          client.IssueCandidates({ owner, name }).pipe(graphql(input.host, "listCandidates")),
+          client.IssueCandidates({ owner, name }).pipe(graphql(input, "listCandidates")),
         ),
         Effect.flatMap(({ repository }) =>
           repository === null

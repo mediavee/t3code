@@ -50,6 +50,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubPullRequestEvents from "./gitHubPullRequestEvents.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -515,6 +516,7 @@ export class GitHubPullRequestApi extends Context.Service<
     readonly getRoutingIdentity: (input: {
       readonly cwd: string;
       readonly host: string;
+      readonly repository?: string;
     }) => Effect.Effect<
       { readonly accountId: string; readonly viewer: string },
       GitHubPullRequestApiError
@@ -1202,6 +1204,7 @@ export const make = Effect.gen(function* () {
       readonly host: string;
       readonly operation: string;
       readonly allowReserve?: boolean | undefined;
+      readonly repository?: string | undefined;
     }) =>
     <A, E, R>(
       effect: Effect.Effect<A, E, R>,
@@ -1224,6 +1227,7 @@ export const make = Effect.gen(function* () {
             ? readError(input.cwd, input.operation, error)
             : (error as Exclude<typeof error, GraphQLClientError.GraphQLClientError>),
         ),
+        GitHubCredentials.forRepository(input.repository),
       );
 
   const found =
@@ -1382,7 +1386,9 @@ export const make = Effect.gen(function* () {
     input: RestReadInput<A>,
   ) {
     const host = normalizeHost(input.host);
-    const { token, fingerprint } = yield* api.credential(host);
+    const { token, fingerprint } = yield* api
+      .credential(host)
+      .pipe(GitHubCredentials.forRepository(GitHubRest.repositoryInPath(input.path)));
     const key = `${fingerprint}\0${host}\0${input.path}`;
     const previous = yield* Cache.get(validators, key);
     const response = yield* api
@@ -1622,7 +1628,9 @@ export const make = Effect.gen(function* () {
       read: (requestedReviewers: number) => Effect.Effect<A, E, R>,
     ) {
       const host = normalizeHost(input.host);
-      const { fingerprint } = yield* api.credential(host);
+      const { fingerprint } = yield* api
+        .credential(host)
+        .pipe(GitHubCredentials.forRepository(input.repository));
       const key = `${fingerprint}\0${host}\0${input.repository.toLowerCase()}\0${input.number}`;
       if (yield* Cache.has(refusedReviewers, key)) return yield* read(0);
       return yield* read(wanted).pipe(
@@ -1873,7 +1881,12 @@ export const make = Effect.gen(function* () {
 
   /** Preserve policy errors; map not-found per lookup and other failures to read errors. */
   const batchedRead = <A, E, R>(
-    input: { readonly cwd: string; readonly host: string; readonly operation: string },
+    input: {
+      readonly cwd: string;
+      readonly host: string;
+      readonly operation: string;
+      readonly repository?: string | undefined;
+    },
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<
     A,
@@ -1898,6 +1911,7 @@ export const make = Effect.gen(function* () {
               })
             : readError(input.cwd, input.operation, error),
       ),
+      GitHubCredentials.forRepository(input.repository),
     );
 
   // Batch by host/credential; isolate missing PRs.
@@ -2128,6 +2142,7 @@ export const make = Effect.gen(function* () {
                 }),
               ),
         ),
+        GitHubCredentials.forRepository(input.repository),
       );
     }),
 
@@ -2147,6 +2162,9 @@ export const make = Effect.gen(function* () {
         ),
       );
       const stacks = input.host.toLowerCase() === "github.com";
+      // One search carries one credential: an owner's own only when every repository shares it.
+      const owners = new Set(input.repositories.map(GitHubCredentials.repositoryOwner));
+      const repository = owners.size === 1 && !owners.has(null) ? input.repositories[0] : undefined;
       let endedShort = false;
       const {
         items: rawItems,
@@ -2158,7 +2176,7 @@ export const make = Effect.gen(function* () {
           client
             .PullRequestSearch({ q: query, first: pageRows(rows), after, stacks, stats: false })
             .pipe(
-              graphql({ ...input, operation: "searchPullRequests" }),
+              graphql({ ...input, operation: "searchPullRequests", repository }),
               Effect.map(({ search }) => {
                 const page = toPullRequestRows(search);
                 // A short page that says it has more is where this read stops, not a gap to read past.
@@ -2202,6 +2220,7 @@ export const make = Effect.gen(function* () {
           lookups,
           ({ changeRequest, lookup }) =>
             GraphQLResolver.request(lookup!, statsResolver).pipe(
+              GitHubCredentials.forRepository(changeRequest.repository),
               Effect.map((result) => {
                 const pullRequest = result.repository?.pullRequest;
                 return pullRequest == null

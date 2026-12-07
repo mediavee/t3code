@@ -95,6 +95,11 @@ function restErrorMessages(body: string): ReadonlyArray<string> | undefined {
   });
 }
 
+/** The `owner/name` a `repos/OWNER/NAME/...` API path addresses, if any. */
+export function repositoryInPath(path: string): string | null {
+  return /^\/*repos\/([^/?#]+\/[^/?#]+)/.exec(path)?.[1] ?? null;
+}
+
 /** Accept 304 only for cache revalidation. */
 function classify(input: {
   readonly answer: GitHubRestResponse;
@@ -216,6 +221,7 @@ export const make = Effect.gen(function* () {
           discardSuccessBody: input.discardSuccessBody === true,
         }),
       ),
+      GitHubCredentials.forRepository(repositoryInPath(input.path)),
     );
   };
 
