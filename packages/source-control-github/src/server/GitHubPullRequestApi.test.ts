@@ -1396,6 +1396,56 @@ layer("GitHubPullRequestApi.layer", (it) => {
     }),
   );
 
+  it.effect("finds nothing of the app's own when an app installation is the viewer", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockImplementation(() =>
+        Effect.succeed(searchPage([searchItem(1, "mediavee/y", "2026-07-03T00:00:00Z")])),
+      );
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const asApp = {
+        cwd: "/w",
+        host: "github.com",
+        state: "open",
+        viewer: "mediavee-steward[bot]",
+        limit: 10,
+      } as const;
+
+      for (const involvement of ["authored", "reviewing"] as const) {
+        expect(
+          (yield* cli.searchPullRequests({ ...asApp, repositories: ["mediavee/y"], involvement }))
+            .items,
+        ).toEqual([]);
+        expect(
+          (yield* cli.listPullRequests({ ...asApp, repository: "mediavee/y", involvement })).items,
+        ).toEqual([]);
+      }
+      const mine = yield* cli.searchPullRequests({
+        ...asApp,
+        repositories: ["mediavee/y"],
+        involvement: "all",
+        filters: { author: "@me" },
+      });
+      expect(mine.items).toEqual([]);
+      expect(mockedExecute.mock.calls.length).toBe(0);
+
+      // A login typed out is searched like any other; only `@me` names the viewer.
+      yield* cli.searchPullRequests({
+        ...asApp,
+        repositories: ["mediavee/y"],
+        involvement: "all",
+        filters: { author: "mediavee-steward[bot]" },
+      });
+      expect(mockedExecute.mock.calls.length).toBe(1);
+
+      const everyone = yield* cli.searchPullRequests({
+        ...asApp,
+        repositories: ["mediavee/y"],
+        involvement: "all",
+      });
+      expect(everyone.items.map((item) => item.number)).toEqual([1]);
+    }),
+  );
+
   it.effect("pages a search across owners without skipping or repeating a pull request", () =>
     Effect.gen(function* () {
       const boundary = "2026-07-02T00:00:00Z";
