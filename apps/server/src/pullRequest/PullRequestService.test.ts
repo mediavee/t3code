@@ -1762,6 +1762,194 @@ it.effect("reads a host's repositories in one search, and files the rows back un
     );
   }),
 );
+const ownerScopedGitHub = (
+  viewersAsked: Array<string | undefined>,
+  searched: Array<readonly [ReadonlyArray<string>, string]>,
+  brokenTries: Array<string> = [],
+) =>
+  fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+    viewerScope: (repository) => repository.split("/")[0]!.toLowerCase(),
+    isAppViewer: (viewer) => viewer.endsWith("[bot]"),
+    getViewer: ({ cwd, repository }) =>
+      repository?.startsWith("broken/")
+        ? Effect.suspend(() => {
+            brokenTries.push(cwd);
+            return Effect.fail(
+              new PullRequestProviderError({
+                provider: SourceControlProviderKind.make("github"),
+                operation: "getViewer",
+                reason: "failed",
+                detail: "GitHub did not answer.",
+              }),
+            );
+          })
+        : Effect.sync(() => {
+            viewersAsked.push(repository);
+            return repository?.startsWith("falistos/")
+              ? "falistos"
+              : repository?.startsWith("octo/")
+                ? "octocat"
+                : "mediavee-steward[bot]";
+          }),
+    listChangeRequestsAcross: (input) => {
+      searched.push([input.repositories, input.viewer]);
+      return Effect.succeed({
+        items: input.repositories.map((repository, index) => ({
+          ...batchedChangeRequest(index + 1, repository, "2026-07-02T00:00:00Z"),
+          author: { login: "falistos", name: null, avatarUrl: null },
+        })),
+        truncated: false,
+      });
+    },
+  });
+const bySearch = (searched: Array<readonly [ReadonlyArray<string>, string]>) =>
+  searched.toSorted(([left], [right]) => left[0]!.localeCompare(right[0]!));
+
+it.effect("reads an app installation's involvement as the person signed in for another owner", () =>
+  Effect.gen(function* () {
+    const viewersAsked: Array<string | undefined> = [];
+    const searched: Array<readonly [ReadonlyArray<string>, string]> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "x", workspaceRoot: "/a", repository: "falistos/x" }),
+        project({ id: "p2", title: "y", workspaceRoot: "/b", repository: "mediavee/y" }),
+      ],
+      providers: [ownerScopedGitHub(viewersAsked, searched)],
+    });
+
+    const result = yield* service.list({ state: "open", involvement: "authored" });
+
+    assert.deepStrictEqual(viewersAsked.toSorted(), ["falistos/x", "mediavee/y"]);
+    assert.deepStrictEqual(bySearch(searched), [
+      [["falistos/x"], "falistos"],
+      [["mediavee/y"], "falistos"],
+    ]);
+    assert.deepStrictEqual(result.viewers, { "github.com": "falistos" });
+    assert.deepStrictEqual(
+      result.entries.map((entry) => [entry.repository, entry.viewer]).toSorted(),
+      [
+        ["falistos/x", "falistos"],
+        ["mediavee/y", "falistos"],
+      ],
+    );
+
+    searched.length = 0;
+    yield* service.list({ state: "open", involvement: "reviewing", projectId: "p2" as ProjectId });
+    assert.deepStrictEqual(searched, [[["mediavee/y"], "falistos"]]);
+  }),
+);
+it.effect("keeps an app installation's own login when no person is signed in on the host", () =>
+  Effect.gen(function* () {
+    const searched: Array<readonly [ReadonlyArray<string>, string]> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p2", title: "y", workspaceRoot: "/b", repository: "mediavee/y" }),
+        project({ id: "p3", title: "z", workspaceRoot: "/c", repository: "acme/z" }),
+      ],
+      providers: [ownerScopedGitHub([], searched)],
+    });
+
+    const result = yield* service.list({ state: "open", involvement: "authored" });
+
+    assert.deepStrictEqual(bySearch(searched), [
+      [["acme/z"], "mediavee-steward[bot]"],
+      [["mediavee/y"], "mediavee-steward[bot]"],
+    ]);
+    assert.deepStrictEqual(result.viewers, { "github.com": "mediavee-steward[bot]" });
+  }),
+);
+it.effect("looks past a narrowed read for the host's other people", () =>
+  Effect.gen(function* () {
+    const searched: Array<readonly [ReadonlyArray<string>, string]> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "x", workspaceRoot: "/a", repository: "falistos/x" }),
+        project({ id: "p2", title: "y", workspaceRoot: "/b", repository: "mediavee/y" }),
+        project({ id: "p4", title: "o", workspaceRoot: "/d", repository: "octo/o" }),
+      ],
+      providers: [ownerScopedGitHub([], searched)],
+    });
+
+    yield* service.list({
+      state: "open",
+      involvement: "authored",
+      projectIds: ["p1" as ProjectId, "p2" as ProjectId],
+    });
+
+    assert.deepStrictEqual(bySearch(searched), [
+      [["falistos/x"], "falistos"],
+      [["mediavee/y"], "mediavee-steward[bot]"],
+    ]);
+  }),
+);
+it.effect("does not settle on one person while another viewer could not be read", () =>
+  Effect.gen(function* () {
+    const searched: Array<readonly [ReadonlyArray<string>, string]> = [];
+    const brokenTries: Array<string> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "x", workspaceRoot: "/a", repository: "falistos/x" }),
+        project({ id: "p2", title: "y", workspaceRoot: "/b", repository: "mediavee/y" }),
+        project({ id: "p5", title: "b", workspaceRoot: "/e", repository: "broken/b" }),
+      ],
+      providers: [ownerScopedGitHub([], searched, brokenTries)],
+    });
+
+    yield* service.list({ state: "open", involvement: "authored" });
+
+    assert.deepStrictEqual(bySearch(searched), [
+      [["falistos/x"], "falistos"],
+      [["mediavee/y"], "mediavee-steward[bot]"],
+    ]);
+    // A failing owner retries only its own checkouts.
+    assert.deepStrictEqual(brokenTries, ["/e"]);
+  }),
+);
+it.effect("does not look host-wide when the narrowed read already has an unread viewer", () =>
+  Effect.gen(function* () {
+    const viewersAsked: Array<string | undefined> = [];
+    const searched: Array<readonly [ReadonlyArray<string>, string]> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "x", workspaceRoot: "/a", repository: "falistos/x" }),
+        project({ id: "p2", title: "y", workspaceRoot: "/b", repository: "mediavee/y" }),
+        project({ id: "p5", title: "b", workspaceRoot: "/e", repository: "broken/b" }),
+      ],
+      providers: [ownerScopedGitHub(viewersAsked, searched)],
+    });
+
+    yield* service.list({
+      state: "open",
+      involvement: "authored",
+      projectIds: ["p2" as ProjectId, "p5" as ProjectId],
+    });
+
+    assert.deepStrictEqual(searched, [[["mediavee/y"], "mediavee-steward[bot]"]]);
+    assert.deepStrictEqual(viewersAsked, ["mediavee/y"]);
+  }),
+);
+it.effect("keeps the app's own login beside two people, and names a person for the host", () =>
+  Effect.gen(function* () {
+    const searched: Array<readonly [ReadonlyArray<string>, string]> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p2", title: "y", workspaceRoot: "/b", repository: "mediavee/y" }),
+        project({ id: "p1", title: "x", workspaceRoot: "/a", repository: "falistos/x" }),
+        project({ id: "p4", title: "o", workspaceRoot: "/d", repository: "octo/o" }),
+      ],
+      providers: [ownerScopedGitHub([], searched)],
+    });
+
+    const result = yield* service.list({ state: "open", involvement: "authored" });
+
+    assert.deepStrictEqual(bySearch(searched), [
+      [["falistos/x"], "falistos"],
+      [["mediavee/y"], "mediavee-steward[bot]"],
+      [["octo/o"], "octocat"],
+    ]);
+    assert.deepStrictEqual(result.viewers, { "github.com": "falistos" });
+  }),
+);
 it.effect("carries every repository of a slice on from the oldest row in it", () =>
   Effect.gen(function* () {
     const service = yield* makeService({
