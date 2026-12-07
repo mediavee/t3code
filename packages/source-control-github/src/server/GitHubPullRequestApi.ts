@@ -50,6 +50,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubPullRequestEvents from "./gitHubPullRequestEvents.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -515,6 +516,7 @@ export class GitHubPullRequestApi extends Context.Service<
     readonly getRoutingIdentity: (input: {
       readonly cwd: string;
       readonly host: string;
+      readonly repository?: string;
     }) => Effect.Effect<
       { readonly accountId: string; readonly viewer: string },
       GitHubPullRequestApiError
@@ -1187,9 +1189,12 @@ export const make = Effect.gen(function* () {
           }),
         ),
       ),
+      // A refused pinned token must invalidate the entry of the repository it was chosen for.
+      GitHubCredentials.forRepository(input.repository),
     );
   const getRoutingIdentity: GitHubPullRequestApi["Service"]["getRoutingIdentity"] = (input) =>
     captureVerifiedCredential(input).pipe(
+      GitHubCredentials.forRepository(input.repository),
       Effect.map(({ accountId, viewer }) => ({ accountId, viewer })),
     );
 
@@ -1202,6 +1207,7 @@ export const make = Effect.gen(function* () {
       readonly host: string;
       readonly operation: string;
       readonly allowReserve?: boolean | undefined;
+      readonly repository?: string | undefined;
     }) =>
     <A, E, R>(
       effect: Effect.Effect<A, E, R>,
@@ -1224,6 +1230,7 @@ export const make = Effect.gen(function* () {
             ? readError(input.cwd, input.operation, error)
             : (error as Exclude<typeof error, GraphQLClientError.GraphQLClientError>),
         ),
+        GitHubCredentials.forRepository(input.repository),
       );
 
   const found =
@@ -1382,7 +1389,9 @@ export const make = Effect.gen(function* () {
     input: RestReadInput<A>,
   ) {
     const host = normalizeHost(input.host);
-    const { token, fingerprint } = yield* api.credential(host);
+    const { token, fingerprint } = yield* api
+      .credential(host)
+      .pipe(GitHubCredentials.forRepository(GitHubRest.repositoryInPath(input.path)));
     const key = `${fingerprint}\0${host}\0${input.path}`;
     const previous = yield* Cache.get(validators, key);
     const response = yield* api
@@ -1622,7 +1631,9 @@ export const make = Effect.gen(function* () {
       read: (requestedReviewers: number) => Effect.Effect<A, E, R>,
     ) {
       const host = normalizeHost(input.host);
-      const { fingerprint } = yield* api.credential(host);
+      const { fingerprint } = yield* api
+        .credential(host)
+        .pipe(GitHubCredentials.forRepository(input.repository));
       const key = `${fingerprint}\0${host}\0${input.repository.toLowerCase()}\0${input.number}`;
       if (yield* Cache.has(refusedReviewers, key)) return yield* read(0);
       return yield* read(wanted).pipe(
@@ -1873,7 +1884,12 @@ export const make = Effect.gen(function* () {
 
   /** Preserve policy errors; map not-found per lookup and other failures to read errors. */
   const batchedRead = <A, E, R>(
-    input: { readonly cwd: string; readonly host: string; readonly operation: string },
+    input: {
+      readonly cwd: string;
+      readonly host: string;
+      readonly operation: string;
+      readonly repository?: string | undefined;
+    },
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<
     A,
@@ -1898,6 +1914,7 @@ export const make = Effect.gen(function* () {
               })
             : readError(input.cwd, input.operation, error),
       ),
+      GitHubCredentials.forRepository(input.repository),
     );
 
   // Batch by host/credential; isolate missing PRs.
@@ -1971,6 +1988,67 @@ export const make = Effect.gen(function* () {
   const setFileViewedResolver = GraphQLResolver.aliased(client.SetFileViewed, {
     batchKey: GitHubGraphQlClient.batchKey,
   }).pipe(RequestResolver.batchN(FILES_VIEWED_PER_REQUEST));
+
+  const searchOwnerPullRequests = Effect.fn("GitHubPullRequestApi.searchOwnerPullRequests")(
+    function* (input: Parameters<GitHubPullRequestApi["Service"]["searchPullRequests"]>[0]) {
+      const query = searchQuery(input);
+      if (query === null) {
+        return yield* new GitHubRepositorySelectorError({
+          cwd: input.cwd,
+          operation: "searchPullRequests",
+        });
+      }
+      // Search cannot exclude numbers, so the rows already delivered at the boundary come back
+      // first; read past them so they do not use up the limit.
+      const seenAt = new Set(
+        (input.cursor?.seenAt ?? []).map(
+          ({ repository, number }) => `${repository.trim().toLowerCase()}#${number}`,
+        ),
+      );
+      const stacks = input.host.toLowerCase() === "github.com";
+      let endedShort = false;
+      const {
+        items: rawItems,
+        rawCount,
+        truncated,
+      } = yield* collect(
+        Math.min(input.limit + 1, PULL_REQUEST_SEARCH_MAX_ROWS) + seenAt.size,
+        (after, rows) =>
+          client
+            .PullRequestSearch({ q: query, first: pageRows(rows), after, stacks, stats: false })
+            .pipe(
+              graphql({
+                ...input,
+                operation: "searchPullRequests",
+                repository: input.repositories[0],
+              }),
+              Effect.map(({ search }) => {
+                const page = toPullRequestRows(search);
+                // A short page that says it has more is where this read stops, not a gap to read past.
+                const short = page.endCursor !== null && page.rawCount < pageRows(rows);
+                if (short) endedShort = true;
+                return {
+                  items: page.rows.flatMap(({ item, repository }) =>
+                    repository === null ? [] : [{ ...item, repository }],
+                  ),
+                  rawCount: page.rawCount,
+                  endCursor: short ? null : page.endCursor,
+                };
+              }),
+            ),
+      );
+      const items = rawItems.filter(
+        (item) =>
+          item.updatedAt !== input.cursor?.updatedBefore ||
+          !seenAt.has(`${item.repository.trim().toLowerCase()}#${item.number}`),
+      );
+      return {
+        items: items.slice(0, input.limit),
+        truncated:
+          truncated || endedShort || rawCount - (rawItems.length - items.length) > input.limit,
+      };
+    },
+  );
 
   return GitHubPullRequestApi.of({
     withVerifiedCredential,
@@ -2128,61 +2206,59 @@ export const make = Effect.gen(function* () {
                 }),
               ),
         ),
+        GitHubCredentials.forRepository(input.repository),
       );
     }),
 
     searchPullRequests: Effect.fn("GitHubPullRequestApi.searchPullRequests")(function* (input) {
-      const query = searchQuery(input);
-      if (query === null) {
-        return yield* new GitHubRepositorySelectorError({
-          cwd: input.cwd,
-          operation: "searchPullRequests",
-        });
+      // One search carries one credential, and each owner may need its own: search each owner's
+      // repositories apart and keep the newest rows of all.
+      const byOwner = new Map<string | null, Array<string>>();
+      for (const repository of input.repositories) {
+        const owner = GitHubCredentials.repositoryOwner(repository);
+        byOwner.set(owner, [...(byOwner.get(owner) ?? []), repository]);
       }
-      // Search cannot exclude numbers, so the rows already delivered at the boundary come back
-      // first; read past them so they do not use up the limit.
-      const seenAt = new Set(
-        (input.cursor?.seenAt ?? []).map(
-          ({ repository, number }) => `${repository.trim().toLowerCase()}#${number}`,
-        ),
+      if (byOwner.size <= 1 || searchQuery(input) === null) {
+        return yield* searchOwnerPullRequests(input);
+      }
+      const batches = yield* Effect.forEach(
+        byOwner.values(),
+        (repositories) => {
+          const inGroup = new Set(
+            repositories.map((repository) => repository.trim().toLowerCase()),
+          );
+          const cursor = input.cursor;
+          return searchOwnerPullRequests({
+            ...input,
+            repositories,
+            ...(cursor?.seenAt === undefined
+              ? {}
+              : {
+                  cursor: {
+                    ...cursor,
+                    seenAt: cursor.seenAt.filter((seen) =>
+                      inGroup.has(seen.repository.trim().toLowerCase()),
+                    ),
+                  },
+                }),
+          });
+        },
+        { concurrency: "unbounded" },
       );
-      const stacks = input.host.toLowerCase() === "github.com";
-      let endedShort = false;
-      const {
-        items: rawItems,
-        rawCount,
-        truncated,
-      } = yield* collect(
-        Math.min(input.limit + 1, PULL_REQUEST_SEARCH_MAX_ROWS) + seenAt.size,
-        (after, rows) =>
-          client
-            .PullRequestSearch({ q: query, first: pageRows(rows), after, stacks, stats: false })
-            .pipe(
-              graphql({ ...input, operation: "searchPullRequests" }),
-              Effect.map(({ search }) => {
-                const page = toPullRequestRows(search);
-                // A short page that says it has more is where this read stops, not a gap to read past.
-                const short = page.endCursor !== null && page.rawCount < pageRows(rows);
-                if (short) endedShort = true;
-                return {
-                  items: page.rows.flatMap(({ item, repository }) =>
-                    repository === null ? [] : [{ ...item, repository }],
-                  ),
-                  rawCount: page.rawCount,
-                  endCursor: short ? null : page.endCursor,
-                };
-              }),
-            ),
+      const byKey = new Map(
+        batches
+          .flatMap((batch) => batch.items)
+          .map((item) => [`${item.repository.trim().toLowerCase()}#${item.number}`, item] as const),
       );
-      const items = rawItems.filter(
-        (item) =>
-          item.updatedAt !== input.cursor?.updatedBefore ||
-          !seenAt.has(`${item.repository.trim().toLowerCase()}#${item.number}`),
+      const items = [...byKey.values()].sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) ||
+          a.repository.localeCompare(b.repository) ||
+          a.number - b.number,
       );
       return {
         items: items.slice(0, input.limit),
-        truncated:
-          truncated || endedShort || rawCount - (rawItems.length - items.length) > input.limit,
+        truncated: batches.some((batch) => batch.truncated) || items.length > input.limit,
       };
     }),
 
@@ -2202,6 +2278,7 @@ export const make = Effect.gen(function* () {
           lookups,
           ({ changeRequest, lookup }) =>
             GraphQLResolver.request(lookup!, statsResolver).pipe(
+              GitHubCredentials.forRepository(changeRequest.repository),
               Effect.map((result) => {
                 const pullRequest = result.repository?.pullRequest;
                 return pullRequest == null
