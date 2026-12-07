@@ -64,19 +64,26 @@ const uploadRepository = (request: SourceControlMediaRequest) => {
   return repository !== undefined && REPOSITORY_PATTERN.test(repository) ? repository : undefined;
 };
 
-const MEDIA_REPOSITORY_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
-  ["raw.githubusercontent.com", /^\/([^/]+\/[^/]+)\//u],
-  ["media.githubusercontent.com", /^\/media\/([^/]+\/[^/]+)\//u],
-  ["github.com", /^\/((?!user-attachments\/)[^/]+\/[^/]+)\//u],
-];
+const MEDIA_REPOSITORY_PATTERNS: Readonly<Record<string, RegExp>> = {
+  "raw.githubusercontent.com": /^\/([^/]+)\/([^/]+)\//u,
+  "media.githubusercontent.com": /^\/media\/([^/]+)\/([^/]+)\//u,
+  "github.com": /^\/([^/]+)\/([^/]+)\/(?:assets|raw|blob)\//u,
+  "www.github.com": /^\/([^/]+)\/([^/]+)\/(?:assets|raw|blob)\//u,
+};
 
 /** The repository whose login reads the media: the one its URL names, else the caller's. */
 const mediaRepository = (request: SourceControlMediaRequest) => {
   const target = URL.parse(request.url);
-  const hostname = target?.hostname.toLowerCase();
-  for (const [host, pattern] of MEDIA_REPOSITORY_PATTERNS) {
-    const named = hostname === host ? pattern.exec(target?.pathname ?? "")?.[1] : undefined;
-    if (named !== undefined) return named;
+  const match =
+    target === null
+      ? null
+      : (MEDIA_REPOSITORY_PATTERNS[target.hostname.toLowerCase()]?.exec(target.pathname) ?? null);
+  try {
+    const named =
+      match === null ? null : `${decodeURIComponent(match[1]!)}/${decodeURIComponent(match[2]!)}`;
+    if (named !== null && GitHubCredentials.repositorySlug(named) === named) return named;
+  } catch {
+    // A malformed escape names no repository.
   }
   return request.repository;
 };

@@ -281,6 +281,11 @@ export const make = Effect.gen(function* () {
         Effect.map((app) => (Option.isSome(app) ? subscribed() : Stream.empty)),
         Effect.orElseSucceed(() => Stream.empty),
       ),
-    ).pipe(Stream.provideService(GitHubCredentials.TargetRepository, target.repository));
+    ).pipe((stream) => {
+      const repository = GitHubCredentials.repositorySlug(target.repository);
+      return repository === null
+        ? stream
+        : Stream.provideService(stream, GitHubCredentials.TargetRepository, repository);
+    });
   };
 });

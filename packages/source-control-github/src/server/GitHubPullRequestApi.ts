@@ -2223,12 +2223,39 @@ export const make = Effect.gen(function* () {
       }
       const batches = yield* Effect.forEach(
         byOwner.values(),
-        (repositories) => searchOwnerPullRequests({ ...input, repositories }),
+        (repositories) => {
+          const inGroup = new Set(
+            repositories.map((repository) => repository.trim().toLowerCase()),
+          );
+          const cursor = input.cursor;
+          return searchOwnerPullRequests({
+            ...input,
+            repositories,
+            ...(cursor?.seenAt === undefined
+              ? {}
+              : {
+                  cursor: {
+                    ...cursor,
+                    seenAt: cursor.seenAt.filter((seen) =>
+                      inGroup.has(seen.repository.trim().toLowerCase()),
+                    ),
+                  },
+                }),
+          });
+        },
         { concurrency: "unbounded" },
       );
-      const items = batches
-        .flatMap((batch) => batch.items)
-        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      const byKey = new Map(
+        batches
+          .flatMap((batch) => batch.items)
+          .map((item) => [`${item.repository.trim().toLowerCase()}#${item.number}`, item] as const),
+      );
+      const items = [...byKey.values()].sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) ||
+          a.repository.localeCompare(b.repository) ||
+          a.number - b.number,
+      );
       return {
         items: items.slice(0, input.limit),
         truncated: batches.some((batch) => batch.truncated) || items.length > input.limit,

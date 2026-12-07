@@ -1826,6 +1826,66 @@ layer("GitHubPullRequestApi.layer", (it) => {
     }),
   );
 
+  it.effect("pages a search across owners without skipping or repeating a pull request", () =>
+    Effect.gen(function* () {
+      const boundary = "2026-07-02T00:00:00Z";
+      mockedCredential.mockImplementation((host) =>
+        Effect.gen(function* () {
+          const owner = GitHubCredentials.repositoryOwner(
+            yield* GitHubCredentials.TargetRepository,
+          );
+          const token = owner === "falistos" ? "personal" : "app";
+          return { token: Redacted.make(token), fingerprint: `${host}:${token}` };
+        }),
+      );
+      const requested: Record<string, unknown> = {};
+      mockedExecute.mockImplementation((call) => {
+        if (call.kind !== "graphql") return Effect.succeed(searchPage([]));
+        const personal = call.authorization === "Bearer personal";
+        requested[personal ? "falistos" : "acme"] = call.variables?.["first"];
+        return Effect.succeed(
+          searchPage(
+            personal
+              ? [
+                  searchItem(9, "falistos/x", boundary),
+                  searchItem(10, "falistos/x", "2026-07-01T00:00:00Z"),
+                ]
+              : [
+                  ...[1, 2, 3, 4, 5].map((number) => searchItem(number, "acme/web", boundary)),
+                  searchItem(7, "acme/web", boundary),
+                  searchItem(6, "acme/web", "2026-07-01T12:00:00Z"),
+                ],
+          ),
+        );
+      });
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+
+      const page = yield* cli.searchPullRequests({
+        cwd: "/w",
+        host: "github.com",
+        repositories: ["acme/web", "falistos/x"],
+        state: "open",
+        involvement: "all",
+        viewer: "bilal",
+        limit: 3,
+        cursor: {
+          updatedBefore: boundary,
+          delivered: 5,
+          seenAt: [1, 2, 3, 4, 5].map((number) => ({ repository: "acme/web", number })),
+        },
+      });
+
+      expect(page.items.map((item) => `${item.repository}#${item.number}`)).toEqual([
+        "acme/web#7",
+        "falistos/x#9",
+        "acme/web#6",
+      ]);
+      expect(page.truncated).toBe(true);
+      // Only the owner whose rows were seen reads past them.
+      expect(requested).toEqual({ acme: 9, falistos: 4 });
+    }),
+  );
+
   it.effect("keeps a searched-for qualifier inside the phrase", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValue(Effect.succeed(searchPage([])));

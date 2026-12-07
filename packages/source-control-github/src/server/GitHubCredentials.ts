@@ -130,15 +130,34 @@ export const TargetRepository = Context.Reference<string | null>(
 
 const REPOSITORY_SEGMENT = /^(?!\.{1,2}$)[\w.-]+$/;
 
-/** The `owner/name` of an `owner/name`, `host/owner/name` or remote URL; null for anything else. */
+const SCP_REMOTE = /^[^@/:\s]+@[^/:\s]+:([^:]+)$/;
+
+/**
+ * The `owner/name` of `owner/name`, `host/owner/name`, an https or ssh URL or `git@host:owner/name`
+ * (each with an optional `.git`); null for anything else, a path past the repository included.
+ */
 export function repositorySlug(repository: string | null | undefined): string | null {
-  const segments = (repository ?? "")
-    .trim()
+  const trimmed = (repository ?? "").trim();
+  const url = /^(?:https?|ssh):\/\//i.test(trimmed) ? URL.parse(trimmed) : null;
+  const scp = url === null ? SCP_REMOTE.exec(trimmed)?.[1] : undefined;
+  const path = url?.pathname ?? scp ?? trimmed;
+  const segments = path
     .replace(/\.git\/?$/i, "")
-    .split(/[/:]/)
-    .filter((segment) => segment.length > 0);
-  const [owner = "", name = ""] = segments.slice(-2);
-  return segments.length >= 2 && REPOSITORY_SEGMENT.test(owner) && REPOSITORY_SEGMENT.test(name)
+    .split("/")
+    .filter(Boolean);
+  const named =
+    url !== null || scp !== undefined
+      ? segments.length === 2
+        ? segments
+        : null
+      : segments.length === 2 ||
+          (segments.length === 3 &&
+            segments[0]!.includes(".") &&
+            isGitHubHost(segments[0]!.toLowerCase()))
+        ? segments.slice(-2)
+        : null;
+  const [owner = "", name = ""] = named ?? [];
+  return REPOSITORY_SEGMENT.test(owner) && REPOSITORY_SEGMENT.test(name)
     ? `${owner}/${name}`
     : null;
 }

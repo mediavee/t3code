@@ -201,6 +201,23 @@ describe("GitHubCredentials", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it("reads a repository only from a selector or remote that names exactly one", () => {
+    for (const [selector, slug] of [
+      ["falistos/repo", "falistos/repo"],
+      ["github.com/falistos/repo", "falistos/repo"],
+      ["https://github.com/falistos/repo.git", "falistos/repo"],
+      ["ssh://git@github.com/falistos/repo.git", "falistos/repo"],
+      ["git@github.com:falistos/repo.git", "falistos/repo"],
+      ["https://github.com/falistos/repo/pull/42", null],
+      ["falistos/repo/pull", null],
+      ["foo:bar", null],
+      ["repo", null],
+      ["../repo", null],
+    ] as const) {
+      expect(GitHubCredentials.repositorySlug(selector)).toBe(slug);
+    }
+  });
+
   it.effect("uses a token saved in Settings before GH_TOKEN and gh", () => {
     vi.stubEnv("GH_TOKEN", "env-token");
     const { layer, calls } = harness({}, [], { "github.com": "saved-token" });
