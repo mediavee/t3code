@@ -25,7 +25,7 @@ import {
   type PullRequestProviderApi,
   type ProviderRepositoryRef,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
-import type { GitHubCredentialSource } from "./GitHubCredentials.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import type {
   GitHubRepositoryAccess,
   GitHubViewerAccess,
@@ -155,7 +155,10 @@ function gitHubProviderFailure(
   }
 }
 
-const REPOSITORY_ACCESS_HINTS: Record<Exclude<GitHubCredentialSource, "app">, string> = {
+const REPOSITORY_ACCESS_HINTS: Record<
+  Exclude<GitHubCredentials.GitHubCredentialSource, "app">,
+  string
+> = {
   settings:
     "Your saved GitHub token can't see it. Give it access, or change it in Settings → Source control & issues.",
   env: "The server's environment token can't see it. Give it access, or unset it.",
@@ -422,9 +425,16 @@ export const make = Effect.gen(function* () {
         .withVerifiedCredential(input, (identity) => use(identity).pipe(Effect.result))
         .pipe(Effect.mapError(fail("routeIdentity")), Effect.flatMap(Effect.fromResult)),
 
+    // `gh` may hold a different account per repository owner.
+    viewerScope: GitHubCredentials.repositoryOwner,
+    isAppViewer: GitHubPullRequestApi.isGitHubAppLogin,
     getViewer: (input) =>
       cli
-        .getViewerLogin({ cwd: input.cwd, host: input.host ?? "github.com" })
+        .getViewerLogin({
+          cwd: input.cwd,
+          host: input.host ?? "github.com",
+          ...(input.repository === undefined ? {} : { repository: input.repository }),
+        })
         .pipe(Effect.mapError(fail("getViewer"))),
 
     listChangeRequests: (input) =>
@@ -453,32 +463,35 @@ export const make = Effect.gen(function* () {
         ),
 
     listChangeRequestsAcross: (input) =>
-      cli
-        .searchPullRequests({
-          cwd: input.cwd,
-          host: input.host,
-          repositories: input.repositories,
-          state: input.state,
-          involvement: input.involvement,
-          viewer: input.viewer,
-          limit: input.limit,
-          query: input.query,
-          cursor: input.cursor,
-          filters: input.filters,
-        })
-        .pipe(
-          Effect.mapError(fail("listChangeRequestsAcross")),
-          Effect.flatMap((batch) =>
-            Effect.map(unresolvedBySearch(input, batch), (unresolved) => ({
-              truncated: batch.truncated,
-              items: batch.items.map((item) => ({
-                ...withViewerRequested(item, input),
-                author: withAvatar(item.author, new Map<string, string>(), input.host),
-              })),
-              unresolved,
-            })),
-          ),
-        ),
+      // Nothing to search, and no coverage check either: each would spend a search request.
+      GitHubPullRequestApi.readsInvolvementAsApp(input)
+        ? Effect.succeed({ items: [], truncated: false, unresolved: [] })
+        : cli
+            .searchPullRequests({
+              cwd: input.cwd,
+              host: input.host,
+              repositories: input.repositories,
+              state: input.state,
+              involvement: input.involvement,
+              viewer: input.viewer,
+              limit: input.limit,
+              query: input.query,
+              cursor: input.cursor,
+              filters: input.filters,
+            })
+            .pipe(
+              Effect.mapError(fail("listChangeRequestsAcross")),
+              Effect.flatMap((batch) =>
+                Effect.map(unresolvedBySearch(input, batch), (unresolved) => ({
+                  truncated: batch.truncated,
+                  items: batch.items.map((item) => ({
+                    ...withViewerRequested(item, input),
+                    author: withAvatar(item.author, new Map<string, string>(), input.host),
+                  })),
+                  unresolved,
+                })),
+              ),
+            ),
 
     listChangeRequestStats: (input) =>
       cli

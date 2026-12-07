@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import {
+  isPullRequestViewerAuthorFilter,
   resolvePullRequestAuthorFilter,
   PositiveInt,
   TrimmedNonEmptyString,
@@ -524,6 +525,7 @@ export class GitHubPullRequestApi extends Context.Service<
     readonly getViewerLogin: (input: {
       readonly cwd: string;
       readonly host: string;
+      readonly repository?: string;
     }) => Effect.Effect<string, GitHubPullRequestApiError>;
 
     readonly listPullRequests: (input: {
@@ -1003,6 +1005,27 @@ function matchesUnsortedListing(
       : item.hasTeamReviewRequest ||
         item.reviewRequestLogins.some((login) => login.toLowerCase() === viewer));
   return matchesState && matchesInvolvement && matchesFilters(item, input.filters, input.viewer);
+}
+
+/** Logins GitHub gives app installations. */
+export const isGitHubAppLogin = (login: string): boolean => /\[bot\]$/i.test(login.trim());
+
+/**
+ * An app installation token reads as its bot, which stands for every automation sharing the
+ * installation rather than the person reading: nothing is "mine" or awaits its review there.
+ * Lists that know the person read as them instead, so this only answers when none is known.
+ */
+export function readsInvolvementAsApp(input: {
+  readonly involvement: PullRequestInvolvement;
+  readonly viewer: string;
+  readonly filters?: PullRequestListFilters | undefined;
+}): boolean {
+  return (
+    isGitHubAppLogin(input.viewer) &&
+    (input.involvement !== "all" ||
+      (input.filters?.author !== undefined &&
+        isPullRequestViewerAuthorFilter(input.filters.author)))
+  );
 }
 
 const SEARCH_REPOSITORY = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
@@ -2059,6 +2082,9 @@ export const make = Effect.gen(function* () {
     }),
 
     listPullRequests: Effect.fn("GitHubPullRequestApi.listPullRequests")(function (input) {
+      if (readsInvolvementAsApp(input)) {
+        return Effect.succeed({ items: [], truncated: false, continues: true });
+      }
       const fallbackMaxRows = Math.max(input.limit + 1, PULL_REQUEST_FALLBACK_MAX_ROWS);
       const { owner, name } = parseRepositorySelector(input.repository);
       const query = searchQuery({ ...input, repositories: [input.repository] });
@@ -2211,6 +2237,7 @@ export const make = Effect.gen(function* () {
     }),
 
     searchPullRequests: Effect.fn("GitHubPullRequestApi.searchPullRequests")(function* (input) {
+      if (readsInvolvementAsApp(input)) return { items: [], truncated: false };
       // One search carries one credential, and each owner may need its own: search each owner's
       // repositories apart and keep the newest rows of all.
       const byOwner = new Map<string | null, Array<string>>();
