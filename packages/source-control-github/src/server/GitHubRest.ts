@@ -97,7 +97,14 @@ function restErrorMessages(body: string): ReadonlyArray<string> | undefined {
 
 /** The `owner/name` a `repos/OWNER/NAME/...` API path addresses, if any. */
 export function repositoryInPath(path: string): string | null {
-  return /^\/*repos\/([^/?#]+\/[^/?#]+)/.exec(path)?.[1] ?? null;
+  const match = /^\/*repos\/([^/?#]+)\/([^/?#]+)/.exec(path);
+  if (match === null) return null;
+  try {
+    const repository = `${decodeURIComponent(match[1]!)}/${decodeURIComponent(match[2]!)}`;
+    return GitHubCredentials.repositorySlug(repository) === repository ? repository : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Accept 304 only for cache revalidation. */

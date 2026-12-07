@@ -64,6 +64,23 @@ const uploadRepository = (request: SourceControlMediaRequest) => {
   return repository !== undefined && REPOSITORY_PATTERN.test(repository) ? repository : undefined;
 };
 
+const MEDIA_REPOSITORY_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["raw.githubusercontent.com", /^\/([^/]+\/[^/]+)\//u],
+  ["media.githubusercontent.com", /^\/media\/([^/]+\/[^/]+)\//u],
+  ["github.com", /^\/((?!user-attachments\/)[^/]+\/[^/]+)\//u],
+];
+
+/** The repository whose login reads the media: the one its URL names, else the caller's. */
+const mediaRepository = (request: SourceControlMediaRequest) => {
+  const target = URL.parse(request.url);
+  const hostname = target?.hostname.toLowerCase();
+  for (const [host, pattern] of MEDIA_REPOSITORY_PATTERNS) {
+    const named = hostname === host ? pattern.exec(target?.pathname ?? "")?.[1] : undefined;
+    if (named !== undefined) return named;
+  }
+  return request.repository;
+};
+
 export const make = Effect.gen(function* () {
   const credentials = yield* GitHubCredentials.GitHubCredentials;
   const rest = yield* GitHubRest.GitHubRest;
@@ -142,7 +159,9 @@ export const make = Effect.gen(function* () {
     return null;
   });
 
-  return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
+  const fetchMedia = Effect.fn("GitHubMediaFetch.fetchMedia")(function* (
+    request: SourceControlMediaRequest,
+  ) {
     const signedIn = yield* credential;
     const repository = signedIn === null ? undefined : uploadRepository(request);
     const cacheKey =
@@ -200,4 +219,6 @@ export const make = Effect.gen(function* () {
     }
     return media;
   });
+  return (request: SourceControlMediaRequest) =>
+    fetchMedia(request).pipe(GitHubCredentials.forRepository(mediaRepository(request)));
 });

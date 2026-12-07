@@ -1189,9 +1189,12 @@ export const make = Effect.gen(function* () {
           }),
         ),
       ),
+      // A refused pinned token must invalidate the entry of the repository it was chosen for.
+      GitHubCredentials.forRepository(input.repository),
     );
   const getRoutingIdentity: GitHubPullRequestApi["Service"]["getRoutingIdentity"] = (input) =>
     captureVerifiedCredential(input).pipe(
+      GitHubCredentials.forRepository(input.repository),
       Effect.map(({ accountId, viewer }) => ({ accountId, viewer })),
     );
 
@@ -1986,6 +1989,67 @@ export const make = Effect.gen(function* () {
     batchKey: GitHubGraphQlClient.batchKey,
   }).pipe(RequestResolver.batchN(FILES_VIEWED_PER_REQUEST));
 
+  const searchOwnerPullRequests = Effect.fn("GitHubPullRequestApi.searchOwnerPullRequests")(
+    function* (input: Parameters<GitHubPullRequestApi["Service"]["searchPullRequests"]>[0]) {
+      const query = searchQuery(input);
+      if (query === null) {
+        return yield* new GitHubRepositorySelectorError({
+          cwd: input.cwd,
+          operation: "searchPullRequests",
+        });
+      }
+      // Search cannot exclude numbers, so the rows already delivered at the boundary come back
+      // first; read past them so they do not use up the limit.
+      const seenAt = new Set(
+        (input.cursor?.seenAt ?? []).map(
+          ({ repository, number }) => `${repository.trim().toLowerCase()}#${number}`,
+        ),
+      );
+      const stacks = input.host.toLowerCase() === "github.com";
+      let endedShort = false;
+      const {
+        items: rawItems,
+        rawCount,
+        truncated,
+      } = yield* collect(
+        Math.min(input.limit + 1, PULL_REQUEST_SEARCH_MAX_ROWS) + seenAt.size,
+        (after, rows) =>
+          client
+            .PullRequestSearch({ q: query, first: pageRows(rows), after, stacks, stats: false })
+            .pipe(
+              graphql({
+                ...input,
+                operation: "searchPullRequests",
+                repository: input.repositories[0],
+              }),
+              Effect.map(({ search }) => {
+                const page = toPullRequestRows(search);
+                // A short page that says it has more is where this read stops, not a gap to read past.
+                const short = page.endCursor !== null && page.rawCount < pageRows(rows);
+                if (short) endedShort = true;
+                return {
+                  items: page.rows.flatMap(({ item, repository }) =>
+                    repository === null ? [] : [{ ...item, repository }],
+                  ),
+                  rawCount: page.rawCount,
+                  endCursor: short ? null : page.endCursor,
+                };
+              }),
+            ),
+      );
+      const items = rawItems.filter(
+        (item) =>
+          item.updatedAt !== input.cursor?.updatedBefore ||
+          !seenAt.has(`${item.repository.trim().toLowerCase()}#${item.number}`),
+      );
+      return {
+        items: items.slice(0, input.limit),
+        truncated:
+          truncated || endedShort || rawCount - (rawItems.length - items.length) > input.limit,
+      };
+    },
+  );
+
   return GitHubPullRequestApi.of({
     withVerifiedCredential,
     revalidateChecks,
@@ -2147,60 +2211,27 @@ export const make = Effect.gen(function* () {
     }),
 
     searchPullRequests: Effect.fn("GitHubPullRequestApi.searchPullRequests")(function* (input) {
-      const query = searchQuery(input);
-      if (query === null) {
-        return yield* new GitHubRepositorySelectorError({
-          cwd: input.cwd,
-          operation: "searchPullRequests",
-        });
+      // One search carries one credential, and each owner may need its own: search each owner's
+      // repositories apart and keep the newest rows of all.
+      const byOwner = new Map<string | null, Array<string>>();
+      for (const repository of input.repositories) {
+        const owner = GitHubCredentials.repositoryOwner(repository);
+        byOwner.set(owner, [...(byOwner.get(owner) ?? []), repository]);
       }
-      // Search cannot exclude numbers, so the rows already delivered at the boundary come back
-      // first; read past them so they do not use up the limit.
-      const seenAt = new Set(
-        (input.cursor?.seenAt ?? []).map(
-          ({ repository, number }) => `${repository.trim().toLowerCase()}#${number}`,
-        ),
+      if (byOwner.size <= 1 || searchQuery(input) === null) {
+        return yield* searchOwnerPullRequests(input);
+      }
+      const batches = yield* Effect.forEach(
+        byOwner.values(),
+        (repositories) => searchOwnerPullRequests({ ...input, repositories }),
+        { concurrency: "unbounded" },
       );
-      const stacks = input.host.toLowerCase() === "github.com";
-      // One search carries one credential: an owner's own only when every repository shares it.
-      const owners = new Set(input.repositories.map(GitHubCredentials.repositoryOwner));
-      const repository = owners.size === 1 && !owners.has(null) ? input.repositories[0] : undefined;
-      let endedShort = false;
-      const {
-        items: rawItems,
-        rawCount,
-        truncated,
-      } = yield* collect(
-        Math.min(input.limit + 1, PULL_REQUEST_SEARCH_MAX_ROWS) + seenAt.size,
-        (after, rows) =>
-          client
-            .PullRequestSearch({ q: query, first: pageRows(rows), after, stacks, stats: false })
-            .pipe(
-              graphql({ ...input, operation: "searchPullRequests", repository }),
-              Effect.map(({ search }) => {
-                const page = toPullRequestRows(search);
-                // A short page that says it has more is where this read stops, not a gap to read past.
-                const short = page.endCursor !== null && page.rawCount < pageRows(rows);
-                if (short) endedShort = true;
-                return {
-                  items: page.rows.flatMap(({ item, repository }) =>
-                    repository === null ? [] : [{ ...item, repository }],
-                  ),
-                  rawCount: page.rawCount,
-                  endCursor: short ? null : page.endCursor,
-                };
-              }),
-            ),
-      );
-      const items = rawItems.filter(
-        (item) =>
-          item.updatedAt !== input.cursor?.updatedBefore ||
-          !seenAt.has(`${item.repository.trim().toLowerCase()}#${item.number}`),
-      );
+      const items = batches
+        .flatMap((batch) => batch.items)
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
       return {
         items: items.slice(0, input.limit),
-        truncated:
-          truncated || endedShort || rawCount - (rawItems.length - items.length) > input.limit,
+        truncated: batches.some((batch) => batch.truncated) || items.length > input.limit,
       };
     }),
 

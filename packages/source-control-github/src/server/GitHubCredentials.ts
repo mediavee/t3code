@@ -3,6 +3,8 @@ import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Duration from "effect/Duration";
+import * as Equal from "effect/Equal";
+import * as Hash from "effect/Hash";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Exit from "effect/Exit";
@@ -126,22 +128,62 @@ export const TargetRepository = Context.Reference<string | null>(
   { defaultValue: () => null },
 );
 
-/** Runs `effect` for `repository`; leaves the enclosing target in place when none is given. */
-export const forRepository =
-  (repository: string | null | undefined) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    repository == null || repository.trim() === ""
-      ? effect
-      : Effect.provideService(effect, TargetRepository, repository.trim());
+const REPOSITORY_SEGMENT = /^(?!\.{1,2}$)[\w.-]+$/;
 
-/** The lowercased owner of an `owner/name`, `host/owner/name` or remote URL; null otherwise. */
-export function repositoryOwner(repository: string | null): string | null {
+/** The `owner/name` of an `owner/name`, `host/owner/name` or remote URL; null for anything else. */
+export function repositorySlug(repository: string | null | undefined): string | null {
   const segments = (repository ?? "")
     .trim()
-    .replace(/\.git\/?$/, "")
+    .replace(/\.git\/?$/i, "")
     .split(/[/:]/)
     .filter((segment) => segment.length > 0);
-  return segments.length >= 2 ? segments[segments.length - 2]!.toLowerCase() : null;
+  const [owner = "", name = ""] = segments.slice(-2);
+  return segments.length >= 2 && REPOSITORY_SEGMENT.test(owner) && REPOSITORY_SEGMENT.test(name)
+    ? `${owner}/${name}`
+    : null;
+}
+
+/** The lowercased owner of what `repositorySlug` accepts; null otherwise. */
+export function repositoryOwner(repository: string | null | undefined): string | null {
+  return repositorySlug(repository)?.split("/")[0]?.toLowerCase() ?? null;
+}
+
+/** Runs `effect` for `repository`; leaves the enclosing target in place when it names none. */
+export const forRepository =
+  (repository: string | null | undefined) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => {
+    const slug = repositorySlug(repository);
+    return slug === null ? effect : Effect.provideService(effect, TargetRepository, slug);
+  };
+
+/**
+ * One cached token per host, account and repository owner. Equality ignores the repository: the
+ * first one seen stands in for its owner in `GH_REPO`, and any of them selects the same login.
+ */
+class CredentialKey {
+  readonly host: string;
+  readonly account: string | undefined;
+  readonly repository: string | null;
+  readonly owner: string | null;
+
+  constructor(host: string, account: string | undefined, repository: string | null) {
+    this.host = host;
+    this.account = account;
+    this.repository = repositorySlug(repository);
+    this.owner = repositoryOwner(this.repository);
+  }
+
+  [Equal.symbol](that: unknown): boolean {
+    return (
+      that instanceof CredentialKey &&
+      that.host === this.host &&
+      that.account === this.account &&
+      that.owner === this.owner
+    );
+  }
+  [Hash.symbol](): number {
+    return Hash.string(`${this.host}\u0000${this.account ?? ""}\u0000${this.owner ?? ""}`);
+  }
 }
 
 const HOSTNAME =
@@ -188,7 +230,7 @@ export const make = Effect.gen(function* () {
       Effect.orDie,
     );
 
-  const fromGh = (host: string, account: string | undefined, repository: string | undefined) =>
+  const fromGh = (host: string, account: string | undefined, repository: string | null) =>
     process
       .run({
         operation: "GitHubCredentials.get",
@@ -208,7 +250,8 @@ export const make = Effect.gen(function* () {
           GH_PROMPT_DISABLED: "1",
           GH_ENTERPRISE_TOKEN: "",
           GITHUB_ENTERPRISE_TOKEN: "",
-          ...(repository === undefined ? {} : { GH_REPO: repository }),
+          // Always set, so a GH_REPO the server inherited never picks the login.
+          GH_REPO: repository ?? "",
         },
         timeoutMs: 10_000,
         concurrency: GH_PROCESS_CONCURRENCY,
@@ -258,23 +301,9 @@ export const make = Effect.gen(function* () {
       Effect.map((token) => token.trim() || null),
     );
 
-  // One entry per host, account and repository owner. The owner's first repository seen stands
-  // in for the owner in `GH_REPO`: any of its repositories selects the same login.
-  const repositoryFor = new Map<string, string>();
-  const cacheKey = (host: string, account: string | undefined, repository: string | null) => {
-    const owner = repositoryOwner(repository);
-    const key = [host, account ?? "", owner ?? ""].join("\u0000");
-    if (owner !== null && repository !== null && !repositoryFor.has(key)) {
-      if (repositoryFor.size >= 256) repositoryFor.delete(repositoryFor.keys().next().value!);
-      repositoryFor.set(key, repository);
-    }
-    return key;
-  };
-
-  const lookup = Effect.fn("GitHubCredentials.lookup")(function* (key: string) {
-    const [host = key, account = ""] = key.split("\u0000");
-    const choice = account === "" ? undefined : account;
-    const repository = repositoryFor.get(key);
+  const lookup = Effect.fn("GitHubCredentials.lookup")(function* (key: CredentialKey) {
+    const { host, account: choice } = key;
+    const repository = key.repository;
     const fromEnv = environmentToken(host, environment);
     const token =
       fromEnv ??
@@ -331,7 +360,7 @@ export const make = Effect.gen(function* () {
       const repository = yield* TargetRepository;
       return yield* Cache.get(
         cache,
-        cacheKey(host, (yield* hostChoice(host))?.account, repository),
+        new CredentialKey(host, (yield* hostChoice(host))?.account, repository),
       );
     }),
     saved,
@@ -340,7 +369,7 @@ export const make = Effect.gen(function* () {
       const host = normalizeHost(rawHost);
       const repository = yield* TargetRepository;
       const choice = yield* hostChoice(host);
-      yield* Cache.invalidate(cache, cacheKey(host, choice?.account, repository));
+      yield* Cache.invalidate(cache, new CredentialKey(host, choice?.account, repository));
     }),
   });
 });

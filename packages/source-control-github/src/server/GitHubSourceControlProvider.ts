@@ -1311,6 +1311,8 @@ export const make = Effect.gen(function* () {
           Effect.mapError(
             providerError("createRepository", input.cwd, { repository: input.repository }),
           ),
+          // The viewer and the create run as the login of the owner named, if any.
+          GitHubCredentials.forRepository(input.repository),
         ),
     ),
     getDefaultBranch: Effect.fn("GitHubSourceControlProvider.getDefaultBranch")(

@@ -171,14 +171,33 @@ describe("GitHubCredentials", () => {
       expect(yield* tokenFor("falistos/two")).toBe("token-for-repo-Falistos/one");
       expect(yield* tokenFor("mediavee/t3code")).toBe("token-for-repo-mediavee/t3code");
       expect(yield* tokenFor(null)).toBe("active-token");
-      expect(repositories).toEqual(["Falistos/one", "mediavee/t3code", undefined]);
+      expect(repositories).toEqual(["Falistos/one", "mediavee/t3code", ""]);
 
       yield* credentials
         .invalidate("github.com")
         .pipe(GitHubCredentials.forRepository("falistos/two"));
       expect(yield* tokenFor("mediavee/t3code")).toBe("token-for-repo-mediavee/t3code");
-      expect(yield* tokenFor("falistos/two")).toBe("token-for-repo-Falistos/one");
+      expect(yield* tokenFor("falistos/two")).toBe("token-for-repo-falistos/two");
       expect(repositories).toHaveLength(4);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("names a repository to gh as owner/name, and never one the server inherited", () => {
+    vi.stubEnv("GH_REPO", "inherited/repository");
+    const { layer, repositories } = harness();
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const tokenFor = (repository: string) =>
+        credentials.get("github.com").pipe(
+          GitHubCredentials.forRepository(repository),
+          Effect.map((credential) => Redacted.value(credential.token)),
+        );
+      expect(yield* tokenFor("https://github.com/Octo/Repo.git")).toBe("token-for-repo-Octo/Repo");
+      expect(yield* tokenFor("github.com/octo/other")).toBe("token-for-repo-Octo/Repo");
+      // A bare name or a path segment GitHub cannot address names no owner.
+      expect(yield* tokenFor("repo")).toBe("active-token");
+      expect(yield* tokenFor("../repo")).toBe("active-token");
+      expect(repositories).toEqual(["Octo/Repo", ""]);
     }).pipe(Effect.provide(layer));
   });
 
