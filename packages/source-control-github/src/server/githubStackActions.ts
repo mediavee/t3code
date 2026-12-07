@@ -10,6 +10,7 @@ import * as RequestResolver from "effect/RequestResolver";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import { decodePullRequestStacksJson, toCanWrite } from "./gitHubPullRequestJson.ts";
@@ -184,6 +185,7 @@ export const runGitHubStackAction = Effect.fn("runGitHubStackAction")(function* 
         GraphQLResolver.request({ owner: owner!, name: name!, number: layer.number }, resolver),
       { concurrency: "unbounded" },
     ).pipe(
+      GitHubCredentials.forRepository(input.repository),
       GitHubGraphQlClient.call({
         host: input.host,
         operation: "runGitHubStackAction",
