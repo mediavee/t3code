@@ -21962,6 +21962,13 @@
   "f18d845916365680": "잘못된 게이트",
   "59b791df7e6b9722": "웹훅 작업에는 게이트 명령을 둘 수 없습니다.",
   "9e10b1a25bb734ec": ["1부터 ", ["max"], "까지 정수 초를 입력하거나 비워 두세요."],
-  "f7b3543609c65620": "보관 14일 후 세부 정보가 삭제되었습니다.",
-  "7d592f3346a6ad61": "보관 14일 후 세부 정보가 삭제되었습니다."
+  "f92f5fb746710158": "Details removed after 7 days in the archive.",
+  "cd8c7500b99e5b9f": "Open schedules",
+  "9ab3ca8065e7c860": "CPU usage history",
+  "b851ffd1620b4f16": "Memory usage history",
+  "3d7223e3760de8a7": "Details removed after 7 days in the archive.",
+  "89257a5d2d21ec89": "Schedules",
+  "650f79d2ed2d4b82": "Schedules",
+  "51a50d1bf91f5be2": "완료된 스레드 보관",
+  "bfcc8d5f019542e6": "이 일수 동안 비활성 상태인 완료된 스레드를 자동으로 보관합니다. 보관된 스레드는 7일 후 상세한 도구 출력이 정리되며 메시지는 유지됩니다."
 }

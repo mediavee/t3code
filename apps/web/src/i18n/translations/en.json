@@ -22866,6 +22866,13 @@
   "f18d845916365680": "Invalid gate",
   "59b791df7e6b9722": "A webhook task cannot have a gate command.",
   "9e10b1a25bb734ec": ["Enter whole seconds from 1 to ", ["max"], ", or leave it blank."],
-  "f7b3543609c65620": "Details removed after 14 days in the archive.",
-  "7d592f3346a6ad61": "Details removed after 14 days in the archive."
+  "f92f5fb746710158": "Details removed after 7 days in the archive.",
+  "cd8c7500b99e5b9f": "Open schedules",
+  "9ab3ca8065e7c860": "CPU usage history",
+  "b851ffd1620b4f16": "Memory usage history",
+  "3d7223e3760de8a7": "Details removed after 7 days in the archive.",
+  "89257a5d2d21ec89": "Schedules",
+  "650f79d2ed2d4b82": "Schedules",
+  "51a50d1bf91f5be2": "Archive settled threads",
+  "bfcc8d5f019542e6": "Automatically archive settled threads after this many days of inactivity. Archived threads trim verbose tool details after 7 days while keeping messages."
 }
