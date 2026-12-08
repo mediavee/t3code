@@ -278,6 +278,7 @@ function layerTest(input: {
     get: Effect.sync(() => desktopSettings),
     getPreferences: Effect.sync(() => desktopSettings),
     load: Effect.sync(() => desktopSettings),
+    changes: Stream.empty,
     setMainWindowBounds: (bounds, isMaximized) =>
       Effect.gen(function* () {
         if (input.beforeMainWindowBoundsUpdate) {
