@@ -23183,5 +23183,7 @@
   "cae9a2562d292fb2": "Supprimé lorsque vous vous déconnectez de T3 Connect ou changez de compte.",
   "d26940b4c84bc412": "Impossible d’associer directement",
   "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
-  "7fb949a3145125c8": "Association…"
+  "7fb949a3145125c8": "Association…",
+  "a6accb76b7718260": "Autre machine",
+  "8885c9d62a51634b": [["title"], ", délégué depuis ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tâche"], "other": [["count"], " tâches"]}]]
 }
