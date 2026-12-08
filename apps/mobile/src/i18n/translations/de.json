@@ -14212,6 +14212,30 @@
       }
     ]
   ],
+  "b7699bf8ae4569c3": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " fehlgeschlagen"], "other": [["count"], " fehlgeschlagen"] }
+    ]
+  ],
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " fertig"], "other": [["count"], " fertig"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " offener PR"], "other": [["count"], " offene PRs"] }]
+  ],
+  "96988fc7ca9833e8": "Untergeordnete Threads",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wartet auf eine Antwort"],
+        "other": [["count"], " warten auf eine Antwort"]
+      }
+    ]
+  ],
   "bbf04c5214fca9bb": "Zustellung",
   "cb6e80b32c4159b4": "Einreihen",
   "a49146194dd37d55": "Wartet, bis die aktuelle Runde endet, und startet dann eine neue Runde.",

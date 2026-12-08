@@ -22038,6 +22038,10 @@
   "43b98c500199d405": "将智能体内存上限重置为默认值",
   "7a0226b342756348": "智能体内存上限",
   "13f557014dd39a19": "内存 上限 RAM OOM 内存不足 cgroup systemd memorymax tmpdir 临时",
+  "ecd4742fd5bd945b": [["count", "plural", { "other": [["count"], " 个已完成"] }]],
+  "77b072c232cf7402": [["count", "plural", { "other": [["count"], " 个打开的 PR"] }]],
+  "96988fc7ca9833e8": "子线程",
+  "88b97ddb88ae5054": [["count", "plural", { "other": [["count"], " 个等待回答"] }]],
   "b4ed5e8267765416": [
     [
       "count",
