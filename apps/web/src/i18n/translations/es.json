@@ -23290,5 +23290,29 @@
   "8c3bf46c20fd8bba": "Secretos en la salida de herramientas",
   "f9b575deb23fa4d1": "Sustituye por [redacted] los secretos que T3 conoce, las claves privadas y las contraseñas en URL en la salida de comandos y herramientas que guarda y muestra.",
   "9782a145ba2ac2c1": "Restablecer la ocultación de secretos en la salida de herramientas al valor predeterminado",
-  "a3a46b1834d20799": "ocultar redactar secretos contraseñas tokens claves salida de comandos fuga"
+  "a3a46b1834d20799": "ocultar redactar secretos contraseñas tokens claves salida de comandos fuga",
+  "5f2880bcab957d87": "Modo plan",
+  "47c5c7f170d40187": "Ejecución iniciada",
+  "2a51c4a42d70d0ba": "Omitida: el comando terminó con 78",
+  "fb737fb83e28954c": "Omitida: la misma salida que la última ejecución",
+  "07e528ea3a2927e0": "Fallida",
+  "083e6b4523ae8838": "Bloqueada por la política",
+  "2c1ed0f8436aa612": "Comando de control",
+  "fd57ce952a2aa416": "opcional",
+  "0b8a08c66b13b39d": "Se ejecuta en un shell como el usuario de este servidor antes de cada ejecución programada. La salida 0 inicia la ejecución con la salida del comando; la salida 78, o la misma salida que la última ejecución iniciada, la omite; cualquier otra la hace fallar.",
+  "c3743c38279ca06a": "Solo un dispositivo con acceso a la terminal puede cambiar el control.",
+  "ab19ec0df105a9fb": "Carpeta del control",
+  "78e58b70ef525dc5": "predeterminada: la carpeta del proyecto",
+  "dd3f1fcb77acd9f5": "Tiempo límite del control",
+  "dc181d0fc51292a4": "segundos, 30 por defecto",
+  "f9f74e7b9f1090fd": [
+    "Último control: ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Control no válido",
+  "59b791df7e6b9722": "Una tarea de webhook no puede tener un comando de control.",
+  "9e10b1a25bb734ec": ["Introduce segundos enteros de 1 a ", ["max"], " o déjalo en blanco."]
 }

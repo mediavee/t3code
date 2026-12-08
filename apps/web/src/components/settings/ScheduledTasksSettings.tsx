@@ -1,5 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import {
+  managedCapabilityDenial,
+  managedRuntimeModeDenial,
+} from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import { threadTitleMatchesQuery } from "@t3tools/client-runtime/state/thread-search";
@@ -85,12 +88,16 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
-import { AuthOrchestrationOperateScope, clampManagedRuntimeMode } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthTerminalOperateScope,
+  clampManagedRuntimeMode,
+} from "@t3tools/contracts";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import { markdownProseDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
-import { readEnvironmentScope } from "~/state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
@@ -100,6 +107,9 @@ import {
   changeDraftProject,
   moveDraftToThread,
   scheduleDraftErrors,
+  gateDraftErrors,
+  gateFromDraft,
+  GATE_DRAFT_DEFAULTS,
   scheduledTaskDestinationThreads,
   toDateTimeLocalValue,
   webhookDeliveryLabel,
@@ -108,6 +118,7 @@ import {
   scheduleFromDraft,
   scheduleLabel,
   scheduledTaskDefaultModel,
+  pickScheduledTaskModel,
   weekdayShortLabel,
   taskToDraft,
   unbindDraftFromThread,
@@ -123,6 +134,8 @@ import { Skeleton } from "../ui/skeleton";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { createModelSelection } from "@t3tools/shared/model";
+import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
+import { getProviderModelCapabilities } from "../../providerModels";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -221,6 +234,7 @@ const EMPTY_DRAFT: DraftState = {
   coalesceWindowSeconds: "",
   filters: [],
   savedFilters: [],
+  ...GATE_DRAFT_DEFAULTS,
 };
 
 function WebhookFiltersField({
@@ -362,6 +376,33 @@ function deliveryOutcomeVariant(outcome: string) {
   return "outline";
 }
 
+const GATE_OUTCOME_LABELS: Record<string, string | Msg> = {
+  passed: msg("Started the run"),
+  skipped: msg("Skipped: the command exited with 78"),
+  unchanged: msg("Skipped: same output as the last run"),
+  failed: msg({ context: "scheduled task gate outcome" })`Failed`,
+  timed_out: msg("Timed out"),
+  blocked: msg("Blocked by policy"),
+};
+
+function GateResultLine({ result }: { result: NonNullable<ScheduledTask["gateResult"]> }) {
+  const messages = useMessages();
+  const label = GATE_OUTCOME_LABELS[result.outcome];
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="scheduled-task-gate-result">
+      <T>
+        Last gate: <Var>{label ? messages(label) : result.outcome}</Var>,{" "}
+        <ScheduledRelativeLabel value={result.at} />
+      </T>
+      {result.detail ? (
+        <span className="mt-1 block whitespace-pre-wrap font-mono text-destructive">
+          {result.detail}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
 const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string | Msg> = {
   never: msg("Never run"),
   running: msg({ context: "scheduled task run status" })`Running`,
@@ -379,6 +420,7 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
 export function ScheduledTasksSettings(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
+  readonly returnTo?: "/settings/scheduled-tasks" | "/schedules" | undefined;
 }) {
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -420,13 +462,17 @@ export function ScheduledTasksSettings(target: {
     setOpenedLinkTaskId(target.taskId);
     if (editor === null) setEditor({ environmentId: linkedEnvironmentId, task: linkedTask });
   }
-  const navigate = useNavigate({ from: "/settings/scheduled-tasks" });
+  const navigate = useNavigate();
+  const returnTo = target.returnTo ?? "/settings/scheduled-tasks";
   const closeEditor = () => {
     setEditor(null);
     if (target.taskId === undefined) return;
     void navigate({
-      to: "/settings/scheduled-tasks",
-      search: ({ taskId: _closed, ...rest }) => rest,
+      to: returnTo,
+      search: (current) => {
+        const { taskId: _closed, ...rest } = current as Record<string, unknown>;
+        return rest;
+      },
       replace: true,
     });
   };
@@ -1506,6 +1552,8 @@ function ScheduledTaskEditorForm({
   const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
     label: "scheduled task upsert",
   });
+  // The server asks for terminal access to set a gate, since it runs a shell command.
+  const canGate = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const webhookDenial = managedCapabilityDenial(
     useManagedPolicy(environmentId),
     "webhookTasks",
@@ -1577,6 +1625,12 @@ function ScheduledTaskEditorForm({
   const shownSelection = draft.threadId
     ? (boundThread?.modelSelection ?? null)
     : { instanceId: activeInstanceId, model: activeModel };
+  const shownRuntimeMode = draft.threadId
+    ? (boundThread?.runtimeMode ?? draft.runtimeMode)
+    : draft.runtimeMode;
+  const shownInteractionMode = draft.threadId
+    ? (boundThread?.interactionMode ?? draft.interactionMode)
+    : draft.interactionMode;
   const shownInstanceId = shownSelection?.instanceId ?? activeInstanceId;
   const shownModel = shownSelection?.model ?? "";
   const activeEntry = instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
@@ -1653,6 +1707,13 @@ function ScheduledTaskEditorForm({
       );
       return;
     }
+    // Without terminal access the gate is read-only, so the save leaves it to the server.
+    const gateErrors = canGate ? gateDraftErrors(draft) : [];
+    if (gateErrors.length > 0) {
+      for (const error of gateErrors) reportFailure(error.title, error.description);
+      return;
+    }
+    const gate = canGate ? gateFromDraft(draft) : undefined;
     if (draft.workspaceMode === "existing_worktree" && !draft.existingWorktreePath.trim()) {
       reportFailure(gt`Checkout path is required`, gt`Enter the path of the checkout to run in.`);
       return;
@@ -1679,12 +1740,13 @@ function ScheduledTaskEditorForm({
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
       workspaceStrategy,
       modelSelection: selection,
-      // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
+      // A mode saved before the administrator's ceiling would fail every run.
       runtimeMode:
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
         draft.runtimeMode,
       interactionMode: draft.interactionMode,
       creationSource: "web",
+      ...(gate === undefined ? {} : { gate }),
     };
     // Lock before React renders, and keep successful creates locked until the form closes.
     submissionPending.current = true;
@@ -1950,9 +2012,22 @@ function ScheduledTaskEditorForm({
                 onInstanceModelChange={(instanceId, model) => {
                   if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
                     return;
+                  const entry = instanceEntries.find(
+                    (candidate) => candidate.instanceId === instanceId,
+                  );
+                  const descriptors =
+                    entry === undefined
+                      ? []
+                      : (getProviderModelCapabilities(entry.models, model, entry.driverKind)
+                          .optionDescriptors ?? []);
                   setDraft((current) => ({
                     ...current,
-                    modelSelection: createModelSelection(instanceId, model),
+                    modelSelection: pickScheduledTaskModel(
+                      activeSelection,
+                      instanceId,
+                      model,
+                      descriptors,
+                    ),
                   }));
                 }}
               />
@@ -1976,6 +2051,59 @@ function ScheduledTaskEditorForm({
               ) : null}
             </div>
           </Field>
+
+          {/* Bound runs keep their thread's modes, like its model. */}
+          <Field label={gt`Permissions`}>
+            <Select
+              value={shownRuntimeMode}
+              disabled={saving || !connected || draft.threadId !== ""}
+              onValueChange={(value) => {
+                if (value) setDraft((current) => ({ ...current, runtimeMode: value }));
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`Permissions`}>
+                <SelectValue>{messages(runtimeModeConfig[shownRuntimeMode].label)}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {runtimeModeOptions.map((mode) => {
+                  const managedReason = managedRuntimeModeDenial(
+                    environment?.serverConfig?.managedPolicy,
+                    mode,
+                    messages,
+                  );
+                  return (
+                    <SelectItem key={mode} value={mode} disabled={managedReason !== undefined}>
+                      <div className="grid gap-0.5">
+                        <span className="font-medium">
+                          {messages(runtimeModeConfig[mode].label)}
+                        </span>
+                        <span className="text-xs leading-4 text-muted-foreground">
+                          {managedReason ?? messages(runtimeModeConfig[mode].description)}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  );
+                })}
+              </SelectPopup>
+            </Select>
+          </Field>
+
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="scheduled-task-plan-mode">
+              <T>Plan mode</T>
+            </Label>
+            <Switch
+              id="scheduled-task-plan-mode"
+              checked={shownInteractionMode === "plan"}
+              disabled={saving || !connected || draft.threadId !== ""}
+              onCheckedChange={(checked) =>
+                setDraft((current) => ({
+                  ...current,
+                  interactionMode: checked ? "plan" : "default",
+                }))
+              }
+            />
+          </div>
 
           <div className="space-y-3">
             {task?.schedule.type === "interval" &&
@@ -2330,6 +2458,73 @@ function ScheduledTaskEditorForm({
               </div>
             )}
           </div>
+
+          {/* Kept visible on a webhook task that still has one, so it can be removed. */}
+          {draft.scheduleMode === "webhook" && !draft.gateCommand.trim() ? null : (
+            <div className="space-y-3">
+              <Field
+                label={gt`Gate command`}
+                hint={gt`optional`}
+                htmlFor="scheduled-task-gate-command"
+              >
+                <Textarea
+                  id="scheduled-task-gate-command"
+                  aria-describedby="scheduled-task-gate-description"
+                  disabled={!canGate}
+                  value={draft.gateCommand}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, gateCommand: event.target.value }))
+                  }
+                />
+              </Field>
+              <p id="scheduled-task-gate-description" className="text-xs text-muted-foreground">
+                {canGate
+                  ? gt`Runs in a shell as this server's user before each scheduled run. Exit 0 starts the run with the command's output; exit 78, or the same output as the last started run, skips it; anything else fails it.`
+                  : gt`Only a device with terminal access can change the gate.`}
+              </p>
+              {draft.gateCommand.trim() ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label={gt`Gate folder`}
+                    hint={gt`default: the project folder`}
+                    htmlFor="scheduled-task-gate-cwd"
+                  >
+                    <Input
+                      id="scheduled-task-gate-cwd"
+                      nativeInput
+                      disabled={!canGate}
+                      value={draft.gateCwd}
+                      onChange={(event) =>
+                        setDraft((current) => ({ ...current, gateCwd: event.target.value }))
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label={gt`Gate timeout`}
+                    hint={gt`seconds, default 30`}
+                    htmlFor="scheduled-task-gate-timeout"
+                  >
+                    <Input
+                      id="scheduled-task-gate-timeout"
+                      type="number"
+                      nativeInput
+                      min={1}
+                      max={300}
+                      disabled={!canGate}
+                      value={draft.gateTimeoutSeconds}
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          gateTimeoutSeconds: event.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                </div>
+              ) : null}
+              {liveTask?.gateResult ? <GateResultLine result={liveTask.gateResult} /> : null}
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0 space-y-1">

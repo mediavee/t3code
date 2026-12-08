@@ -23295,5 +23295,29 @@
   "8c3bf46c20fd8bba": "Segredos na saída das ferramentas",
   "f9b575deb23fa4d1": "Substitui por [redacted] os segredos que o T3 conhece, chaves privadas e senhas em URLs na saída de comandos e ferramentas que ele armazena e mostra.",
   "9782a145ba2ac2c1": "Redefinir a ocultação de segredos na saída das ferramentas para o padrão",
-  "a3a46b1834d20799": "ocultar redigir segredos senhas tokens chaves saída de comandos vazamento"
+  "a3a46b1834d20799": "ocultar redigir segredos senhas tokens chaves saída de comandos vazamento",
+  "5f2880bcab957d87": "Modo plano",
+  "47c5c7f170d40187": "Execução iniciada",
+  "2a51c4a42d70d0ba": "Ignorada: o comando terminou com 78",
+  "fb737fb83e28954c": "Ignorada: mesma saída da última execução",
+  "07e528ea3a2927e0": "Falhou",
+  "083e6b4523ae8838": "Bloqueada pela política",
+  "2c1ed0f8436aa612": "Comando de verificação",
+  "fd57ce952a2aa416": "opcional",
+  "0b8a08c66b13b39d": "Roda em um shell como o usuário deste servidor antes de cada execução agendada. Saída 0 inicia a execução com a saída do comando; saída 78, ou a mesma saída da última execução iniciada, a ignora; qualquer outra a faz falhar.",
+  "c3743c38279ca06a": "Só um dispositivo com acesso ao terminal pode alterar a verificação.",
+  "ab19ec0df105a9fb": "Pasta da verificação",
+  "78e58b70ef525dc5": "padrão: a pasta do projeto",
+  "dd3f1fcb77acd9f5": "Tempo limite da verificação",
+  "dc181d0fc51292a4": "segundos, padrão 30",
+  "f9f74e7b9f1090fd": [
+    "Última verificação: ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Verificação inválida",
+  "59b791df7e6b9722": "Uma tarefa de webhook não pode ter um comando de verificação.",
+  "9e10b1a25bb734ec": ["Digite segundos inteiros de 1 a ", ["max"], " ou deixe em branco."]
 }
