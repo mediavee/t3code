@@ -15,7 +15,7 @@ import {
   deriveThreadPendingBackgroundTasks,
   snapshotComposerSend,
 } from "./ChatView.logic";
-import { resolveThreadErrorBanner } from "./ChatView.logic";
+import { hasComputerScreenToolCallInRun, resolveThreadErrorBanner } from "./ChatView.logic";
 import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
 import { deriveProviderInstanceEntries } from "../providerInstances";
 import { ensureInlineContextReferences } from "../lib/composerContextReferences";
@@ -988,5 +988,80 @@ describe("snapshotComposerSend", () => {
     const fragment = '    if ready:\n        print("go")';
     expect(snapshotComposerSend(contents(`\n  \n${fragment}\n\n`)).messageText).toBe(fragment);
     expect(snapshotComposerSend(contents("  one line  ")).messageText).toBe("one line");
+  });
+});
+
+describe("hasComputerScreenToolCallInRun", () => {
+  const activeRun = RunId.make("run-active");
+  const olderRun = RunId.make("run-older");
+
+  it("matches direct and provider-prefixed computer_* calls in the active run", () => {
+    for (const toolName of [
+      "computer_screenshot",
+      "mcp__t3-code__computer_click",
+      "t3-code:computer_screen_info",
+      "t3-code-direct.computer_type",
+      "mcp_t3-code_computer_drag",
+      "t3-code-thread_1_computer_key",
+    ]) {
+      expect(
+        hasComputerScreenToolCallInRun(
+          [{ item: { type: "dynamic_tool", runId: activeRun, toolName, input: {} } }],
+          activeRun,
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("matches deferred tool_call invocations targeting computer_* tools", () => {
+    expect(
+      hasComputerScreenToolCallInRun(
+        [
+          {
+            item: {
+              type: "dynamic_tool",
+              runId: activeRun,
+              toolName: "mcp__t3-code__tool_call",
+              input: { name: "computer_screenshot", arguments: {} },
+            },
+          },
+        ],
+        activeRun,
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores older runs, non-computer tools, and foreign MCP servers", () => {
+    expect(
+      hasComputerScreenToolCallInRun(
+        [
+          {
+            item: {
+              type: "dynamic_tool",
+              runId: olderRun,
+              toolName: "mcp__t3-code__computer_screenshot",
+              input: {},
+            },
+          },
+          {
+            item: {
+              type: "dynamic_tool",
+              runId: activeRun,
+              toolName: "mcp__other-server__computer_screenshot",
+              input: {},
+            },
+          },
+          {
+            item: {
+              type: "dynamic_tool",
+              runId: activeRun,
+              toolName: "mcp__t3-code__tool_call",
+              input: { name: "preview_open", arguments: {} },
+            },
+          },
+        ],
+        activeRun,
+      ),
+    ).toBe(false);
   });
 });
