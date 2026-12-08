@@ -13364,6 +13364,8 @@
   "60886391b6fa0380": "This request's key does not match. Reject it.",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
+  "af6b4f3907152a1f": "Keep a machine's related threads together in the thread list, with threads from other projects and machines. Its agents can read and change groups. Turn it on for each machine. Create and edit groups on web or desktop.",
+  "2f50aa20dc2b1bf0": "Thread groups",
   "d8869422c5aa73ba": "boring sidebar",
   "389e6062b31e2e28": "group by project",
   "d9de4536f5f3e2f0": "project folders",
@@ -13688,8 +13690,18 @@
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
   "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
   "a6accb76b7718260": "Other machine",
-  "8885c9d62a51634b": [["title"], ", delegated from ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegated from ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " task"], "other": [["count"], " tasks"] }]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " task"], "other": [["count"], " tasks"] }]
+  ],
   "cf1ca506ff89250d": "Provider errors",
   "06e2de68da5e8b79": "Resume after provider errors",
   "1a8546bc3686d227": "Resume a turn that failed on a provider server or connection error, up to three times, after 15 seconds, 1 minute and 3 minutes.",

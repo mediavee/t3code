@@ -13437,6 +13437,8 @@
   "60886391b6fa0380": "Nyckeln i begäran matchar inte. Avvisa den.",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
+  "af6b4f3907152a1f": "Håll en dators relaterade trådar samlade i trådlistan, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Slå på det för varje dator. Skapa och redigera grupper på webben eller datorn.",
+  "2f50aa20dc2b1bf0": "Trådgrupper",
   "d8869422c5aa73ba": "enkelt sidofält",
   "389e6062b31e2e28": "gruppera per projekt",
   "d9de4536f5f3e2f0": "projektmappar",
@@ -13753,8 +13755,18 @@
   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
   "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
   "a6accb76b7718260": "Annan dator",
-  "8885c9d62a51634b": [["title"], ", delegerad från ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegerad från ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " uppgift"], "other": [["count"], " uppgifter"] }]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " uppgift"], "other": [["count"], " uppgifter"] }]
+  ],
   "cf1ca506ff89250d": "Leverantörsfel",
   "06e2de68da5e8b79": "Återuppta efter leverantörsfel",
   "1a8546bc3686d227": "Återupptar en tur som misslyckades på ett server- eller anslutningsfel hos leverantören, upp till tre gånger, efter 15 sekunder, 1 minut och 3 minuter.",

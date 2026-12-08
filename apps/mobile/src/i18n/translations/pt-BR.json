@@ -13567,6 +13567,8 @@
   "60886391b6fa0380": "A chave desta solicitação não corresponde. Rejeite-a.",
   "305873990baf4738": "Agrupa as threads da barra lateral em pastas de projeto. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
   "ccc1e5c173b087a2": "Barra lateral sem graça (agrupar por projeto)",
+  "af6b4f3907152a1f": "Mantém threads relacionadas de uma máquina juntas na lista de threads, com threads de outros projetos e máquinas. Os agentes dela podem ler e alterar grupos. Ative em cada máquina. Crie e edite grupos na web ou no desktop.",
+  "2f50aa20dc2b1bf0": "Grupos de threads",
   "d8869422c5aa73ba": "barra lateral sem graça",
   "389e6062b31e2e28": "agrupar por projeto",
   "d9de4536f5f3e2f0": "pastas de projeto",
@@ -13891,8 +13893,18 @@
   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
   "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
   "a6accb76b7718260": "Outra máquina",
-  "8885c9d62a51634b": [["title"], ", delegado de ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tarefa"], "other": [["count"], " tarefas"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " tarefa"], "other": [["count"], " tarefas"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado de ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " tarefa"], "other": [["count"], " tarefas"] }]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " tarefa"], "other": [["count"], " tarefas"] }]
+  ],
   "cf1ca506ff89250d": "Erros do provedor",
   "06e2de68da5e8b79": "Retomar após erros do provedor",
   "1a8546bc3686d227": "Retoma um turno que falhou por erro de servidor ou de conexão do provedor, até três vezes, após 15 segundos, 1 minuto e 3 minutos.",
