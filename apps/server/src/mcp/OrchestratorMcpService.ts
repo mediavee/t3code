@@ -132,6 +132,7 @@ import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTit
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { projectWorktreePath } from "./projectWorktree.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -149,6 +150,7 @@ import * as SpawnGroup from "./spawnGroup.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import {
   interactionModeRank,
+  providerOptionDescriptors,
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
@@ -2609,9 +2611,68 @@ const make = Effect.gen(function* () {
     };
   });
 
+  // As t3_thread_launch checks a named model, except an unknown provider instance is refused here:
+  // nothing would report it until the first run fails.
+  const requireScheduledModel = Effect.fn("OrchestratorMcpService.requireScheduledModel")(
+    function* (
+      selection: ModelSelection,
+      cwd: string,
+      caller: {
+        readonly runtimeMode: RuntimeMode;
+        readonly held: ReadonlyArray<ModelSelection | undefined>;
+      },
+    ) {
+      const provider = withWorkspaceModels(yield* loadProviders, cwd).find(
+        (candidate) => candidate.instanceId === selection.instanceId,
+      );
+      if (provider === undefined)
+        return yield* failure(
+          "invalid_request",
+          `Provider instance ${selection.instanceId} is not configured here. orchestrator_capabilities lists providers and models.`,
+        );
+      yield* requireAdvertisedModel(provider, selection.model);
+      const options = yield* validateModelOptions(provider, selection.model, selection.options);
+      yield* refuseAgentModePick({
+        callerRuntimeMode: caller.runtimeMode,
+        picked: options,
+        descriptors: providerOptionDescriptors(provider),
+        held: caller.held.flatMap((held) =>
+          held?.instanceId === selection.instanceId ? (held.options ?? []) : [],
+        ),
+      });
+      return options === undefined || options === selection.options
+        ? selection
+        : { ...selection, options };
+    },
+  );
+
+  // Runs launch in this checkout with no further check, so it must be one of the project's own,
+  // stored as the path Git registered.
+  const requireScheduledWorkspace = (
+    strategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
+    workspaceRoot: string,
+  ) =>
+    strategy?.type === "existing_worktree"
+      ? projectWorktreePath(workspaceRoot, strategy.worktreePath).pipe(
+          Effect.provideService(GitVcsDriver.GitVcsDriver, gitDriver),
+          Effect.map((worktreePath) => ({ ...strategy, worktreePath })),
+        )
+      : Effect.succeed(strategy);
+
+  const scheduledModelCwd = (
+    strategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
+    workspaceRoot: string,
+  ) => (strategy?.type === "existing_worktree" ? strategy.worktreePath : workspaceRoot);
+
   const scheduledTaskRunModes = Effect.fn("OrchestratorMcpService.scheduledTaskRunModes")(
     function* (task: ScheduledTask) {
-      const modes = [{ runtimeMode: task.runtimeMode, interactionMode: task.interactionMode }];
+      const modes: Array<{
+        readonly runtimeMode: RuntimeMode;
+        readonly interactionMode: ProviderInteractionMode;
+      }> = [{ runtimeMode: task.runtimeMode, interactionMode: task.interactionMode }];
+      // A gate runs its command as the server user, so only a full-access caller may steer it.
+      if (task.gate !== undefined)
+        modes.push({ runtimeMode: "full-access", interactionMode: "default" });
       if (task.threadId === null) return modes;
       const bound = yield* threadManagement
         .getThreadShell(task.threadId)
@@ -2702,8 +2763,21 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  // A gate runs a shell command as the server user, so only the user's own editor sets one.
+  // Upserts built here never carry a gate, which keeps a stored one.
+  const refuseGate = (gate: unknown) =>
+    gate === undefined
+      ? Effect.void
+      : Effect.fail(
+          failure(
+            "invalid_request",
+            "Agents cannot set or change a scheduled task's gate command. The user sets it in Settings > Scheduled tasks; updates without `gate` keep it.",
+          ),
+        );
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
+      yield* refuseGate(input.gate);
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
       const projectId = yield* resolveProjectTarget(parent, input.projectId);
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
@@ -2719,8 +2793,23 @@ const make = Effect.gen(function* () {
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
+      const requestedStrategy = yield* requireScheduledWorkspace(
+        input.workspaceStrategy,
+        project.workspaceRoot,
+      );
+      const requestedModel =
+        input.modelSelection === undefined
+          ? undefined
+          : yield* requireScheduledModel(
+              input.modelSelection,
+              scheduledModelCwd(requestedStrategy, project.workspaceRoot),
+              { runtimeMode: limits.runtimeMode, held: [parent?.thread.modelSelection] },
+            );
       const modelSelection =
-        parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
+        requestedModel ??
+        parent?.thread.modelSelection ??
+        (yield* projectDefaultModelSelection(project));
+      const runtimeMode = yield* resolveRuntimeMode(limits.runtimeMode, input.runtimeMode);
       const derivedTitle = promptTitle(input.prompt);
       const title =
         firstLineTitle(input.title) ?? (derivedTitle.length > 0 ? derivedTitle : "Scheduled task");
@@ -2746,9 +2835,11 @@ const make = Effect.gen(function* () {
           : bindToCurrentThread
             ? "continue"
             : "new_thread",
-        workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
+        workspaceStrategy:
+          requestedStrategy ??
+          (yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId)),
         modelSelection,
-        runtimeMode: limits.runtimeMode,
+        runtimeMode,
         interactionMode: limits.interactionMode,
         createdBy: "agent",
         creationSource: "mcp",
@@ -2801,6 +2892,7 @@ const make = Effect.gen(function* () {
     ),
     updateScheduledTask: Effect.fn("OrchestratorMcpService.updateScheduledTask")(
       function* (scope, input) {
+        yield* refuseGate(input.gate);
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
@@ -2833,11 +2925,34 @@ const make = Effect.gen(function* () {
             : input.bindToCurrentThread && parent !== undefined
               ? parent.thread.id
               : null;
+        let requestedStrategy = input.workspaceStrategy;
+        let requestedModel: ModelSelection | undefined;
+        if (input.modelSelection !== undefined || input.workspaceStrategy !== undefined) {
+          const { workspaceRoot } = yield* requireProject(existing.projectId);
+          requestedStrategy = yield* requireScheduledWorkspace(
+            input.workspaceStrategy,
+            workspaceRoot,
+          );
+          if (input.modelSelection !== undefined)
+            requestedModel = yield* requireScheduledModel(
+              input.modelSelection,
+              scheduledModelCwd(requestedStrategy, workspaceRoot),
+              {
+                runtimeMode: limits.runtimeMode,
+                held: [parent?.thread.modelSelection, existing.modelSelection],
+              },
+            );
+        }
         // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
         const workspaceStrategy =
-          (threadId === null) === (existing.threadId === null)
+          requestedStrategy ??
+          ((threadId === null) === (existing.threadId === null)
             ? existing.workspaceStrategy
-            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
+            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId));
+        const runtimeMode =
+          input.runtimeMode === undefined
+            ? existing.runtimeMode
+            : yield* resolveRuntimeMode(limits.runtimeMode, input.runtimeMode);
         const upsertInput: ScheduledTaskUpsertInput = {
           id: existing.id,
           requireExisting: true,
@@ -2860,8 +2975,8 @@ const make = Effect.gen(function* () {
                   ? "new_thread"
                   : "continue",
           workspaceStrategy,
-          modelSelection: existing.modelSelection,
-          runtimeMode: existing.runtimeMode,
+          modelSelection: requestedModel ?? existing.modelSelection,
+          runtimeMode,
           interactionMode: existing.interactionMode,
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,

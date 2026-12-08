@@ -5,8 +5,8 @@ import {
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
   ProviderDriverKind,
+  ProviderInstanceId,
   type ServerProvider,
   type UnifiedSettings,
   ScheduledTaskId,
@@ -55,13 +55,81 @@ const threadFamilyRead = {
       id: task.threadId,
       title: "Fix login bug",
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
+      runtimeMode: "approval-required",
+      interactionMode: "plan",
     },
   ],
+};
+
+const effort = {
+  id: "reasoningEffort",
+  label: "Reasoning",
+  type: "select",
+  options: [
+    { id: "low", label: "Low" },
+    { id: "high", label: "High", isDefault: true },
+  ],
+} as const;
+const codex = ProviderInstanceId.make("codex");
+const providers = [
+  {
+    instanceId: codex,
+    driver: ProviderDriverKind.make("codex"),
+    displayName: "Codex",
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready" as const,
+    auth: { status: "authenticated" as const },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    models: [
+      {
+        slug: "model-a",
+        name: "Model A",
+        isCustom: false,
+        capabilities: createModelCapabilities({
+          optionDescriptors: [effort, { id: "fastMode", label: "Fast", type: "boolean" }],
+        }),
+      },
+      {
+        slug: "model-b",
+        name: "Model B",
+        isCustom: false,
+        capabilities: createModelCapabilities({ optionDescriptors: [effort] }),
+      },
+    ],
+    slashCommands: [],
+    skills: [],
+  },
+];
+const unboundTask: ScheduledTask = {
+  ...task,
+  threadId: null,
+  modelSelection: {
+    instanceId: codex,
+    model: "model-a",
+    options: [
+      { id: "reasoningEffort", value: "low" },
+      { id: "fastMode", value: true },
+    ],
+  },
+};
+
+const gatedTask: ScheduledTask = {
+  ...unboundTask,
+  gate: { command: "git ls-remote --tags origin | tail -1", timeoutMs: 60_000 },
+  gateResult: {
+    at: "2026-09-17T00:05:00.000Z",
+    outcome: "failed",
+    exitCode: 128,
+    detail: "fatal: could not read from remote",
+  },
 };
 
 const state = vi.hoisted(() => ({
   connected: true,
   tasksLoaded: true,
+  terminal: true,
   remove: vi.fn(),
   tasks: [] as ScheduledTask[],
   secondary: false,
@@ -88,6 +156,7 @@ function setup() {
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   state.tasks = [task];
   state.secondary = false;
+  state.terminal = true;
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
   state.settings = DEFAULT_UNIFIED_SETTINGS;
   state.upsert.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
@@ -105,6 +174,7 @@ function secondaryEnvironment() {
 vi.mock(import("../../state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,
+  useEnvironmentScope: () => state.terminal,
 }));
 
 function environment() {
@@ -358,5 +428,88 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(create).toBeEnabled();
     await create.click();
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Secondary");
+  });
+  it("edits a new-thread task's options and modes, and keeps supported options on a model change", async () => {
+    setup();
+    state.tasks = [unboundTask];
+    state.providers = Atom.make<ReadonlyArray<ServerProvider>>(providers);
+    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByRole("button", { name: /Low/ })).toBeVisible();
+    await expect.element(dialog.getByLabelText("Permissions")).toHaveTextContent("Full access");
+    await userEvent.click(dialog.getByRole("switch", { name: "Plan mode" }));
+
+    await userEvent.click(dialog.getByRole("button", { name: "Model A", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: /Model B/ }));
+    await expect.element(dialog.getByRole("button", { name: /Low/ })).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Save task" }));
+
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledOnce());
+    expect(state.upsert.mock.calls[0]?.[1]).toMatchObject({
+      input: {
+        modelSelection: {
+          instanceId: codex,
+          model: "model-b",
+          options: [{ id: "reasoningEffort", value: "low" }],
+        },
+        runtimeMode: "full-access",
+        interactionMode: "plan",
+      },
+    });
+  });
+
+  it("adds a gate command with a timeout to a task", async () => {
+    setup();
+    state.tasks = [unboundTask];
+    state.providers = Atom.make<ReadonlyArray<ServerProvider>>(providers);
+    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    const dialog = page.getByRole("dialog");
+    await userEvent.fill(dialog.getByLabelText(/Gate command/), "  ./new-nightly.sh ");
+    await userEvent.fill(dialog.getByLabelText(/Gate timeout/), "45");
+    await userEvent.click(dialog.getByRole("button", { name: "Save task" }));
+
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledOnce());
+    expect(state.upsert.mock.calls[0]?.[1].input.gate).toEqual({
+      command: "./new-nightly.sh",
+      timeoutMs: 45_000,
+    });
+  });
+
+  it("edits a gate and shows its last result", async () => {
+    setup();
+    state.tasks = [gatedTask];
+    state.providers = Atom.make<ReadonlyArray<ServerProvider>>(providers);
+    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    const dialog = page.getByRole("dialog");
+    const result = dialog.getByTestId("scheduled-task-gate-result");
+    await vi.waitFor(() =>
+      expect(result.element().textContent).toMatch(
+        /^Last gate: Failed, .+fatal: could not read from remote$/,
+      ),
+    );
+    await expect.element(dialog.getByLabelText(/Gate timeout/)).toHaveValue(60);
+    await userEvent.fill(dialog.getByLabelText(/Gate folder/), "scripts");
+    await userEvent.click(dialog.getByRole("button", { name: "Save task" }));
+
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledOnce());
+    expect(state.upsert.mock.calls[0]?.[1].input.gate).toEqual({
+      ...gatedTask.gate,
+      cwd: "scripts",
+    });
+  });
+
+  it("keeps the stored gate when a client without terminal access saves", async () => {
+    setup();
+    state.tasks = [gatedTask];
+    state.providers = Atom.make<ReadonlyArray<ServerProvider>>(providers);
+    state.terminal = false;
+    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByLabelText(/Gate command/)).toBeDisabled();
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Name" }), "Nightly");
+    await userEvent.click(dialog.getByRole("button", { name: "Save task" }));
+
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledOnce());
+    expect(state.upsert.mock.calls[0]?.[1].input).not.toHaveProperty("gate");
   });
 });

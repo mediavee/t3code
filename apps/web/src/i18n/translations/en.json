@@ -22841,5 +22841,29 @@
   "8c3bf46c20fd8bba": "Secrets in tool output",
   "f9b575deb23fa4d1": "Replace secrets T3 knows, private keys and passwords in URLs with [redacted] in the command and tool output it stores and shows.",
   "9782a145ba2ac2c1": "Reset secret masking in tool output to default",
-  "a3a46b1834d20799": "redact hide secrets passwords tokens keys command output leak"
+  "a3a46b1834d20799": "redact hide secrets passwords tokens keys command output leak",
+  "5f2880bcab957d87": "Plan mode",
+  "47c5c7f170d40187": "Started the run",
+  "2a51c4a42d70d0ba": "Skipped: the command exited with 78",
+  "fb737fb83e28954c": "Skipped: same output as the last run",
+  "07e528ea3a2927e0": "Failed",
+  "083e6b4523ae8838": "Blocked by policy",
+  "2c1ed0f8436aa612": "Gate command",
+  "fd57ce952a2aa416": "optional",
+  "0b8a08c66b13b39d": "Runs in a shell as this server's user before each scheduled run. Exit 0 starts the run with the command's output; exit 78, or the same output as the last started run, skips it; anything else fails it.",
+  "c3743c38279ca06a": "Only a device with terminal access can change the gate.",
+  "ab19ec0df105a9fb": "Gate folder",
+  "78e58b70ef525dc5": "default: the project folder",
+  "dd3f1fcb77acd9f5": "Gate timeout",
+  "dc181d0fc51292a4": "seconds, default 30",
+  "f9f74e7b9f1090fd": [
+    "Last gate: ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Invalid gate",
+  "59b791df7e6b9722": "A webhook task cannot have a gate command.",
+  "9e10b1a25bb734ec": ["Enter whole seconds from 1 to ", ["max"], ", or leave it blank."]
 }
