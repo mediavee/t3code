@@ -23228,5 +23228,21 @@
         "other": [["count"], " tareas"]
       }
     ]
-  ]
+  ],
+  "06e2de68da5e8b79": "Reanudar tras errores del proveedor",
+  "cf1ca506ff89250d": "Errores del proveedor",
+  "1a8546bc3686d227": "Reanuda un turno que falló por un error de servidor o de conexión del proveedor, hasta tres veces, tras 15 segundos, 1 minuto y 3 minutos.",
+  "6edd156bb4ae7389": "reintentar fallo error 502 503 pasarela conexión recuperar continuar",
+  "d4f2687eb4ebd9ee": "No se pudieron reanudar las sesiones fallidas",
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sesión falló en la última hora"],
+        "other": [["count"], " sesiones fallaron en la última hora"]
+      }
+    ]
+  ],
+  "3a1689835035219c": "Reanudar todo"
 }

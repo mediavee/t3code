@@ -23335,5 +23335,21 @@
         "other": [["count"], " tâches"]
       }
     ]
-  ]
+  ],
+  "06e2de68da5e8b79": "Reprendre après une erreur du fournisseur",
+  "cf1ca506ff89250d": "Erreurs du fournisseur",
+  "1a8546bc3686d227": "Reprend un tour qui a échoué sur une erreur de serveur ou de connexion du fournisseur, jusqu’à trois fois, après 15 secondes, 1 minute puis 3 minutes.",
+  "6edd156bb4ae7389": "réessayer échec erreur 502 503 passerelle connexion reprise continuer",
+  "d4f2687eb4ebd9ee": "Impossible de reprendre les sessions en échec",
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " session a échoué dans la dernière heure"],
+        "other": [["count"], " sessions ont échoué dans la dernière heure"]
+      }
+    ]
+  ],
+  "3a1689835035219c": "Tout reprendre"
 }
