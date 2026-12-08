@@ -17,7 +17,9 @@ import {
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
+  OrchestratorMcpAllowLiteralTemplates,
   OrchestratorMcpClientRequestId,
+  OrchestratorMcpLaunchModelSelection,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   OrchestratorMcpModelSelection,
@@ -91,7 +93,7 @@ const ProjectCreateTool = Tool.make("t3_project_create", {
     environmentId: OrchestratorMcpEnvironmentTarget,
     ...ProjectCreatePayload.fields,
     workspaceRoot: Schema.optional(ProjectCreatePayload.fields.workspaceRoot),
-    defaultModelSelection: Schema.optional(Schema.NullOr(OrchestratorMcpModelSelection)),
+    defaultModelSelection: Schema.optional(Schema.NullOr(OrchestratorMcpLaunchModelSelection)),
   }),
   success: Schema.Struct({ ...Project.fields, commitError: Schema.optional(Schema.String) }),
   dependencies: [...shared.dependencies, ManagedProjectFolders.ManagedProjectFolders],
@@ -180,7 +182,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     ),
     title: TrimmedNonEmptyString,
     generateTitle: Schema.optional(Schema.Boolean),
-    modelSelection: Schema.optional(OrchestratorMcpModelSelection),
+    modelSelection: Schema.optional(OrchestratorMcpLaunchModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
     interactionMode: Schema.optional(ProviderInteractionMode),
     workspaceStrategy: Schema.optional(
@@ -194,6 +196,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
         description: "First prompt. Omit it and `attachments` for idle.",
       }),
     ),
+    allowLiteralTemplates: Schema.optional(OrchestratorMcpAllowLiteralTemplates),
     attachments: Schema.optional(Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8))),
     outputSchema: Schema.optional(
       Schema.Record(Schema.String, Schema.Json).annotate({

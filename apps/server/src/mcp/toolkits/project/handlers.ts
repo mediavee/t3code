@@ -3,6 +3,7 @@ import {
   type EnvironmentId,
   GitRefName,
   linkOriginIsFenced,
+  literalTemplateRefusal,
   MessageId,
   type ModelSelection,
   ThreadId,
@@ -347,6 +348,18 @@ const launchesThread = McpToolAccess.startsThreads(
                   }),
               ),
             );
+      // A linked environment's delegated task was checked by its delegate_task there.
+      const templateRefusal =
+        input.allowLiteralTemplates === true ||
+        input.message === undefined ||
+        (linkOrigin !== undefined && input.delegatedFrom !== undefined)
+          ? undefined
+          : literalTemplateRefusal("message", input.message);
+      if (templateRefusal !== undefined)
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: templateRefusal,
+        });
       // A retry with the same key replays the first launch: the ids derive
       // from the caller and the key, and the launch service replays a
       // command it already accepted.
