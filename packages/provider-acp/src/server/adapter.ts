@@ -134,6 +134,7 @@ import {
   type ElicitationQuestionForm,
 } from "./elicitationForm.ts";
 import {
+  CLIENT_TERMINAL_ID_PREFIX,
   makeAcpClientTerminals,
   resolveEmbeddedTerminalContent,
   type AcpClientTerminals,
@@ -2922,6 +2923,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 defaultCwd: input.runtimePolicy.cwd ?? process.cwd(),
                 environment: options.clientTerminals.environment,
                 shellCommands: options.clientTerminals.shellCommands,
+                onRunningChange: (sessionId) =>
+                  Effect.suspend(() => publishCommandRoster(sessionId)),
                 environmentForSession: (sessionId) => {
                   const remembered = terminalEnvironmentBySessionId.get(sessionId);
                   if (remembered !== undefined) return remembered;
@@ -3704,8 +3707,68 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }
           });
 
+        // The terminals T3 runs for the agent, until they exit or are released.
+        const commandRoster = (sessionId: string): Array<OrchestrationV2PendingBackgroundTask> =>
+          (clientTerminals?.running(sessionId) ?? []).map((terminal) => ({
+            taskId: terminal.terminalId,
+            kind: "command",
+            description: terminal.commandLine,
+            ...(terminal.awaited ? { awaited: true } : {}),
+          }));
+        // The roster each provider thread last carried, so an emptied one is still sent, and a
+        // replacement session on the same provider thread clears what the last one listed.
+        const publishedRosters = new Map<OrchestrationV2ProviderThread["id"], string>();
+        const rosterKey = (roster: ReadonlyArray<OrchestrationV2PendingBackgroundTask>) =>
+          roster.map((task) => `${task.taskId}${task.awaited === true ? "*" : ""}`).join("\n");
+        // Run subscriptions that outlive their turn because its last roster listed a command, as
+        // RunExecutionService keeps them; a roster sent past one of these would be overtaken.
+        const rosterHeldThreadIds = new Set<OrchestrationV2ProviderThread["id"]>();
+        const withCommandRoster = (providerThread: OrchestrationV2ProviderThread) => {
+          const sessionId = providerThread.nativeThreadRef?.nativeId;
+          if (sessionId == null) return providerThread;
+          const terminals = commandRoster(sessionId);
+          // Live terminals replace any listed earlier; detached tool calls the turn tracks stay.
+          const pendingBackgroundTasks = [
+            ...(providerThread.pendingBackgroundTasks ?? []).filter(
+              (task) => !task.taskId.startsWith(CLIENT_TERMINAL_ID_PREFIX),
+            ),
+            ...terminals,
+          ];
+          if (
+            terminals.length === 0 &&
+            (providerThread.pendingBackgroundTasks?.length ?? 0) === 0 &&
+            !publishedRosters.has(providerThread.id)
+          ) {
+            return providerThread;
+          }
+          publishedRosters.set(providerThread.id, rosterKey(terminals));
+          return { ...providerThread, pendingBackgroundTasks };
+        };
         const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterEvent) =>
-          Queue.offer(events, event).pipe(Effect.asVoid);
+          Queue.offer(
+            events,
+            event.type === "provider_thread.updated"
+              ? { ...event, providerThread: withCommandRoster(event.providerThread) }
+              : event,
+          ).pipe(Effect.asVoid);
+        const publishCommandRoster = Effect.fnUntraced(function* (sessionId: string) {
+          const providerThread = (yield* Ref.get(providerThreadByNativeSessionId)).get(sessionId);
+          if (providerThread === undefined) return;
+          const roster = rosterKey(commandRoster(sessionId));
+          if ((publishedRosters.get(providerThread.id) ?? "") === roster) return;
+          const turn = yield* Ref.get(activeTurn);
+          // A finalizing turn sends its thread's roster, then this runs again once it has.
+          if (turn !== null && turn.finalized && turn.nativeThreadId === sessionId) return;
+          // Only a session no run reads stores the roster itself.
+          const sessionScoped = turn === null && !rosterHeldThreadIds.has(providerThread.id);
+          if (roster === "") rosterHeldThreadIds.delete(providerThread.id);
+          yield* emitProviderEvent({
+            type: "provider_thread.updated",
+            driver,
+            providerThread: { ...providerThread, updatedAt: yield* DateTime.now },
+            ...(sessionScoped ? { sessionScoped: true } : {}),
+          });
+        });
         const withModelContextWindow = Effect.fnUntraced(function* (
           sessionId: string,
           usage: ThreadTokenUsageSnapshot,
@@ -3801,8 +3864,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         let reportStartupPhase: (phase: string | undefined) => Effect.Effect<void> = () =>
           Effect.void;
         let reportRuntimeGone: Effect.Effect<void> = Effect.void;
+        // The terminals T3 ran for a runtime that is gone end with it, before its turn settles.
         const requireRuntimeRestart = Effect.gen(function* () {
           yield* Ref.set(runtimeRestartRequired, true);
+          yield* clientTerminals?.disposeAll ?? Effect.void;
           yield* reportRuntimeGone;
         });
         // openSession configures the session itself; a late setup that lands
@@ -10370,6 +10435,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         ) {
           if (runtimeScope !== undefined) {
             yield* Scope.close(runtimeScope, Exit.void);
+            if (clientTerminals !== undefined) yield* clientTerminals.disposeAll;
           }
           runtimeScope = yield* Scope.make();
           runtimeStartedAt = yield* Clock.currentTimeMillis;
@@ -11510,6 +11576,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             driver,
             providerThread: updatedProviderThread,
           });
+          // Only a completed or failed turn's subscription stays for the commands it listed.
+          if (
+            (settledStatus === "completed" || settledStatus === "failed") &&
+            commandRoster(context.nativeThreadId).length > 0
+          ) {
+            rosterHeldThreadIds.add(updatedProviderThread.id);
+          } else {
+            rosterHeldThreadIds.delete(updatedProviderThread.id);
+          }
           const rootSessionId = yield* Ref.get(activeSessionId);
           const childTurnsContinue =
             settledStatus === "failed" &&
@@ -11566,6 +11641,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           yield* Ref.set(activeTurn, null);
           yield* reportRuntimeGone;
+          yield* publishCommandRoster(context.nativeThreadId);
           if (settledStatus === "completed" && !directStopQuarantine) {
             yield* detachBackgroundCommands(context);
           }
@@ -13610,6 +13686,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           return false;
         });
+        const sessionHoldsBackgroundWork = Effect.gen(function* () {
+          // Releasing or replacing the session would kill them.
+          if ((clientTerminals?.running().length ?? 0) > 0) return true;
+          return yield* sessionHasPendingBackgroundWork;
+        });
         const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: options.instanceId,
           driver,
@@ -13630,15 +13711,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     : flavor.getModelContextWindow?.(selection, session);
                 },
               }),
-          hasPendingBackgroundWork: sessionHasPendingBackgroundWork,
-          ...(flavor.backgroundTasksEndWithProcess === true
+          hasPendingBackgroundWork: sessionHoldsBackgroundWork,
+          // Closing the session also ends the terminals T3 ran for it.
+          ...(flavor.backgroundTasksEndWithProcess === true || clientTerminals !== undefined
             ? { backgroundTasksEndWithProcess: true as const }
             : {}),
           // Root-subscription probe: only T3's own trailing transcript reads. Replacement checks
           // (includeSubagents) keep the session-wide answer they used before this probe existed.
           hasPendingBackgroundWorkForThread: (providerThread, options) =>
             options?.includeSubagents === true
-              ? sessionHasPendingBackgroundWork
+              ? sessionHoldsBackgroundWork
               : Effect.sync(() =>
                   [...trailingTranscriptDrains].some(
                     (subagent) =>
@@ -13923,9 +14005,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 ),
               ),
           ),
-          // The held turn already waits on these commands; their tool calls carry no task id,
-          // so any id matches while one runs on this thread.
-          ...(flavor.toolOutlivesPrompt === undefined
+          ...(flavor.toolOutlivesPrompt === undefined && clientTerminals === undefined
             ? {}
             : {
                 holdsTurnForBackgroundWait: true as const,
@@ -13934,6 +14014,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   taskIds,
                   awaited,
                 }) {
+                  const sessionId = providerThread.nativeThreadRef?.nativeId;
+                  if (sessionId == null) return { matched: [] };
+                  const terminals = clientTerminals?.setAwaited(sessionId, taskIds, awaited) ?? [];
+                  if (terminals.length > 0) {
+                    yield* publishCommandRoster(sessionId);
+                    return { matched: terminals };
+                  }
+                  // Otherwise these are the held turn's own commands: their tool calls carry no
+                  // task id, so any id matches while one runs on this thread.
                   const outlives = flavor.toolOutlivesPrompt;
                   const context = yield* Ref.get(activeTurn);
                   if (
@@ -13941,7 +14030,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     !defersFinalizeForBackgroundWork ||
                     context === null ||
                     context.finalized ||
-                    context.nativeThreadId !== providerThread.nativeThreadRef?.nativeId
+                    context.nativeThreadId !== sessionId
                   ) {
                     return { matched: [] };
                   }
@@ -14083,7 +14172,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                           context === null &&
                           !hardRestart &&
                           turnInput.requestRuntimeRestart === true &&
-                          (yield* sessionHasPendingBackgroundWork);
+                          (yield* sessionHoldsBackgroundWork);
                         yield* Effect.logWarning(
                           containOrphanRuntime
                             ? "ACP Stop raced a soft interrupt that cleared the turn; containing the orphan runtime"
