@@ -596,11 +596,15 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? claudeSkillInvocation(payload.toolName, payload.input)
       : undefined;
   const fileRead = toolGroupAction(workEntry) === "read";
-  const plainOutput = fileRead
-    ? workEntryReadOutput(workEntry, workspaceRoot)
-    : skill
-      ? (skill.args ?? null)
-      : undefined;
+  // A trimmed item expands into the inspector, which says why its output is gone.
+  const plainOutput =
+    workEntry.projectedItem?.item.detailsRemoved === true
+      ? undefined
+      : fileRead
+        ? workEntryReadOutput(workEntry, workspaceRoot)
+        : skill
+          ? (skill.args ?? null)
+          : undefined;
   const viewedImage =
     viewedImagePath && threadRef
       ? resolveViewedImageAsset(viewedImagePath, {
