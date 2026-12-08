@@ -75,9 +75,13 @@ import {
   literalTemplateRefusal,
   resolveProjectProviderInstanceEnabled,
   SECRET_REQUEST_UNSAVED_NOTE,
+  isParentWakeRequestKind,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  backgroundWorkHoldsCompletion,
+  withDelegatedChildCommandsLeftRunning,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -118,6 +122,7 @@ import type {
 } from "../orchestration-v2/ProjectionStore.ts";
 import {
   delegatedTaskAwaitsWork,
+  delegatedTaskOwnBackgroundTasks,
   delegatedTaskResultRun,
   delegatedTaskRuns,
   runOutcome,
@@ -147,6 +152,7 @@ import {
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
+  runtimeModeSteppedDown,
   runtimeModeRank,
   taskPrompt,
 } from "./delegatedTaskModes.ts";
@@ -328,6 +334,8 @@ export function threadManagementFailure(error: unknown): OrchestratorMcpFailure 
       return failure("run_not_found", error.message);
     case "ThreadManagementThreadArchivedError":
     case "ThreadManagementWorktreeRestoreError":
+      return failure("thread_not_sendable", error.message);
+    case "ThreadManagementMessageDroppedError":
       return failure("thread_not_sendable", error.message);
     case "ThreadManagementNoSteerableRunError":
       return failure(
@@ -2169,7 +2177,8 @@ const make = Effect.gen(function* () {
       )
       .pipe(Effect.mapError(threadManagementFailure));
     const childRun = delegatedTaskRun(childControls, task);
-    const progress = delegatedTaskProgress(childControls, {
+    const readAt = yield* DateTime.now;
+    const progress = delegatedTaskProgress(childControls, readAt, {
       unsettled: task.result === null && task.cancelledRunId === undefined,
     });
     const followupRuns =
@@ -2181,7 +2190,7 @@ const make = Effect.gen(function* () {
         ? progress.state
         : !isTerminalTaskStatus(taskStatusForRun(taskResultRun))
           ? "working"
-          : delegatedTaskAwaitsWork(followupRuns, childControls)
+          : delegatedTaskAwaitsWork(followupRuns, childControls, readAt)
             ? "waiting_for_children"
             : "result_available";
     const heldForRestart =
@@ -2257,7 +2266,16 @@ const make = Effect.gen(function* () {
         },
         run,
       ).text;
-    const derivedResult = summaryRun === undefined ? task.result : resultText(summaryRun);
+    const derivedResult =
+      summaryRun === undefined
+        ? task.result
+        : // Read past a hold's bound before the orchestrator records it, as it will.
+          withDelegatedChildCommandsLeftRunning(
+            resultText(summaryRun),
+            task.cancelledRunId === undefined
+              ? delegatedTaskOwnBackgroundTasks(followupRuns ?? [], childControls)
+              : [],
+          );
     const latestTerminalSummary =
       latestSummaryRun === undefined ? null : resultText(latestSummaryRun);
     const resultTransfers = childControls.contextTransfers.filter(
@@ -3245,14 +3263,17 @@ const make = Effect.gen(function* () {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { taskId } = yield* remoteDelegation.delegate(scope, {
+        const { taskId, runtimeModeSteppedDown } = yield* remoteDelegation.delegate(scope, {
           ...input,
           ...(title === undefined ? {} : { title }),
           target: { ...input.target, environmentId },
         });
-        return yield* input.mode === "wait"
+        const result = yield* input.mode === "wait"
           ? awaitTask(scope, taskId, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
+        return runtimeModeSteppedDown === undefined
+          ? result
+          : { ...result, runtimeModeSteppedDown };
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
       // Another project here gets its own thread, recorded and followed as a task there would be.
@@ -3318,6 +3339,12 @@ const make = Effect.gen(function* () {
         parent.thread.runtimeMode,
         input.runtimeMode,
         target,
+      );
+      const reportSteppedDown = Effect.map(
+        (result: OrchestratorMcpDelegateTaskResult): OrchestratorMcpDelegateTaskResult => ({
+          ...result,
+          ...runtimeModeSteppedDown(parent.thread.runtimeMode, input.runtimeMode, runtimeMode),
+        }),
       );
       const interactionMode = yield* resolveInteractionMode(
         parent.thread.interactionMode,
@@ -3412,9 +3439,11 @@ const make = Effect.gen(function* () {
           },
           completionWake: input.mode === "wait" ? "settled_only" : "always",
         });
-        return yield* input.mode === "wait"
-          ? awaitTask(scope, taskId, taskId, input.timeoutMs)
-          : readTask(scope, taskId, false, true);
+        return yield* (
+          input.mode === "wait"
+            ? awaitTask(scope, taskId, taskId, input.timeoutMs)
+            : readTask(scope, taskId, false, true)
+        ).pipe(reportSteppedDown);
       }
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       if (
@@ -3552,9 +3581,11 @@ const make = Effect.gen(function* () {
               runId: childRunEvent.event.payload.id,
             });
           }
-          return yield* input.mode === "wait"
-            ? awaitTask(scope, taskId, key, input.timeoutMs, restore)
-            : restore(readTask(scope, taskId, false, true));
+          return yield* (
+            input.mode === "wait"
+              ? awaitTask(scope, taskId, key, input.timeoutMs, restore)
+              : restore(readTask(scope, taskId, false, true))
+          ).pipe(reportSteppedDown);
         }),
       );
     }),
@@ -3640,6 +3671,7 @@ const make = Effect.gen(function* () {
           commandId,
           threadId: childThreadId,
           stopDelegatedTasks: false,
+          cancelAgentMessages: true,
           reason,
         };
         yield* threadManagement
@@ -3999,6 +4031,11 @@ const make = Effect.gen(function* () {
                 creationSource: projection.thread.creationSource,
                 providerInstanceId: resolvedModelSelection.instanceId,
                 model: resolvedModelSelection.model,
+                ...runtimeModeSteppedDown(
+                  parent.thread.runtimeMode,
+                  request.runtimeMode,
+                  runtimeMode,
+                ),
               } satisfies OrchestratorMcpCreatedThread;
             }),
           { concurrency: 1 },
@@ -4404,13 +4441,25 @@ const make = Effect.gen(function* () {
       yield* assertTargetWithinLimits(limits, target.thread, scope.client);
 
       const mode = input.mode ?? "auto";
+      if (
+        input.expireOnTurnEnd === true &&
+        (mode === "queue" ||
+          mode === "restart" ||
+          input.freshContext === true ||
+          input.outputSchema !== undefined)
+      ) {
+        return yield* failure(
+          "invalid_request",
+          "`expireOnTurnEnd` only steers the running turn: use it with mode `auto` or `steer`, without `freshContext` or `outputSchema`.",
+        );
+      }
       const key = yield* requestKey(input.clientRequestId);
       const messageId = stableOperationMessageId({
         scope,
         requestKey: key,
         operation: "thread-send",
       });
-      const result = yield* threadManagement
+      const outcome = yield* threadManagement
         .sendToThread({
           projectId: target.thread.projectId,
           commandId: stableCommandId({
@@ -4430,10 +4479,18 @@ const make = Effect.gen(function* () {
           mode,
           ...(input.freshContext ? { freshContext: true } : {}),
           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+          ...(input.expireOnTurnEnd === true ? { expireOnTurnEnd: true } : {}),
           createdBy: "agent",
           creationSource: "mcp",
         })
         .pipe(
+          Effect.map((sent) => ({ sent, droppedRun: undefined })),
+          Effect.catchTags({
+            ThreadManagementMessageDroppedError: (error) =>
+              error.run === null
+                ? Effect.fail(error)
+                : Effect.succeed({ sent: undefined, droppedRun: error.run }),
+          }),
           Effect.mapError((error) =>
             isThreadManagementError(error)
               ? threadManagementFailure(error)
@@ -4443,6 +4500,17 @@ const make = Effect.gen(function* () {
                 ),
           ),
         );
+      if (outcome.droppedRun !== undefined) {
+        return {
+          threadId: input.threadId,
+          link: threadLinkFor(scope, input.threadId, target.thread.title),
+          messageId,
+          runId: outcome.droppedRun.id,
+          status: outcome.droppedRun.status,
+          delivery: "dropped",
+        } satisfies OrchestratorMcpThreadSendResult;
+      }
+      const result = outcome.sent;
       const sent = {
         threadId: input.threadId,
         link: threadLinkFor(scope, input.threadId, target.thread.title),
@@ -4473,8 +4541,22 @@ const make = Effect.gen(function* () {
           ),
           ...(input.untilDelegatedWorkSettled === true ? { untilDelegatedWorkSettled: true } : {}),
           ...(input.untilOutput === true ? { untilOutput: true } : {}),
+          ...(scope.thread === undefined ? {} : { interruptOnMessageTo: scope.thread.threadId }),
+          ...(input.untilPendingRequestsChangeFrom === undefined
+            ? {}
+            : { untilPendingRequestsChangeFrom: input.untilPendingRequestsChangeFrom }),
         })
         .pipe(Effect.mapError(threadManagementFailure));
+      if (result.waitingMessages !== undefined) {
+        return {
+          threadId: input.threadId,
+          runId: result.run?.id ?? null,
+          status: result.run === null ? "idle" : runOutcome(result.run),
+          timedOut: false,
+          interruptedByIncomingMessage: true,
+          waitingMessages: result.waitingMessages,
+        } satisfies OrchestratorMcpThreadWaitResult;
+      }
       const status = result.run === null ? "idle" : runOutcome(result.run);
       // A task's first run carries no task id; the child's untagged runs continue that task
       // until it has a result.
@@ -4518,6 +4600,27 @@ const make = Effect.gen(function* () {
               resultRun: { runId: result.resultRun.id, status: runOutcome(result.resultRun) },
             }),
         ...(result.run?.output === undefined ? {} : { output: result.run.output.value }),
+        ...(result.pendingRequests === undefined
+          ? {}
+          : {
+              pendingRequests: result.pendingRequests.flatMap(({ request, prompt, reason }) =>
+                !isParentWakeRequestKind(request.kind)
+                  ? []
+                  : [
+                      {
+                        requestId: request.id,
+                        kind: request.kind,
+                        answeredByMessage: request.responseCapability.type === "message",
+                        ...(prompt === undefined
+                          ? {}
+                          : { prompt: Array.from(prompt).slice(0, 2000).join("") }),
+                        ...(reason === undefined
+                          ? {}
+                          : { reason: Array.from(reason).slice(0, 2000).join("") }),
+                      },
+                    ],
+              ),
+            }),
       } satisfies OrchestratorMcpThreadWaitResult;
     }),
     interruptThread: Effect.fn("OrchestratorMcpService.interruptThread")(function* (scope, input) {
