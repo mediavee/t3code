@@ -23648,6 +23648,8 @@
     ["max"],
     ", ou laissez vide."
   ],
+  "f7b3543609c65620": "Détails supprimés après 14 jours dans les archives.",
+  "7d592f3346a6ad61": "Détails supprimés après 14 jours dans les archives.",
   "22061727f95c9104": "Script de contrôle",
   "b751a2090c6d9411": "S'exécute avant chaque exécution planifiée. L'agent ne démarre que si le script se termine avec 0.",
   "f80e32a081fb3147": "Rouvrir",
