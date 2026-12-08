@@ -48,6 +48,7 @@ import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threa
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
+  hasComputerScreenToolCallInRun,
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
   resolveThreadErrorBanner,
@@ -476,6 +477,8 @@ import {
 } from "./ChatView.logic";
 
 const EMPTY_PROVIDERS: ServerProvider[] = [];
+const AUTO_OPENED_COMPUTER_SCREEN_RUNS = new Set<string>();
+const AUTO_OPENED_COMPUTER_SCREEN_RUN_LIMIT = 200;
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
   "queued",
@@ -2453,6 +2456,32 @@ export default function ChatView(props: ChatViewProps) {
     hasActiveSubagents,
     onDiffPanelOpen,
   });
+  const canAutoOpenDesktopScreen =
+    activeThreadRef !== null &&
+    !embedded &&
+    !backgroundThread &&
+    !shouldUsePlanSidebarSheet &&
+    canViewDesktopScreen &&
+    serverConfig?.environment.capabilities.desktopScreen === true &&
+    serverConfig?.settings.desktopScreenEnabled === true;
+  const activeComputerScreenRunId =
+    canAutoOpenDesktopScreen &&
+    activeRunningTurnId !== null &&
+    hasComputerScreenToolCallInRun(serverVisibleTurnItems, activeRunningTurnId)
+      ? activeRunningTurnId
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Open the Screen right-panel tab once per active run when the agent invokes a computer_* tool.
+  useEffect(() => {
+    if (!activeThreadRef || activeComputerScreenRunId === null) return;
+    const key = `${scopedThreadKey(activeThreadRef)}\0${activeComputerScreenRunId}`;
+    if (AUTO_OPENED_COMPUTER_SCREEN_RUNS.has(key)) return;
+    if (AUTO_OPENED_COMPUTER_SCREEN_RUNS.size >= AUTO_OPENED_COMPUTER_SCREEN_RUN_LIMIT) {
+      const oldest = AUTO_OPENED_COMPUTER_SCREEN_RUNS.values().next().value;
+      if (oldest !== undefined) AUTO_OPENED_COMPUTER_SCREEN_RUNS.delete(oldest);
+    }
+    AUTO_OPENED_COMPUTER_SCREEN_RUNS.add(key);
+    useRightPanelStore.getState().open(activeThreadRef, "screen");
+  }, [activeThreadRef, activeComputerScreenRunId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a pending maximize request from the right panel store once the panel can maximize
   useEffect(() => {
     if (!canMaximizeRightPanel) return;
