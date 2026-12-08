@@ -167,6 +167,7 @@ function asksUser(shown: ThreadShell | undefined, live: ThreadShell): boolean {
 function holdChangedRows(
   shown: OrchestrationV2ShellSnapshot | null,
   live: OrchestrationV2ShellSnapshot | null,
+  environmentId: EnvironmentId,
 ): ShellView {
   if (shown === null || live === null) return { shown: live, held: null };
   const before = new Map(shown.threads.map((thread) => [thread.id, thread]));
@@ -184,7 +185,7 @@ function holdChangedRows(
     }
     threads.set(thread.id, { shown: previous ?? null, live: thread });
   }
-  return showHeldRows(threads, live);
+  return showHeldRows(threads, live, environmentId);
 }
 
 /**
@@ -204,6 +205,7 @@ const urgentRowsShown = new WeakMap<
 function showUrgentRows(
   shown: OrchestrationV2ShellSnapshot | null,
   live: OrchestrationV2ShellSnapshot | null,
+  environmentId: EnvironmentId,
 ): OrchestrationV2ShellSnapshot | null {
   if (shown === null || live === null || urgentRowsShown.get(live) === shown) return shown;
   const before = new Map(shown.threads.map((thread) => [thread.id, thread]));
@@ -217,7 +219,10 @@ function showUrgentRows(
       asksUser(previous, thread) &&
       (previous === undefined || !sameData(previous, thread));
   }
-  const next = urgent || kept < shown.threads.length ? holdChangedRows(shown, live).shown : shown;
+  const next =
+    urgent || kept < shown.threads.length
+      ? holdChangedRows(shown, live, environmentId).shown
+      : shown;
   urgentRowsShown.set(live, next);
   return next;
 }
@@ -226,6 +231,7 @@ function showUrgentRows(
 function showHeldRows(
   held: ReadonlyMap<ThreadId, HeldRow>,
   live: OrchestrationV2ShellSnapshot | null,
+  environmentId: EnvironmentId,
 ): ShellView {
   if (live === null) return { shown: live, held: null };
   const threads = new Map<ThreadId, HeldRow>();
@@ -239,7 +245,7 @@ function showHeldRows(
       (hold.live !== thread && !sameData(hold.live, thread)) ||
       // A held new parent would cut the walk from a subagent's request to its listed row.
       (hold.shown === null &&
-        (rolledUp ??= pendingSubagentRequestsByThread(live.threads)).has(thread.id))
+        (rolledUp ??= pendingSubagentRequestsByThread(environmentId, live.threads)).has(thread.id))
     ) {
       rows.push(thread);
       continue;
@@ -339,7 +345,7 @@ export function stepSteadyShells(
       next = show(
         input,
         { mode, caughtUp, unconfirmed, rowActions },
-        holdChangedRows(current.shown, input.snapshot),
+        holdChangedRows(current.shown, input.snapshot, input.environmentId),
       );
     } else if (local || (mode === "following" && live)) {
       const view =
@@ -347,7 +353,7 @@ export function stepSteadyShells(
           ? undefined
           : current.held.source === input.snapshot
             ? { shown: current.shown, held: current.held }
-            : showHeldRows(current.held.threads, input.snapshot);
+            : showHeldRows(current.held.threads, input.snapshot, input.environmentId);
       next = show(input, { mode, caughtUp, unconfirmed, rowActions }, view);
       // Held rows show with the next update, such as the one after a resume.
       waitingRows ||= mode === "waiting" && next.held !== null;
@@ -361,7 +367,9 @@ export function stepSteadyShells(
       waitingRows ||= mode === "waiting" && complete;
       next = {
         ...current,
-        shown: complete ? showUrgentRows(current.shown, input.snapshot) : current.shown,
+        shown: complete
+          ? showUrgentRows(current.shown, input.snapshot, input.environmentId)
+          : current.shown,
         mode,
         caughtUp,
         unconfirmed,
