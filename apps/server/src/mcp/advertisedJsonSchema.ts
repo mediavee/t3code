@@ -17,6 +17,8 @@ type JsonObject = { [key: string]: Json };
 const isNullSchema = (value: Json) =>
   Predicate.isObject(value) && value.type === "null" && Object.keys(value).length === 1;
 
+const isEmptyObject = (value: Json) => Predicate.isObject(value) && Object.keys(value).length === 0;
+
 const isBareAnyOf = (value: Json): value is { anyOf: Array<Json> } =>
   Predicate.isObject(value) && Array.isArray(value.anyOf) && Object.keys(value).length === 1;
 
@@ -111,7 +113,8 @@ const compact = (
   const required = new Set(Array.isArray(schema.required) ? schema.required : []);
   let result: JsonObject = {};
   for (const [key, value] of Object.entries(schema)) {
-    if (key === "additionalProperties" && value === true) continue;
+    // `{}` permits any value, as `true` does; a rest record renders it, and Gemini rejects both.
+    if (key === "additionalProperties" && (value === true || isEmptyObject(value))) continue;
     if (SAFE_INTEGER_BOUNDS[key] === value) continue;
     if (isNonStringEnum(key, value)) continue;
     result[key] =
@@ -123,6 +126,15 @@ const compact = (
             ]),
           )
         : compact(value, false);
+  }
+  if (Array.isArray(result.allOf)) {
+    // A rest record adds `{type:"object"}` once its open `additionalProperties` is gone.
+    const allOf = result.allOf.filter(
+      (entry) =>
+        !(Predicate.isObject(entry) && entry.type === "object" && Object.keys(entry).length === 1),
+    );
+    if (allOf.length === 0) delete result.allOf;
+    else result.allOf = allOf;
   }
   if (Array.isArray(result.anyOf)) {
     const branches = result.anyOf

@@ -6,6 +6,15 @@ import {
 } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
+  it("says a PR a shell's create command opened links itself", () => {
+    const instructions = buildRuntimeInstructions({ harness: "Codex" });
+
+    assert.include(instructions, "Link each other PR you create, take over, or push to");
+    // The server links PRs a shell's create command opened.
+    assert.include(instructions, "gh pr create or glab mr create in a shell links itself.");
+    assert.notInclude(instructions, "Host tools don't link for you.");
+  });
+
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {
     const base = { runtimeMode: "full-access", interactionMode: "default" } as const;
     const single = buildRuntimeInstructions({ harness: "Codex" });
