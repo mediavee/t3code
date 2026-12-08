@@ -23448,6 +23448,21 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Annan dator",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegerad från ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppgift"],
+        "other": [["count"], " uppgifter"]
+      }
+    ]
+  ],
   "b4ed5e8267765416": [
     [
       "count",

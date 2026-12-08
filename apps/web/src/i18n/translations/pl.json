@@ -25302,6 +25302,23 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Inna maszyna",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegowane z ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
+  ],
   "b4ed5e8267765416": [
     [
       "count",

@@ -15426,6 +15426,37 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Inna maszyna",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegowane z ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
+  ],
   "5743338afcf5b9ca": "Poproś agenta w T3 Code o utworzenie widżetu",
   "16c8e9fab922a117": "Ten widżet został usunięty",
   "78ec8705c8d14b46": "Zaktualizowano {time}",
