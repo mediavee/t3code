@@ -14186,5 +14186,13 @@
     ]
   ],
   "816e849866a6ba68": "Remover créditos de agentes dos pull requests",
-  "dac4ef5e7f25fa57": "Remove as linhas de crédito de agentes reconhecidas das descrições de pull requests que o T3 escreve ou vincula e das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes."
+  "dac4ef5e7f25fa57": "Remove as linhas de crédito de agentes reconhecidas das descrições de pull requests que o T3 escreve ou vincula e das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
+  "8c3bf46c20fd8bba": "Segredos na saída das ferramentas",
+  "b35f3e01cce70c76": "Redefinir",
+  "9782a145ba2ac2c1": "Redefinir a ocultação de segredos na saída das ferramentas para o padrão",
+  "457aae52546ea010": "Ocultar segredos na saída das ferramentas",
+  "f9b575deb23fa4d1": "Substitui por [redacted] os segredos que o T3 conhece, chaves privadas e senhas em URLs na saída de comandos e ferramentas que ele armazena e mostra.",
+  "5df30bd321698c5f": "segredos",
+  "48322eba90d3a030": "ocultar",
+  "c481aa84ba4d7bc6": "censurar"
 }
