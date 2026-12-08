@@ -50,6 +50,7 @@ import {
   AuthDesktopViewScope,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  AuthTerminalOperateScope,
   AuthFilesystemReadScope,
   type DesktopWslState,
   type EnvironmentId,
@@ -602,10 +603,15 @@ function OpenCommandPaletteDialog(props: {
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
-  const canViewActiveThreadScreen = useEnvironmentScope(
+  const activeThreadHasDesktopViewScope = useEnvironmentScope(
     activeThread?.environmentId ?? ("" as EnvironmentId),
     AuthDesktopViewScope,
   );
+  const activeThreadHasTerminalScope = useEnvironmentScope(
+    activeThread?.environmentId ?? ("" as EnvironmentId),
+    AuthTerminalOperateScope,
+  );
+  const canViewActiveThreadScreen = activeThreadHasDesktopViewScope || activeThreadHasTerminalScope;
   const activeThreadReferenceCopyTarget = useActiveCopyReferenceTarget({
     panelRef: referencePanelRef,
     fallbackEnvironmentId: pathname === "/issues" ? issuesPanelEnvironmentId : null,
