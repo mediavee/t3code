@@ -17722,10 +17722,8 @@
   "f3615838d74a4416": "Återställ automatisk pull som standard till standard",
   "0cea10482d460bc6": "Återställ automatisk pull till av",
   "4151c479194b4590": "Automatisk pull som standard",
-  "afcc7d5b90debb54": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "ad503706e1739f5f": "Återställ borttagning av agentkrediter till standard",
   "657c5f528413deee": "Behåll agentmedförfattare",
-  "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
   "48d82f4386068679": "Pull requests i det här projektet börjar med den här metoden.",
   "55c39062c69ac536": "Pull requests börjar med den här metoden. Senast vald återanvänder det du valde senast på den här enheten.",
   "e75beb9a442dee19": "Återställ standardmetod för merge till standard",
@@ -23123,5 +23121,7 @@
       "plural",
       { "one": [["count"], " väntar på svar"], "other": [["count"], " väntar på svar"] }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Ta bort igenkända agentrader för medförfattare från beskrivningar av pull requests som T3 skriver eller länkar och från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
+  "816e849866a6ba68": "Ta bort agentmedförfattare från pull requests"
 }
