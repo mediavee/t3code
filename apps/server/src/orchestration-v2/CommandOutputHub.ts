@@ -25,6 +25,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
+import * as KnownSecrets from "../secrets/KnownSecrets.ts";
+import { SecretRedactionStream } from "../secrets/secretRedaction.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -117,7 +119,10 @@ export const make = Effect.gen(function* () {
   const observeRead = yield* HistoryReads.HistoryReads;
   const eventSink = yield* EventSink.EventSinkV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const knownSecrets = yield* KnownSecrets.KnownSecrets;
   const tails = new Map<string, TerminalOutputScreenState>();
+  /** Per live command, the masking state that holds back a secret split across chunks. */
+  const redactions = new Map<string, SecretRedactionStream>();
   const finished = new Map<string, TerminalOutputScreenState>();
   const subscribers = new Map<string, Set<Subscriber>>();
 
@@ -142,34 +147,58 @@ export const make = Effect.gen(function* () {
       { discard: true },
     );
 
-  const append: CommandOutputHubShape["append"] = ({ chunk, replace, ...target }) =>
+  const appendVisible = (key: string, text: string, replace = false) =>
     Effect.suspend(() => {
-      if (chunk.length === 0) return Effect.void;
-      const key = commandKey(target);
+      if (text.length === 0 && !replace) return Effect.void;
       const tail = appendTerminalOutputScreen(
-        replace === true
-          ? EMPTY_TERMINAL_OUTPUT_SCREEN
-          : (tails.get(key) ?? EMPTY_TERMINAL_OUTPUT_SCREEN),
-        chunk,
+        replace ? EMPTY_TERMINAL_OUTPUT_SCREEN : (tails.get(key) ?? EMPTY_TERMINAL_OUTPUT_SCREEN),
+        text,
       );
       setBounded(tails, key, tail, MAX_LIVE_COMMANDS, (oldest) => {
+        redactions.delete(oldest);
         // Eviction invalidates viewers' state; resync on their next frame.
         for (const subscriber of subscribers.get(oldest) ?? []) {
           subscriber.needsReplace = true;
           subscriber.pendingAppend = "";
         }
       });
-      return wakeAll(key, chunk, replace === true);
+      return wakeAll(key, text, replace);
     });
 
-  const finish: CommandOutputHubShape["finish"] = (target) =>
-    Effect.sync(() => {
+  // Untraced: this runs per output chunk, and a flood would make a span each.
+  const append: CommandOutputHubShape["append"] = Effect.fnUntraced(function* ({
+    chunk,
+    replace,
+    ...target
+  }) {
+    if (chunk.length === 0) return;
+    const key = commandKey(target);
+    const known = yield* knownSecrets.current;
+    // A replacement drops the screen, and with it any text held back from the old one.
+    const redaction = replace === true ? undefined : redactions.get(key);
+    if (known === null) {
+      redactions.delete(key);
+      return yield* appendVisible(key, (redaction?.release() ?? "") + chunk, replace === true);
+    }
+    const stream = redaction ?? new SecretRedactionStream();
+    setBounded(redactions, key, stream, MAX_LIVE_COMMANDS);
+    yield* appendVisible(key, stream.push(chunk, known), replace === true);
+  });
+
+  const finish: CommandOutputHubShape["finish"] = Effect.fn("CommandOutputHub.finish")(
+    function* (target) {
       const key = commandKey(target);
+      const redaction = redactions.get(key);
+      if (redaction !== undefined) {
+        redactions.delete(key);
+        yield* appendVisible(key, redaction.end((yield* knownSecrets.current) ?? []));
+      }
       const tail = tails.get(key);
       if (tail === undefined) return;
       tails.delete(key);
       setBounded(finished, key, tail, MAX_FINISHED_COMMANDS);
-    });
+    },
+  );
 
   const subscribe: CommandOutputHubShape["subscribe"] = (target) =>
     Stream.unwrap(
@@ -332,5 +361,5 @@ export const make = Effect.gen(function* () {
 export const layer: Layer.Layer<
   CommandOutputHub,
   never,
-  EventSink.EventSinkV2 | ProjectionStore.ProjectionStoreV2
+  EventSink.EventSinkV2 | ProjectionStore.ProjectionStoreV2 | KnownSecrets.KnownSecrets
 > = Layer.effect(CommandOutputHub, make);
