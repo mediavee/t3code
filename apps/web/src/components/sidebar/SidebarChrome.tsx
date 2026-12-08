@@ -1,6 +1,7 @@
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  CalendarClockIcon,
   ChartNoAxesColumnIcon,
   InboxIcon,
   SettingsIcon,
@@ -255,6 +256,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void navigate({ to: "/board" });
   };
+  const handleSchedulesClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/schedules", search: {} });
+  };
   const handlePullRequestsClick = () => {
     closeMobileSidebar();
     void navigate({
@@ -314,6 +319,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             }
             label={needsYouCount > 0 ? gt`Board (${{ count: needsYouCount }})` : gt`Board`}
             onClick={handleBoardClick}
+          />
+          <SidebarUtilityItem
+            icon={<CalendarClockIcon />}
+            label={gt`Schedules`}
+            onClick={handleSchedulesClick}
           />
           {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem

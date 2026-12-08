@@ -522,6 +522,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "filePicker.toggle": msg("File Picker: Toggle"),
   "projectSearch.toggle": msg("Project Search: Toggle"),
   "board.open": msg("Board: Open"),
+  "schedules.open": msg("Schedules: Open"),
   "usage.open": msg("Usage: Toggle"),
   "theme.select": msg("Theme: Select"),
   "appearance.cycle": msg("Appearance: Cycle"),
