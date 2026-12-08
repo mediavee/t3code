@@ -160,6 +160,7 @@ const layerEnvironment = (
           HostResources.HostResources,
           HostResources.HostResources.of({
             read: Effect.die("unused"),
+            readWithHistory: Effect.die("unused"),
             pressure: Stream.empty,
             readPressure: Effect.die("unused"),
           }),
