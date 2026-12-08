@@ -91,7 +91,8 @@ export function labelNamesFile(label: string, filePath: string): boolean {
 
 export function inspectorRepeatsLabel(item: OrchestrationV2TurnItem, label: string): boolean {
   const text = label.trim();
-  if (!text) return false;
+  // A trimmed item still expands so the inspector can say why its details are gone.
+  if (!text || item.detailsRemoved === true) return false;
   switch (item.type) {
     // The label is the notice's own message, in the app's language.
     case "system_notice":

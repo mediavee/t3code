@@ -270,10 +270,14 @@ const make = Effect.gen(function* () {
         );
       }),
     );
-    const result = { ...events, ...steps };
+    const trimmed = yield* maintenance.trimPayloads(betweenPages);
+    const result = { ...events, ...steps, ...trimmed };
     const completedAt = yield* Clock.currentTimeMillis;
     yield* fs.writeFileString(compactedAtPath, String(completedAt)).pipe(Effect.ignore);
     if (
+      result.truncatedOutputCount > 0 ||
+      result.trimmedItemCount > 0 ||
+      result.prunedAuthSessionCount > 0 ||
       result.deletedEventCount > 0 ||
       result.deletedReceiptCount > 0 ||
       result.purgedRowCount > 0 ||
