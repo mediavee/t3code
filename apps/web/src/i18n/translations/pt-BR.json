@@ -23276,5 +23276,19 @@
   "616081cb601e0462": "Disponível em servidores Linux, onde os agentes rodam em scopes do systemd.",
   "43b98c500199d405": "Redefinir o limite de memória dos agentes para o padrão",
   "7a0226b342756348": "Limite de memória dos agentes",
-  "13f557014dd39a19": "memória limite ram oom sem memória cgroup systemd memorymax tmpdir temporário"
+  "13f557014dd39a19": "memória limite ram oom sem memória cgroup systemd memorymax tmpdir temporário",
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " concluído"], "other": [["count"], " concluídos"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " PR aberta"], "other": [["count"], " PRs abertas"] }]
+  ],
+  "96988fc7ca9833e8": "Threads filhas",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " aguardando resposta"], "other": [["count"], " aguardando resposta"] }
+    ]
+  ]
 }
