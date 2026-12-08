@@ -50,6 +50,7 @@ import {
   AuthDesktopViewScope,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  AuthTerminalOperateScope,
   AuthFilesystemReadScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -569,10 +570,15 @@ function OpenCommandPaletteDialog(props: {
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
-  const canViewActiveThreadScreen = useEnvironmentScope(
+  const activeThreadHasDesktopViewScope = useEnvironmentScope(
     activeThread?.environmentId ?? ("" as EnvironmentId),
     AuthDesktopViewScope,
   );
+  const activeThreadHasTerminalScope = useEnvironmentScope(
+    activeThread?.environmentId ?? ("" as EnvironmentId),
+    AuthTerminalOperateScope,
+  );
+  const canViewActiveThreadScreen = activeThreadHasDesktopViewScope || activeThreadHasTerminalScope;
   const activeThreadReferenceCopyTarget = useActiveCopyReferenceTarget({
     panelRef: referencePanelRef,
     fallbackEnvironmentId: pathname === "/issues" ? issuesPanelEnvironmentId : null,

@@ -9,7 +9,11 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Socket from "effect/socket/Socket";
 
-import { AuthDesktopOperateScope, AuthDesktopViewScope } from "@t3tools/contracts/auth";
+import {
+  AuthDesktopOperateScope,
+  AuthDesktopViewScope,
+  AuthTerminalOperateScope,
+} from "@t3tools/contracts/auth";
 import {
   DESKTOP_STREAM_DISABLED_CLOSE_CODE,
   DESKTOP_STREAM_UNAVAILABLE_CLOSE_CODE,
@@ -67,10 +71,13 @@ const makeHandler = Effect.fnUntraced(function* (
   ) {
     return HttpServerResponse.text("Not Found", { status: 404 });
   }
-  const session = yield* authenticateMediaRequest(AuthDesktopViewScope);
+  // Accept terminal:operate alongside desktop:view/operate so pre-existing paired sessions work without re-pairing.
+  const session = yield* authenticateMediaRequest([AuthDesktopViewScope, AuthTerminalOperateScope]);
   const params = url.value.searchParams;
   const canOperate =
-    session.scopes.includes(AuthDesktopOperateScope) && params.get("interactive") !== "false";
+    (session.scopes.includes(AuthDesktopOperateScope) ||
+      session.scopes.includes(AuthTerminalOperateScope)) &&
+    params.get("interactive") !== "false";
   const paused = params.get("paused") === "true";
   const displayIdParam = params.get("displayId");
   const displayId =
