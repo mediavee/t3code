@@ -741,6 +741,59 @@ it.effect(
     }),
 );
 
+it.effect("invalidates the repository owner's credential when GitHub refuses it", () =>
+  Effect.gen(function* () {
+    const asked: Array<string | null> = [];
+    const invalidated: Array<string | null> = [];
+    const credentials = Layer.succeed(
+      GitHubCredentials.GitHubCredentials,
+      GitHubCredentials.GitHubCredentials.of({
+        get: (host) =>
+          Effect.gen(function* () {
+            asked.push(yield* GitHubCredentials.TargetRepository);
+            return {
+              host,
+              token: Redacted.make("revoked"),
+              source: "gh" as const,
+              fingerprint: `${host}:revoked`,
+            };
+          }),
+        saved: () => Effect.succeedNone,
+        fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
+        invalidate: () =>
+          Effect.gen(function* () {
+            invalidated.push(yield* GitHubCredentials.TargetRepository);
+          }),
+      }),
+    );
+    const http = Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 401 }))),
+      ),
+    );
+    const cli = yield* GitHubPullRequestApi.make.pipe(
+      Effect.provide(
+        GitHubAppAccess.layer.pipe(
+          Layer.provideMerge(GitHubRest.layer),
+          Layer.provideMerge(Layer.mergeAll(credentials, http, appSignedOut)),
+          Layer.provideMerge(GitHubQuota.layer),
+          Layer.provideMerge(SourceControlRateLimit.layer),
+          Layer.merge(TestSourceControlHost.layer()),
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
+    );
+
+    yield* Effect.flip(
+      cli.getRoutingIdentity({ cwd: "/repo", host: "github.com", repository: "falistos/x" }),
+    );
+
+    expect(asked).toEqual(["falistos/x"]);
+    expect(invalidated).toEqual(["falistos/x"]);
+  }),
+);
+
 layer("GitHubPullRequestApi.layer", (it) => {
   it.effect("tails Actions job logs and re-runs a run's failed jobs together", () =>
     Effect.gen(function* () {
@@ -1283,7 +1336,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
       yield* cli.searchPullRequests({
         cwd: "/w",
         host: "github.com",
-        repositories: ["acme/web", "pingdotgg/t3code"],
+        repositories: ["acme/web", "acme/api"],
         state: "closed",
         involvement: "reviewing",
         viewer: "bilal",
@@ -1296,8 +1349,160 @@ layer("GitHubPullRequestApi.layer", (it) => {
       assert.strictEqual(
         searchQueryOfCall(0),
         'is:pr is:closed is:unmerged review-requested:bilal "pull requests page" ' +
-          "updated:<=2026-07-02T00:00:00Z sort:updated-desc repo:acme/web repo:pingdotgg/t3code",
+          "updated:<=2026-07-02T00:00:00Z sort:updated-desc repo:acme/web repo:acme/api",
       );
+    }),
+  );
+
+  it.effect("searches each owner's repositories with that owner's credential", () =>
+    Effect.gen(function* () {
+      mockedCredential.mockImplementation((host) =>
+        Effect.gen(function* () {
+          const owner = GitHubCredentials.repositoryOwner(
+            yield* GitHubCredentials.TargetRepository,
+          );
+          const token = owner === "falistos" ? "personal" : "app";
+          return { token: Redacted.make(token), fingerprint: `${host}:${token}` };
+        }),
+      );
+      mockedExecute.mockImplementation((call) => {
+        if (call.kind !== "graphql") return Effect.succeed(searchPage([]));
+        const q = String(call.variables?.["q"] ?? "");
+        const visible =
+          q.includes("repo:falistos/x") && call.authorization === "Bearer personal"
+            ? [searchItem(1, "falistos/x", "2026-07-03T00:00:00Z")]
+            : q.includes("repo:acme/web") && call.authorization === "Bearer app"
+              ? [searchItem(2, "acme/web", "2026-07-02T00:00:00Z")]
+              : [];
+        return Effect.succeed(searchPage(visible));
+      });
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+
+      const batch = yield* cli.searchPullRequests({
+        cwd: "/w",
+        host: "github.com",
+        repositories: ["acme/web", "falistos/x"],
+        state: "open",
+        involvement: "all",
+        viewer: "bilal",
+        limit: 10,
+      });
+
+      expect(batch.items.map((item) => [item.repository, item.number])).toEqual([
+        ["falistos/x", 1],
+        ["acme/web", 2],
+      ]);
+      expect(mockedExecute.mock.calls.length).toBe(2);
+    }),
+  );
+
+  it.effect("finds nothing of the app's own when an app installation is the viewer", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockImplementation(() =>
+        Effect.succeed(searchPage([searchItem(1, "mediavee/y", "2026-07-03T00:00:00Z")])),
+      );
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const asApp = {
+        cwd: "/w",
+        host: "github.com",
+        state: "open",
+        viewer: "mediavee-steward[bot]",
+        limit: 10,
+      } as const;
+
+      for (const involvement of ["authored", "reviewing"] as const) {
+        expect(
+          (yield* cli.searchPullRequests({ ...asApp, repositories: ["mediavee/y"], involvement }))
+            .items,
+        ).toEqual([]);
+        expect(
+          (yield* cli.listPullRequests({ ...asApp, repository: "mediavee/y", involvement })).items,
+        ).toEqual([]);
+      }
+      const mine = yield* cli.searchPullRequests({
+        ...asApp,
+        repositories: ["mediavee/y"],
+        involvement: "all",
+        filters: { author: "@me" },
+      });
+      expect(mine.items).toEqual([]);
+      expect(mockedExecute.mock.calls.length).toBe(0);
+
+      // A login typed out is searched like any other; only `@me` names the viewer.
+      yield* cli.searchPullRequests({
+        ...asApp,
+        repositories: ["mediavee/y"],
+        involvement: "all",
+        filters: { author: "mediavee-steward[bot]" },
+      });
+      expect(mockedExecute.mock.calls.length).toBe(1);
+
+      const everyone = yield* cli.searchPullRequests({
+        ...asApp,
+        repositories: ["mediavee/y"],
+        involvement: "all",
+      });
+      expect(everyone.items.map((item) => item.number)).toEqual([1]);
+    }),
+  );
+
+  it.effect("pages a search across owners without skipping or repeating a pull request", () =>
+    Effect.gen(function* () {
+      const boundary = "2026-07-02T00:00:00Z";
+      mockedCredential.mockImplementation((host) =>
+        Effect.gen(function* () {
+          const owner = GitHubCredentials.repositoryOwner(
+            yield* GitHubCredentials.TargetRepository,
+          );
+          const token = owner === "falistos" ? "personal" : "app";
+          return { token: Redacted.make(token), fingerprint: `${host}:${token}` };
+        }),
+      );
+      const requested: Record<string, unknown> = {};
+      mockedExecute.mockImplementation((call) => {
+        if (call.kind !== "graphql") return Effect.succeed(searchPage([]));
+        const personal = call.authorization === "Bearer personal";
+        requested[personal ? "falistos" : "acme"] = call.variables?.["first"];
+        return Effect.succeed(
+          searchPage(
+            personal
+              ? [
+                  searchItem(9, "falistos/x", boundary),
+                  searchItem(10, "falistos/x", "2026-07-01T00:00:00Z"),
+                ]
+              : [
+                  ...[1, 2, 3, 4, 5].map((number) => searchItem(number, "acme/web", boundary)),
+                  searchItem(7, "acme/web", boundary),
+                  searchItem(6, "acme/web", "2026-07-01T12:00:00Z"),
+                ],
+          ),
+        );
+      });
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+
+      const page = yield* cli.searchPullRequests({
+        cwd: "/w",
+        host: "github.com",
+        repositories: ["acme/web", "falistos/x"],
+        state: "open",
+        involvement: "all",
+        viewer: "bilal",
+        limit: 3,
+        cursor: {
+          updatedBefore: boundary,
+          delivered: 5,
+          seenAt: [1, 2, 3, 4, 5].map((number) => ({ repository: "acme/web", number })),
+        },
+      });
+
+      expect(page.items.map((item) => `${item.repository}#${item.number}`)).toEqual([
+        "acme/web#7",
+        "falistos/x#9",
+        "acme/web#6",
+      ]);
+      expect(page.truncated).toBe(true);
+      // Only the owner whose rows were seen reads past them.
+      expect(requested).toEqual({ acme: 9, falistos: 4 });
     }),
   );
 
@@ -1330,7 +1535,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
         Effect.succeed(
           searchPage([
             searchItem(7, "acme/web", "2026-07-03T00:00:00Z"),
-            searchItem(9, "pingdotgg/t3code", "2026-07-02T00:00:00Z"),
+            searchItem(9, "acme/t3code", "2026-07-02T00:00:00Z"),
             {},
           ]),
         ),
@@ -1340,7 +1545,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
       const batch = yield* cli.searchPullRequests({
         cwd: "/w",
         host: "github.com",
-        repositories: ["acme/web", "pingdotgg/t3code"],
+        repositories: ["acme/web", "acme/t3code"],
         state: "open",
         involvement: "all",
         viewer: "bilal",
@@ -1351,7 +1556,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
         batch.items.map((item) => [item.repository, item.number, item.author?.avatarUrl]),
         [
           ["acme/web", 7, "https://avatars/octocat"],
-          ["pingdotgg/t3code", 9, "https://avatars/octocat"],
+          ["acme/t3code", 9, "https://avatars/octocat"],
         ],
       );
       assert.deepStrictEqual(

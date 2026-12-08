@@ -365,6 +365,16 @@ describe('who "I" am, per server', () => {
       ),
     ).toEqual([1]);
   });
+
+  it("matches a row read as another account of the host against that account", () => {
+    const rows = [
+      entry({ number: 1, author: byBilal }),
+      entry({ number: 2, viewer: "app[bot]", author: byBilal }),
+    ];
+    expect(
+      filterPullRequestsByInvolvement(rows, VIEWERS, "authored").map((row) => row.number),
+    ).toEqual([1]);
+  });
 });
 
 describe("the priority groups against a paginated feed", () => {
