@@ -17855,10 +17855,8 @@
   "f3615838d74a4416": "Redefinir o pull automático padrão para o padrão",
   "0cea10482d460bc6": "Redefinir pull automático para desativado",
   "4151c479194b4590": "Pull automático padrão",
-  "afcc7d5b90debb54": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
   "ad503706e1739f5f": "Redefinir a remoção de créditos de agentes para o padrão",
   "657c5f528413deee": "Manter créditos de agentes",
-  "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",
   "48d82f4386068679": "Os pull requests deste projeto começam com este método.",
   "55c39062c69ac536": "Os pull requests começam com este método. \"Último selecionado\" reutiliza o que você escolheu mais recentemente neste dispositivo.",
   "e75beb9a442dee19": "Redefinir o método de merge padrão para o padrão",
@@ -23135,5 +23133,7 @@
       "plural",
       { "one": [["count"], " aguardando resposta"], "other": [["count"], " aguardando resposta"] }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Remove as linhas de crédito de agentes reconhecidas das descrições de pull requests que o T3 escreve ou vincula e das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
+  "816e849866a6ba68": "Remover créditos de agentes dos pull requests"
 }

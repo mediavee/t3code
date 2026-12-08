@@ -2799,8 +2799,6 @@
   "330452831840724c": "Umgebungsübergreifend",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Standards für automatisches Erledigen anwenden",
-  "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
-  "a3fb8ed4e97fd182": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "35aeafc51ae40ad1": "Standard-Branch",
   "5dd232f61ab522d2": "Automatisch pullen",
   "6c4bb78722352f63": "Den Standard-Branch aktuell halten, wenn es keine lokalen Änderungen gibt.",
@@ -13988,20 +13986,44 @@
   "73c7eaacd2ea08dd": "Speicherobergrenze",
   "9e09d40ef2078af9": "Speicher",
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " läuft"], "other": [["count"], " laufen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " läuft"],
+        "other": [["count"], " laufen"]
+      }
+    ]
   ],
   "b7699bf8ae4569c3": [
     [
       "count",
       "plural",
-      { "one": [["count"], " fehlgeschlagen"], "other": [["count"], " fehlgeschlagen"] }
+      {
+        "one": [["count"], " fehlgeschlagen"],
+        "other": [["count"], " fehlgeschlagen"]
+      }
     ]
   ],
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " fertig"], "other": [["count"], " fertig"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fertig"],
+        "other": [["count"], " fertig"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " offener PR"], "other": [["count"], " offene PRs"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offener PR"],
+        "other": [["count"], " offene PRs"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Untergeordnete Threads",
   "88b97ddb88ae5054": [
@@ -14013,5 +14035,7 @@
         "other": [["count"], " warten auf eine Antwort"]
       }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Agenten-Credits aus Pull Requests entfernen",
+  "dac4ef5e7f25fa57": "Erkannte Agenten-Credits aus Pull-Request-Beschreibungen, die T3 schreibt oder verknüpft, sowie aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits."
 }
