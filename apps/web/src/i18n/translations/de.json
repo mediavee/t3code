@@ -23164,5 +23164,22 @@
   "616081cb601e0462": "Verfügbar auf Linux-Servern, auf denen Agenten in systemd-Scopes laufen.",
   "43b98c500199d405": "Speicherobergrenze für Agenten auf Standard zurücksetzen",
   "7a0226b342756348": "Speicherobergrenze für Agenten",
-  "13f557014dd39a19": "Speicher Limit RAM OOM Speichermangel cgroup systemd memorymax tmpdir temporär"
+  "13f557014dd39a19": "Speicher Limit RAM OOM Speichermangel cgroup systemd memorymax tmpdir temporär",
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " fertig"], "other": [["count"], " fertig"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " offener PR"], "other": [["count"], " offene PRs"] }]
+  ],
+  "96988fc7ca9833e8": "Untergeordnete Threads",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wartet auf eine Antwort"],
+        "other": [["count"], " warten auf eine Antwort"]
+      }
+    ]
+  ]
 }

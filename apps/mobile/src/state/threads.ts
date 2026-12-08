@@ -1,3 +1,4 @@
+import { createThreadFleetAtom } from "@t3tools/client-runtime/state/thread-fleet";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
@@ -124,6 +125,10 @@ export const steadyNavigationThreadShellsAtom = steadyNavigationShells.navigatio
 export const searchThreadShellsAtom = environmentThreadShells.liveNavigationThreadShellsAtom;
 /** Delegated tasks among those threads, grouped by a parent no list shows. */
 export const steadyDelegatedTaskGroupsAtom = steadyNavigationShells.delegatedTaskGroupsAtom;
+export const threadFleetAtom = createThreadFleetAtom({
+  catalogValueAtom: environmentCatalog.catalogValueAtom,
+  environmentThreadsAtom: environmentThreadShells.environmentThreadsAtom,
+});
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,

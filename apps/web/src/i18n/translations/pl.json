@@ -24730,5 +24730,42 @@
   "616081cb601e0462": "Dostępne na serwerach Linux, gdzie agenci działają w zakresach systemd.",
   "43b98c500199d405": "Przywróć domyślny limit pamięci agenta",
   "7a0226b342756348": "Limit pamięci agenta",
-  "13f557014dd39a19": "pamięć limit ram oom brak pamięci cgroup systemd memorymax tmpdir temp memory out of memory"
+  "13f557014dd39a19": "pamięć limit ram oom brak pamięci cgroup systemd memorymax tmpdir temp memory out of memory",
+  "ecd4742fd5bd945b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gotowe"],
+        "few": [["count"], " gotowe"],
+        "many": [["count"], " gotowych"],
+        "other": [["count"], " gotowych"]
+      }
+    ]
+  ],
+  "77b072c232cf7402": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " otwarty PR"],
+        "few": [["count"], " otwarte PR-y"],
+        "many": [["count"], " otwartych PR-ów"],
+        "other": [["count"], " otwartych PR-ów"]
+      }
+    ]
+  ],
+  "96988fc7ca9833e8": "Wątki podrzędne",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " czeka na odpowiedź"],
+        "few": [["count"], " czekają na odpowiedź"],
+        "many": [["count"], " czeka na odpowiedź"],
+        "other": [["count"], " czeka na odpowiedź"]
+      }
+    ]
+  ]
 }

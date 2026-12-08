@@ -13913,5 +13913,29 @@
   "010246df1d074809": "erros do provedor",
   "1f69c1317b7daa89": "tentar novamente",
   "73c7eaacd2ea08dd": "limite de memória",
-  "9e09d40ef2078af9": "memória"
+  "9e09d40ef2078af9": "memória",
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " em execução"], "other": [["count"], " em execução"] }
+    ]
+  ],
+  "b7699bf8ae4569c3": [
+    ["count", "plural", { "one": [["count"], " com falha"], "other": [["count"], " com falha"] }]
+  ],
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " concluído"], "other": [["count"], " concluídos"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " PR aberta"], "other": [["count"], " PRs abertas"] }]
+  ],
+  "96988fc7ca9833e8": "Threads filhas",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " aguardando resposta"], "other": [["count"], " aguardando resposta"] }
+    ]
+  ]
 }
