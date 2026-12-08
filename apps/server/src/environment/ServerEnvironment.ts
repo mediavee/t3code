@@ -310,6 +310,7 @@ export const make = Effect.gen(function* () {
       peerLinks: true,
       threadGroups: true,
       machineLoadHistory: true,
+      ...(hostPlatform === "darwin" || hostPlatform === "linux" ? { desktopScreen: true } : {}),
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,

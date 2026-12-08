@@ -15200,5 +15200,11 @@
   "f9b575deb23fa4d1": "Zastępuje znane T3 sekrety, klucze prywatne i hasła w adresach URL tekstem [redacted] w poleceniach i wynikach narzędzi, które zapisuje i pokazuje.",
   "5df30bd321698c5f": "sekrety",
   "48322eba90d3a030": "maskuj",
-  "c481aa84ba4d7bc6": "ukryj"
+  "c481aa84ba4d7bc6": "ukryj",
+  "e3e89bbf88228a9e": "Zdalny ekran",
+  "152975b7c99b8214": "Strumieniuje pulpit maszyny z przejmowaniem sterowania na żywo i udostępnia narzędzia computer_* agentom w trybie pełnego dostępu. Wyłączenie natychmiast zamyka aktywne strumienie.",
+  "b729c96a2b57f763": "Wyświetl ekran pulpitu",
+  "c901fa456844ed61": "Oglądaj transmisję na żywo z ekranu pulpitu tej maszyny.",
+  "adbdf21193f4e11e": "Steruj ekranem pulpitu",
+  "6b731f5be0204496": "Wysyłaj zdarzenia myszy i klawiatury na pulpit tej maszyny."
 }

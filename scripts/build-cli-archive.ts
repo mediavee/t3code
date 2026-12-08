@@ -432,7 +432,8 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
         entry.endsWith(".node") ||
         entry.endsWith(".dylib") ||
         entry.endsWith("spawn-helper") ||
-        entry.endsWith("t3-resource-monitor"),
+        entry.endsWith("t3-resource-monitor") ||
+        entry.endsWith("t3-desktop-driver"),
     )
     .map((entry) => path.join(input.contentDir, entry));
 
@@ -636,6 +637,75 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   yield* fs.copyFile(builtExecutable, path.join(contentDir, executableName));
   yield* stageWebClient(webClient, path.join(contentDir, "client"));
   yield* fs.copy(resourceMonitorDir, path.join(contentDir, "resource-monitor"));
+  const desktopDriverDestDir = path.join(contentDir, "desktop-driver", targetKey);
+  const desktopDriverDestFile = path.join(desktopDriverDestDir, "t3-desktop-driver");
+  const prebuiltDesktopDriver = path.join(
+    serverDir,
+    "dist/desktop-driver",
+    targetKey,
+    "t3-desktop-driver",
+  );
+  if (yield* fs.exists(prebuiltDesktopDriver)) {
+    yield* fs.makeDirectory(desktopDriverDestDir, { recursive: true });
+    yield* fs.copyFile(prebuiltDesktopDriver, desktopDriverDestFile);
+    yield* fs.chmod(desktopDriverDestFile, 0o755);
+    yield* Effect.log(`[cli-archive] Staged prebuilt desktop driver (${targetKey}).`);
+  } else if (targetKey === hostKey && input.platform === "mac") {
+    yield* fs.makeDirectory(desktopDriverDestDir, { recursive: true });
+    yield* runCommand(
+      ChildProcess.make(
+        "bash",
+        [
+          path.join(repoRoot, "native/desktop-driver-macos/build.sh"),
+          "--arch",
+          input.arch,
+          "--output",
+          desktopDriverDestFile,
+        ],
+        { cwd: repoRoot },
+      ),
+      "build macOS desktop screen driver",
+    );
+    yield* Effect.log(`[cli-archive] Built and staged macOS desktop driver (${targetKey}).`);
+  } else if (targetKey === hostKey && input.platform === "linux") {
+    const linuxPrebuilt = path.join(
+      repoRoot,
+      "native/desktop-driver-linux/.build/release/t3-desktop-driver",
+    );
+    const hasLinuxHeaders =
+      (yield* fs.exists("/usr/include/X11/Xlib.h")) &&
+      (yield* fs.exists("/usr/include/X11/extensions/XTest.h")) &&
+      (yield* fs.exists("/usr/include/jpeglib.h"));
+    if (yield* fs.exists(linuxPrebuilt)) {
+      yield* fs.makeDirectory(desktopDriverDestDir, { recursive: true });
+      yield* fs.copyFile(linuxPrebuilt, desktopDriverDestFile);
+      yield* fs.chmod(desktopDriverDestFile, 0o755);
+      yield* Effect.log(`[cli-archive] Staged Linux desktop driver (${targetKey}).`);
+    } else if (hasLinuxHeaders) {
+      yield* fs.makeDirectory(desktopDriverDestDir, { recursive: true });
+      yield* runCommand(
+        ChildProcess.make(
+          "bash",
+          [
+            path.join(repoRoot, "native/desktop-driver-linux/build.sh"),
+            "--output",
+            desktopDriverDestFile,
+          ],
+          { cwd: repoRoot },
+        ),
+        "build Linux desktop screen driver",
+      );
+      yield* Effect.log(`[cli-archive] Built and staged Linux desktop driver (${targetKey}).`);
+    } else {
+      yield* Effect.logWarning(
+        `[cli-archive] Skipping Linux desktop driver (${targetKey}): missing X11/XTest/libjpeg headers.`,
+      );
+    }
+  } else if (input.platform === "mac" || input.platform === "linux") {
+    yield* Effect.logWarning(
+      `[cli-archive] Skipping desktop driver for cross-target ${targetKey} (host is ${hostKey}).`,
+    );
+  }
   yield* stageRuntimeExternals({
     repoRoot,
     stageDir: contentDir,

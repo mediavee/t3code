@@ -48,6 +48,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthDesktopViewScope,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
@@ -573,6 +574,10 @@ function OpenCommandPaletteDialog(props: {
   );
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
+  );
+  const canViewActiveThreadScreen = useEnvironmentScope(
+    activeThread?.environmentId ?? ("" as EnvironmentId),
+    AuthDesktopViewScope,
   );
   const activeThreadReferenceCopyTarget =
     referenceThreadRef === null || (pathname === "/pull-requests" && !openPanelPullRequestUrl)
@@ -1721,6 +1726,21 @@ function OpenCommandPaletteDialog(props: {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
       },
     });
+    if (
+      canViewActiveThreadScreen &&
+      activeThreadServerConfig?.environment.capabilities.desktopScreen === true
+    ) {
+      actionItems.push({
+        kind: "action",
+        value: "action:open-desktop-screen",
+        searchTerms: ["screen", "desktop", "computer", "remote", "vnc", "display"],
+        title: gt`Open screen`,
+        icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "screen");
+        },
+      });
+    }
   }
 
   if (activeThread != null) {

@@ -81,6 +81,13 @@ export function SettingsLabsRouteScreen() {
           description={gt`Let agents on a machine work on your other machines, and theirs on it. Turn it on for each machine. While off, nothing new starts over a link; running tasks finish.`}
         />
         <MachineBetaSection
+          title={gt`Remote screen`}
+          icon="desktopcomputer"
+          capability="desktopScreen"
+          setting="desktopScreenEnabled"
+          description={gt`Stream a machine's desktop with live control takeover and expose computer_* tools to agents in full-access mode. Turning it off closes active screen streams immediately.`}
+        />
+        <MachineBetaSection
           title={gt`Fast worktree checkout`}
           icon="bolt.circle"
           capability="fastWorktreeCheckout"
@@ -285,7 +292,8 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "linkedEnvironmentsEnabled"
   | "fastWorktreeCheckout"
-  | "threadGroupsEnabled";
+  | "threadGroupsEnabled"
+  | "desktopScreenEnabled";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly mode: AgentFeedbackMode;
@@ -379,7 +387,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability: "peerLinks" | "fastWorktreeCheckout" | "threadGroups";
+  readonly capability: "peerLinks" | "fastWorktreeCheckout" | "threadGroups" | "desktopScreen";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

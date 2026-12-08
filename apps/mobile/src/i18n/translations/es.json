@@ -14107,5 +14107,11 @@
   "f9b575deb23fa4d1": "Sustituye por [redacted] los secretos que T3 conoce, las claves privadas y las contraseñas en URL en la salida de comandos y herramientas que guarda y muestra.",
   "5df30bd321698c5f": "secretos",
   "48322eba90d3a030": "ocultar",
-  "c481aa84ba4d7bc6": "censurar"
+  "c481aa84ba4d7bc6": "censurar",
+  "e3e89bbf88228a9e": "Pantalla remota",
+  "152975b7c99b8214": "Transmite el escritorio de una máquina con toma de control en vivo y expone herramientas computer_* a los agentes en modo de acceso total. Desactivarlo cierra las transmisiones activas de inmediato.",
+  "b729c96a2b57f763": "Ver la pantalla del escritorio",
+  "c901fa456844ed61": "Ver transmisiones en vivo de la pantalla del escritorio de esta máquina.",
+  "adbdf21193f4e11e": "Controlar la pantalla del escritorio",
+  "6b731f5be0204496": "Enviar entradas de ratón y teclado al escritorio de esta máquina."
 }

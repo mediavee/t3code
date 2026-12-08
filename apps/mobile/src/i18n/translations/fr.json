@@ -14148,5 +14148,11 @@
   "f9b575deb23fa4d1": "Remplace par [redacted] les secrets que T3 connaît, les clés privées et les mots de passe dans les URL, dans la sortie des commandes et des outils qu’il stocke et affiche.",
   "5df30bd321698c5f": "secrets",
   "48322eba90d3a030": "masquer",
-  "c481aa84ba4d7bc6": "caviarder"
+  "c481aa84ba4d7bc6": "caviarder",
+  "e3e89bbf88228a9e": "Écran distant",
+  "152975b7c99b8214": "Diffuse le bureau d’une machine avec reprise en main en direct et expose les outils computer_* aux agents en mode accès complet. La désactivation ferme immédiatement les flux actifs.",
+  "b729c96a2b57f763": "Voir l'écran du bureau",
+  "c901fa456844ed61": "Regarder le flux en direct de l'écran du bureau de cette machine.",
+  "adbdf21193f4e11e": "Contrôler l'écran du bureau",
+  "6b731f5be0204496": "Envoyer des entrées souris et clavier au bureau de cette machine."
 }

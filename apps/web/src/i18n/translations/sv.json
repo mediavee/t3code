@@ -23072,17 +23072,34 @@
   "7a0226b342756348": "Agenternas minnesgräns",
   "13f557014dd39a19": "minne gräns ram oom slut på minne cgroup systemd memorymax tmpdir temporär",
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " klar"], "other": [["count"], " klara"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " klar"],
+        "other": [["count"], " klara"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " öppen PR"], "other": [["count"], " öppna PR"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " öppen PR"],
+        "other": [["count"], " öppna PR"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Undertrådar",
   "88b97ddb88ae5054": [
     [
       "count",
       "plural",
-      { "one": [["count"], " väntar på svar"], "other": [["count"], " väntar på svar"] }
+      {
+        "one": [["count"], " väntar på svar"],
+        "other": [["count"], " väntar på svar"]
+      }
     ]
   ],
   "dac4ef5e7f25fa57": "Ta bort igenkända agentrader för medförfattare från beskrivningar av pull requests som T3 skriver eller länkar och från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
@@ -23108,10 +23125,16 @@
   "dc181d0fc51292a4": "sekunder, standard 30",
   "f9f74e7b9f1090fd": [
     "Senaste kontroll: ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ",",
     " ",
-    { "t": "ScheduledRelativeLabel", "i": 2 }
+    {
+      "t": "ScheduledRelativeLabel",
+      "i": 2
+    }
   ],
   "f18d845916365680": "Ogiltig kontroll",
   "59b791df7e6b9722": "En webhook-uppgift kan inte ha ett kontrollkommando.",
@@ -23124,5 +23147,41 @@
   "89257a5d2d21ec89": "Schedules",
   "650f79d2ed2d4b82": "Schedules",
   "51a50d1bf91f5be2": "Arkivera avslutade trådar",
-  "bfcc8d5f019542e6": "Arkivera avslutade trådar automatiskt efter så här många dagars inaktivitet. Arkiverade trådar tar bort omfattande verktygsdetaljer efter 7 dagar medan meddelanden sparas."
+  "bfcc8d5f019542e6": "Arkivera avslutade trådar automatiskt efter så här många dagars inaktivitet. Arkiverade trådar tar bort omfattande verktygsdetaljer efter 7 dagar medan meddelanden sparas.",
+  "51b382f42ca3ca0f": "Öppna skärm",
+  "7364eba75f19e628": "Fjärrskärm är bara tillgänglig från en tråd.",
+  "36903c8bbdcccf72": "Skärm",
+  "7d2cf0d6ad7f66af": "Visa och styr skrivbordsskärmen på den här datorn.",
+  "ba957a19e78fed31": "Återanslut skärmström",
+  "8663a891f69309ba": "Fjärrskärm är inte tillgänglig",
+  "ccc7959b9c38e82f": "Uppdatera den här miljöns T3 Code-server för att visa och styra dess skärm.",
+  "f6760dd3b748b536": "Fjärrskärm är avstängd",
+  "b206dae23131c4dc": [
+    "Aktivera Fjärrskärm för ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " för att se skrivbordet live, ta över kontrollen när som helst och låta agenter med full åtkomst styra skrivbordsappar."
+  ],
+  "6eb2fde3456ff0ff": "Aktivera Fjärrskärm för den här datorn för att se skrivbordet live, ta över kontrollen när som helst och låta agenter med full åtkomst styra skrivbordsappar.",
+  "db09a347a1e04ece": "Aktivera Fjärrskärm",
+  "2aa7f1d1f235d11e": "Öppna Labs-inställningar",
+  "b34dbaf6dcca8cba": "Lämna tillbaka",
+  "4ed8f1dc99b37b8f": "Hjälpmedelsbehörighet är inte beviljad på den här Macen. Du kan titta, men mus- och tangentbordskontroll kräver Systeminställningar → Integritet och säkerhet → Hjälpmedel.",
+  "98e2f80609de294d": "Åtkomst till skärmström nekades",
+  "7a6fe15d3be94ab2": "Skärminspelningsbehörighet krävs",
+  "f4a06168eb63e992": "Bevilja T3 Code behörighet för skärminspelning (och hjälpmedel för kontroll) i macOS Systeminställningar → Integritet och säkerhet och återanslut sedan.",
+  "eee51c2e7cbc80ec": "Kontrollera behörigheter igen",
+  "d985f6f9c1eb4b35": "Drivrutin för fjärrskärm är inte tillgänglig",
+  "874c5d63fba5600d": "Startar live-skärmström…",
+  "7f17d2cf84e7acdc": "Strömmar den här datorns skrivbord i högerpanelen med live-övertagande och exponerar computer_*-verktyg för agenter i fullt åtkomstläge. Avstängning stänger aktiva strömmar och stoppar drivrutinen direkt.",
+  "e3e89bbf88228a9e": "Fjärrskärm",
+  "21fc2e611c0043df": "beta fjärrskärm skrivbord computer use capture screencapturekit xvfb vnc styrning",
+  "f57a712006d129a6": "Åtkomst nekad",
+  "023e15e42057458e": "Behörighet krävs",
+  "b729c96a2b57f763": "Visa skrivbordsskärm",
+  "c901fa456844ed61": "Titta på liveströmmar från den här datorns skrivbordsskärm.",
+  "adbdf21193f4e11e": "Styr skrivbordsskärm",
+  "6b731f5be0204496": "Skicka mus- och tangentbordsinmatning till den här datorns skrivbord."
 }
