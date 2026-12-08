@@ -13477,16 +13477,12 @@
   "b871ee0fa3883270": "2000px",
   "ff76abc4460e9be7": "전체 해상도",
   "d54b1c23533a3a4c": "원본 크기",
-  "7a101aceb8045610": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], "개 실행 중"],
-        "other": [["count"], "개 실행 중"]
-      }
-    ]
-  ],
+  "7a101aceb8045610": [["count", "plural", { "other": [["count"], "개 실행 중"] }]],
+  "b7699bf8ae4569c3": [["count", "plural", { "other": [["count"], "개 실패"] }]],
+  "ecd4742fd5bd945b": [["count", "plural", { "other": ["완료 ", ["count"], "개"] }]],
+  "77b072c232cf7402": [["count", "plural", { "other": ["열린 PR ", ["count"], "개"] }]],
+  "96988fc7ca9833e8": "하위 스레드",
+  "88b97ddb88ae5054": [["count", "plural", { "other": ["답변 대기 ", ["count"], "개"] }]],
   "bbf04c5214fca9bb": "전달 방식",
   "cb6e80b32c4159b4": "대기열",
   "a49146194dd37d55": "현재 턴이 끝날 때까지 기다린 뒤 새 턴을 시작합니다.",
