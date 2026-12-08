@@ -1,3 +1,4 @@
+import { createThreadFleetAtom } from "@t3tools/client-runtime/state/thread-fleet";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -51,6 +52,10 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   snapshotAtom: threadEnvironment.snapshotAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
+});
+export const threadFleetAtom = createThreadFleetAtom({
+  catalogValueAtom: environmentCatalog.catalogValueAtom,
+  environmentThreadsAtom: environmentThreadShells.environmentThreadsAtom,
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,

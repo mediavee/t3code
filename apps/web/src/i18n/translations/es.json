@@ -23231,5 +23231,22 @@
   "616081cb601e0462": "Disponible en servidores Linux, donde los agentes se ejecutan en scopes de systemd.",
   "43b98c500199d405": "Restablecer el límite de memoria de los agentes al valor predeterminado",
   "7a0226b342756348": "Límite de memoria de los agentes",
-  "13f557014dd39a19": "memoria límite ram oom sin memoria cgroup systemd memorymax tmpdir temporal"
+  "13f557014dd39a19": "memoria límite ram oom sin memoria cgroup systemd memorymax tmpdir temporal",
+  "ecd4742fd5bd945b": [
+    ["count", "plural", { "one": [["count"], " terminado"], "other": [["count"], " terminados"] }]
+  ],
+  "77b072c232cf7402": [
+    ["count", "plural", { "one": [["count"], " PR abierta"], "other": [["count"], " PR abiertas"] }]
+  ],
+  "96988fc7ca9833e8": "Hilos hijos",
+  "88b97ddb88ae5054": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " espera una respuesta"],
+        "other": [["count"], " esperan una respuesta"]
+      }
+    ]
+  ]
 }
