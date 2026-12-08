@@ -19,6 +19,7 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -26,6 +27,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
@@ -246,5 +248,51 @@ describe("ProviderEventIngestor progress writes", () => {
           .pipe(Stream.runCollect);
         assert.deepEqual(replayed, stored);
       }).pipe(Effect.provide(layer)),
+  );
+});
+
+describe("ProviderEventIngestor OOM kills", () => {
+  it.effect.each([
+    [null, "Killed: out of memory."],
+    [8, "Killed: out of memory under the 8 GiB per-agent memory ceiling."],
+  ] as const)("names the memory ceiling an OOM-killed run ran under (%s GiB)", ([ceiling, message]) =>
+    Effect.gen(function* () {
+      yield* createThread;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const driver = ProviderDriverKind.make("acp");
+      const stored = yield* ingestor.ingestNormalized({
+        providerSessionId: yield* idAllocator.allocate.providerSession({
+          providerInstanceId: instanceId,
+          threadId,
+        }),
+        providerInstanceId: instanceId,
+        threadId,
+        event: {
+          type: "turn.terminal",
+          driver,
+          providerThreadId: idAllocator.derive.providerThread({ driver, nativeThreadId: "oom" }),
+          providerTurnId: idAllocator.derive.providerTurn({ driver, nativeTurnId: "oom" }),
+          runOrdinal: 1,
+          failureItemOrdinal: 1,
+          status: "failed",
+          failure: makeProviderFailure({ message: "Process exited with signal SIGKILL." }),
+          threadDisposition: "reusable",
+        },
+      });
+      const event = stored[0]?.event;
+      assert.deepEqual(
+        event?.type === "turn-item.updated" && event.payload.type === "error"
+          ? [event.payload.failure.message, event.payload.failure.code]
+          : undefined,
+        [message, "oom_kill"],
+      );
+    }).pipe(
+      Effect.provide(layer),
+      Effect.provideService(AgentScope, {
+        ...AgentScope.defaultValue(),
+        oomKilled: () => Effect.succeed({ memoryMaxGiB: ceiling }),
+      }),
+    ),
   );
 });

@@ -12512,6 +12512,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             model: turnInput.modelSelection.model,
             reasoningEffort:
               thoughtLevel?.type === "select" ? thoughtLevel.currentValue : undefined,
+            standingInstructions: turnInput.runtimePolicy.standingInstructions,
             runtimePolicy: turnInput.runtimePolicy,
             pullRequestLinking:
               sessionSetup === null ||

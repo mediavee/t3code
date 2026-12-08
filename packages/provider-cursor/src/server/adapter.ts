@@ -2975,6 +2975,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             reasoningEffort: cursorSdkReasoningEffort(
               cursorSdkModelSelection(turnInput.modelSelection, adapterOptions.getModels?.() ?? []),
             ),
+            standingInstructions: turnInput.runtimePolicy.standingInstructions,
             runtimePolicy: turnInput.runtimePolicy,
           });
           // Resend only on a new/compacted/rewound conversation or when the instructions change.

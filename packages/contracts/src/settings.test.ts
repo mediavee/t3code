@@ -19,6 +19,7 @@ import {
   resolveReportedProviderEnabled,
   ServerSettings,
   ServerSettingsPatch,
+  STANDING_INSTRUCTIONS_MAX_LENGTH,
   withIdleCompaction,
 } from "./settings.ts";
 
@@ -73,6 +74,23 @@ describe("storage cleanup settings", () => {
     ).toEqual({ storageCleanup: { worktreeKeepWhen: "tracked-changes" } });
     expect(() =>
       decodeServerSettingsPatch({ storageCleanup: { worktreeKeepWhen: "unknown" } }),
+    ).toThrow();
+  });
+});
+
+describe("ServerSettings standing instructions", () => {
+  it("bounds their length for every scope", () => {
+    const atLimit = "a".repeat(STANDING_INSTRUCTIONS_MAX_LENGTH);
+    expect(decodeServerSettingsPatch({ standingInstructions: atLimit }).standingInstructions).toBe(
+      atLimit,
+    );
+    expect(() => decodeServerSettingsPatch({ standingInstructions: `${atLimit}a` })).toThrow();
+    expect(() =>
+      decodeServerSettingsPatch({
+        projectSettingsOverrides: {
+          [ProjectId.make("project-1")]: { standingInstructions: `${atLimit}a` },
+        },
+      }),
     ).toThrow();
   });
 });
