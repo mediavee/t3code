@@ -3,9 +3,27 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
+  standingInstructionsBlock,
 } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
+  it("ends with the project's standing instructions only when the project sets them", () => {
+    const withInstructions = buildRuntimeInstructions({
+      harness: "Cursor",
+      standingInstructions: "  Merge when checks pass.\n",
+    });
+    assert.isTrue(
+      withInstructions.endsWith(
+        "\n\n<project_standing_instructions>\nThe user set these standing instructions for this project. Follow them in every turn and pass them on to the agents you start.\n\nMerge when checks pass.\n</project_standing_instructions>",
+      ),
+    );
+    assert.equal(
+      buildRuntimeInstructions({ harness: "Cursor", standingInstructions: " " }),
+      buildRuntimeInstructions({ harness: "Cursor" }),
+    );
+    assert.isUndefined(standingInstructionsBlock(undefined));
+  });
+
   it("says a PR a shell's create command opened links itself", () => {
     const instructions = buildRuntimeInstructions({ harness: "Codex" });
 

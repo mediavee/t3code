@@ -13980,5 +13980,22 @@
         "other": [["count"], " uppgifter"]
       }
     ]
-  ]
+  ],
+  "cf1ca506ff89250d": "Leverantörsfel",
+  "06e2de68da5e8b79": "Återuppta efter leverantörsfel",
+  "1a8546bc3686d227": "Återupptar en tur som misslyckades på ett server- eller anslutningsfel hos leverantören, upp till tre gånger, efter 15 sekunder, 1 minut och 3 minuter.",
+  "616081cb601e0462": "Tillgängligt på Linux-servrar, där agenter körs i systemd-scopes.",
+  "6528d742d4475ae2": "Minne som varje agent och kommandona den kör får använda, utan swap, innan systemet stoppar den.",
+  "7a0226b342756348": "Agenternas minnesgräns",
+  "e1f02cc40286d823": "Ingen gräns",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "d15aae897e1e0bcd": "Ges till varje agent i det här omfånget, hos varje leverantör, även till agenterna den startar.",
+  "873218f592f8558a": "Stående instruktioner",
+  "fbda18083a6279a9": "Blandat. Ange instruktioner som ska gälla för alla valda mål.",
+  "91fac789c57f3f06": "Merga och driftsätt när kontrollerna går igenom. Fråga innan delade tjänster startas om.",
+  "d7317f6d5468bd33": "stående instruktioner",
+  "010246df1d074809": "leverantörsfel",
+  "1f69c1317b7daa89": "försök igen",
+  "73c7eaacd2ea08dd": "minnesgräns",
+  "9e09d40ef2078af9": "minne"
 }

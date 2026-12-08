@@ -23315,5 +23315,29 @@
       }
     ]
   ],
-  "3a1689835035219c": "Alle fortsetzen"
+  "3a1689835035219c": "Alle fortsetzen",
+  "4b155ec368397cd9": "Implementierung",
+  "80eea8bf570080ab": "Review",
+  "c88e416e195a76ea": "Recherche",
+  "32f47ed89434ad8f": "Design",
+  "684733fba0a0e65b": "Rollenmodell nicht gespeichert",
+  "d15aae897e1e0bcd": "Wird jedem Agenten in diesem Bereich gegeben, bei jedem Anbieter, auch den Agenten, die er startet.",
+  "9fa9d2f78c8b7331": "Dauerhafte Anweisungen zurücksetzen",
+  "873218f592f8558a": "Dauerhafte Anweisungen",
+  "91fac789c57f3f06": "Mergen und deployen, wenn die Checks bestehen. Vor dem Neustart gemeinsamer Dienste fragen.",
+  "9b5aaf076dc5f160": [["role"], "-Modell"],
+  "4da7757a08cd48fc": "Delegierte Aufgaben mit dieser Rolle laufen hier, außer der Agent nennt einen Anbieter oder ein Modell. Aus übernimmt das Modell des Elternthreads.",
+  "388378f8fae07a5c": "Die ausgewählten Ziele verwenden unterschiedliche Rollenmodelle. Wähle eines zum Bearbeiten.",
+  "3eb540dee22bcf3d": ["Ein Modell für die Rolle ", ["role"], " verwenden"],
+  "31c7d032aa2eaeb4": "Modelle nach Rolle",
+  "451a3482c3f5f536": "Agent Richtlinie Regeln Berechtigungen Autonomie Prompt jeder Thread Subagenten",
+  "db2ad9431ce027a9": "Aufgabe delegieren Routing Review Recherche Design Test Implementierung Modell",
+  "e1f02cc40286d823": "Keine Obergrenze",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "e20f668de66a5b9c": "Agentenressourcen",
+  "6528d742d4475ae2": "Arbeitsspeicher, den jeder Agent und die von ihm gestarteten Befehle ohne Swap nutzen dürfen, bevor das System ihn beendet.",
+  "616081cb601e0462": "Verfügbar auf Linux-Servern, auf denen Agenten in systemd-Scopes laufen.",
+  "43b98c500199d405": "Speicherobergrenze für Agenten auf Standard zurücksetzen",
+  "7a0226b342756348": "Speicherobergrenze für Agenten",
+  "13f557014dd39a19": "Speicher Limit RAM OOM Speichermangel cgroup systemd memorymax tmpdir temporär"
 }
