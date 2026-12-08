@@ -308,6 +308,9 @@ export const make = Effect.gen(function* () {
       serverBrowser: true,
       peerLinks: true,
       threadGroups: true,
+      forkHub: {
+        machineLoadHistory: 1,
+      },
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,
