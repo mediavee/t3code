@@ -23422,5 +23422,7 @@
     "Saisissez un nombre entier de secondes de 1 à ",
     ["max"],
     ", ou laissez vide."
-  ]
+  ],
+  "f7b3543609c65620": "Détails supprimés après 14 jours dans les archives.",
+  "7d592f3346a6ad61": "Détails supprimés après 14 jours dans les archives."
 }

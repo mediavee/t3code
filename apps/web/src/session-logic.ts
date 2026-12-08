@@ -432,7 +432,11 @@ function projectedWorkEntry(
       return {
         ...common,
         label: title ?? resolve(msg({ context: "status of an agent reasoning" })`Thinking`),
-        ...(item.text ? { detail: item.text } : {}),
+        ...(item.text
+          ? { detail: item.text }
+          : item.detailsRemoved
+            ? { detail: resolve(msg("Details removed after 7 days in the archive.")) }
+            : {}),
       };
     case "command_execution":
       return {
