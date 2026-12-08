@@ -2838,8 +2838,6 @@
   "c3634a39f8c033a6": "Widerrufen",
   "fffe0c4762768026": "Alle zurücksetzen",
   "87fb3f6be3f8e816": ["Genehmigung für ", ["tool"], " widerrufen"],
-  "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
-  "a3fb8ed4e97fd182": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "35aeafc51ae40ad1": "Standard-Branch",
   "5dd232f61ab522d2": "Automatisch pullen",
   "6c4bb78722352f63": "Den Standard-Branch aktuell halten, wenn es keine lokalen Änderungen gibt.",
@@ -14450,6 +14448,8 @@
       }
     ]
   ],
+  "816e849866a6ba68": "Agenten-Credits aus Pull Requests entfernen",
+  "dac4ef5e7f25fa57": "Erkannte Agenten-Credits aus Pull-Request-Beschreibungen, die T3 schreibt oder verknüpft, sowie aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "bbf04c5214fca9bb": "Zustellung",
   "cb6e80b32c4159b4": "Einreihen",
   "a49146194dd37d55": "Wartet, bis die aktuelle Runde endet, und startet dann eine neue Runde.",

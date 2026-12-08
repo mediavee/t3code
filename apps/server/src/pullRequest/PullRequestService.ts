@@ -1,5 +1,6 @@
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 import { parseDiffFilePaths } from "@t3tools/source-control-core/server/diffFileRevisions";
+import { removeAgentCreditFooter } from "@t3tools/source-control-core/server/mergeMessage";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -324,6 +325,17 @@ export class PullRequestService extends Context.Service<
       input: PullRequestRef & { readonly check?: string },
     ) => Effect.Effect<ReadonlyArray<ProviderCheckRerun>, PullRequestError>;
     readonly update: (input: PullRequestUpdateInput) => Effect.Effect<void, PullRequestError>;
+    /** An agent's `body` without its credit footer when the project removes agent credits. */
+    readonly withoutAgentCredits: (input: {
+      readonly projectId: ProjectId;
+      readonly body: string;
+    }) => Effect.Effect<string>;
+    /**
+     * Once per server run, edits the credit footer out of a change request the forge account T3
+     * acts as opened, when its project removes agent credits. True when it edited; a read or
+     * edit the host refuses is logged, not failed.
+     */
+    readonly removeAgentCreditsFromBody: (input: PullRequestRef) => Effect.Effect<boolean>;
     readonly comment: (input: PullRequestCommentInput) => Effect.Effect<void, PullRequestError>;
     readonly updateComment: (
       input: PullRequestCommentUpdateInput,
@@ -422,6 +434,7 @@ interface WorkspaceProjects {
     string,
     { readonly kind: SourceControlProviderKind; readonly projectCount: number }
   >;
+  /** Checkouts to read each viewer from, by `viewerKey`. */
   readonly viewerRoots: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly refinedProjectIdsByHost: ReadonlyMap<string, ReadonlyArray<ProjectId>>;
   readonly projectIdsByRepoKey: ReadonlyMap<string, ReadonlyArray<ProjectId>>;
@@ -599,6 +612,10 @@ function toPullRequestErrorWith(
   };
 }
 
+/** A host, or one of its viewer scopes where the provider signs in per repository group. */
+const viewerKey = (host: string, scope: string | null) =>
+  scope === null ? host : `${host}\u0000${scope}`;
+
 function withRateLimitBackoff(
   api: PullRequestProviderApi,
   host: string,
@@ -669,6 +686,8 @@ function withRateLimitBackoff(
     ...(api.repositoryKey === undefined ? {} : { repositoryKey: api.repositoryKey }),
     ...(api.credentialScope === undefined ? {} : { credentialScope: api.credentialScope }),
     ...(api.servesHost === undefined ? {} : { servesHost: api.servesHost }),
+    ...(api.viewerScope === undefined ? {} : { viewerScope: api.viewerScope }),
+    ...(api.isAppViewer === undefined ? {} : { isAppViewer: api.isAppViewer }),
     ...(api.readsPublicHostWithoutCheckout === undefined
       ? {}
       : { readsPublicHostWithoutCheckout: api.readsPublicHostWithoutCheckout }),
@@ -1181,7 +1200,16 @@ const make = Effect.gen(function* () {
     (
       project.api.credentialScope?.({ host: project.host, repository: project.repository }) ??
       Effect.succeed("")
-    ).pipe(Effect.map((credentialScope) => ({ ...project, credentialScope })));
+    ).pipe(
+      Effect.map((scope) => {
+        // A provider whose account follows the repository owner splits each credential further.
+        const viewerScope = project.api.viewerScope?.(project.repository) ?? null;
+        return {
+          ...project,
+          credentialScope: viewerScope === null ? scope : `${scope}\u0000${viewerScope}`,
+        };
+      }),
+    );
 
   const readWorkspaceProjects = Effect.fn("PullRequestService.readWorkspaceProjects")(function* (
     filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host">,
@@ -1271,8 +1299,9 @@ const make = Effect.gen(function* () {
       const registered = yield* registry.get(kind);
       const api = registered?.servesHost?.(host) === false ? null : registered;
       if (api !== null) {
-        const roots = viewerRoots.get(host);
-        if (roots === undefined) viewerRoots.set(host, [project.workspaceRoot]);
+        const key = viewerKey(host, api.viewerScope?.(repository) ?? null);
+        const roots = viewerRoots.get(key);
+        if (roots === undefined) viewerRoots.set(key, [project.workspaceRoot]);
         else if (!roots.includes(project.workspaceRoot)) roots.push(project.workspaceRoot);
       }
       const repositoryKey = api?.repositoryKey?.({ canonicalKey: identity.canonicalKey }) ?? null;
@@ -1669,8 +1698,11 @@ const make = Effect.gen(function* () {
           );
           const { host, api, credentialScope: scope } = forAccount[0]!;
           // Include deduplicated checkouts too; one unreadable worktree must not mark the whole host signed out.
+          // Other scopes' checkouts would only retry a failing credential.
           const roots =
-            viewerRoots.get(host) ?? forAccount.map(({ project }) => project.workspaceRoot);
+            viewerRoots.get(
+              viewerKey(host, forAccount[0]!.api.viewerScope?.(forAccount[0]!.repository) ?? null),
+            ) ?? forAccount.map(({ project }) => project.workspaceRoot);
           // A scoped provider names the account of the repository it is asked about.
           const repository =
             scope === "" ? null : forAccount.map((project) => project.repository).toSorted()[0]!;
@@ -1707,6 +1739,41 @@ const make = Effect.gen(function* () {
         }),
       { concurrency: REPOSITORY_CONCURRENCY },
     );
+
+  // An app installation stands for no person, so its scopes read involvement as the host's one
+  // personal login across all its projects. With none, several, or a viewer that could not be
+  // read (it may be another person), the app keeps its own.
+  const personOnHost = (
+    host: string,
+    api: PullRequestProviderApi,
+    known: ReadonlyArray<ResolvedViewer>,
+    readsWholeHost: boolean,
+  ): Effect.Effect<string | undefined> => {
+    const people = (results: ReadonlyArray<ResolvedViewer>) => {
+      const found = new Map<string, string>();
+      for (const { viewer } of results.filter((result) => result.host === host)) {
+        if (viewer !== null && !api.isAppViewer?.(viewer)) found.set(viewer.toLowerCase(), viewer);
+      }
+      return [...found.values()];
+    };
+    const only = (results: ReadonlyArray<ResolvedViewer>) => {
+      const unread = results.some((result) => result.host === host && result.viewer === null);
+      const found = people(results);
+      return !unread && found.length === 1 ? found[0] : undefined;
+    };
+    if (
+      readsWholeHost ||
+      people(known).length > 1 ||
+      known.some((result) => result.host === host && result.viewer === null)
+    ) {
+      return Effect.succeed(only(known));
+    }
+    return listWorkspaceProjects({ host }).pipe(
+      Effect.flatMap(({ supported, viewerRoots }) => resolveViewers(supported, viewerRoots)),
+      Effect.map(only),
+      Effect.orElseSucceed(() => undefined),
+    );
+  };
 
   const matchesRowFilters = (
     item: ProviderChangeRequest,
@@ -1799,13 +1866,26 @@ const make = Effect.gen(function* () {
 
     const viewerResults = yield* resolveViewers(projects, viewerRoots);
     const viewerByAccount = new Map<string, string>();
-    // The first account read on each host, for a client that predates rows carrying their own
-    // viewer. Rows read as another account on the host name theirs.
     const viewers: Record<string, string> = {};
+    const readsWholeHost = input.projectId === undefined && input.projectIds === undefined;
+    const people = new Map<string, string | undefined>();
     for (const result of viewerResults) {
       if (result.viewer === null) continue;
-      viewerByAccount.set(credentialKey(result.host, result.scope), result.viewer);
-      viewers[result.host] ??= result.viewer;
+      const api = projects.find(({ host }) => host === result.host)!.api;
+      if (api.isAppViewer?.(result.viewer) && !people.has(result.host)) {
+        people.set(
+          result.host,
+          yield* personOnHost(result.host, api, viewerResults, readsWholeHost),
+        );
+      }
+      const viewer = api.isAppViewer?.(result.viewer)
+        ? (people.get(result.host) ?? result.viewer)
+        : result.viewer;
+      viewerByAccount.set(credentialKey(result.host, result.scope), viewer);
+      // Clients that predate per-row viewers read only this one; a person serves them best.
+      if (viewers[result.host] === undefined || api.isAppViewer?.(viewers[result.host]!)) {
+        viewers[result.host] = viewer;
+      }
     }
     const viewerFor = (project: SupportedProject): string | undefined =>
       viewerByAccount.get(credentialKey(project.host, project.credentialScope));
@@ -2897,6 +2977,71 @@ const make = Effect.gen(function* () {
         );
       }),
     );
+
+  const removesAgentCredits = (projectId: ProjectId) =>
+    serverSettings.getSettings.pipe(
+      Effect.map(
+        (settings) =>
+          resolveProjectSettings(settings, projectId).settings.removeAgentCreditsOnMerge,
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+
+  const withoutAgentCredits: PullRequestService["Service"]["withoutAgentCredits"] = (input) =>
+    removesAgentCredits(input.projectId).pipe(
+      Effect.map((removes) => (removes ? removeAgentCreditFooter(input.body) : input.body)),
+    );
+
+  // A cleaned body stays clean, so one look per change request and server run is enough.
+  const creditCleanupsAttempted = new Set<string>();
+
+  const removeAgentCreditsFromBody = Effect.fn("PullRequestService.removeAgentCreditsFromBody")(
+    function* (input: PullRequestRef) {
+      const project = yield* requireProject(input);
+      if (!(yield* removesAgentCredits(project.project.id))) return false;
+      const rewrite = project.api.updateChangeRequest;
+      if (project.api.capabilities.edit?.changeRequest !== true || rewrite === undefined) {
+        return false;
+      }
+      const key = `${project.project.id}\0${project.host}\0${project.repository.toLowerCase()}\0${input.number}`;
+      if (creditCleanupsAttempted.has(key)) return false;
+      const ref = {
+        cwd: project.project.workspaceRoot,
+        repository: project.repository,
+        host: project.host,
+        number: input.number,
+      };
+      const [changeRequest, viewer] = yield* Effect.all(
+        [
+          project.api.getChangeRequest(ref).pipe(Effect.mapError(toPullRequestError("detail"))),
+          viewerOf(project),
+        ],
+        { concurrency: 2 },
+      );
+      creditCleanupsAttempted.add(key);
+      // Only T3's own account's PRs: a teammate's or contributor's description is theirs.
+      if (viewer === null || changeRequest.author?.login.toLowerCase() !== viewer.toLowerCase()) {
+        return false;
+      }
+      const cleaned = removeAgentCreditFooter(changeRequest.body);
+      if (cleaned === changeRequest.body) return false;
+      yield* invalidatedByMutation((_: PullRequestRef) =>
+        rewrite({ ...ref, body: cleaned }).pipe(Effect.mapError(toPullRequestError("update"))),
+      )(input);
+      return true;
+    },
+    (effect, input) =>
+      effect.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("pull request agent credits not removed", {
+            projectId: input.projectId,
+            repository: input.repository,
+            number: input.number,
+            error,
+          }).pipe(Effect.as(false)),
+        ),
+      ),
+  );
 
   // Hosts let authors edit without reporting that permission; checking it would wrongly deny access.
   const update: PullRequestService["Service"]["update"] = (input) =>
@@ -5233,6 +5378,8 @@ const make = Effect.gen(function* () {
     checkLogs,
     rerunChecks,
     update: invalidatedByMutation(update),
+    withoutAgentCredits,
+    removeAgentCreditsFromBody,
     comment: invalidatedByMutation(comment),
     updateComment: invalidatedByMutation(updateComment),
     submitReview: invalidatedByMutation(submitReview),
