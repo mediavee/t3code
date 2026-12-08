@@ -445,11 +445,11 @@ jobs:
       - uses: ./.github/actions/setup-apt-mirrors
         if: inputs.platform == 'linux'
 
-      # The Linux archive ships libatomic.so.1 and points t3's RUNPATH at it.
-      - name: Install patchelf
+      # The Linux archive ships libatomic.so.1 (patchelf) and the native X11 desktop screen driver.
+      - name: Install Linux CLI native build libraries
         if: inputs.cli_archive && inputs.platform == 'linux'
         shell: bash
-        run: command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
+        run: sudo apt-get update && sudo apt-get install -y patchelf libx11-dev libxtst-dev libjpeg-dev
 
       - name: Build CLI archive
         id: build_cli
@@ -515,7 +515,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          sudo apt-get install -y libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libx11-dev libxtst-dev libjpeg-dev
           if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
               sudo apt-get install -y imagemagick
           fi

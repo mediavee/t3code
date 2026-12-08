@@ -22,6 +22,8 @@ import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
+import * as DesktopDriver from "../desktopScreen/DesktopDriver.ts";
+import * as DesktopScreenService from "../desktopScreen/DesktopScreenService.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
@@ -205,6 +207,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   EnvironmentThemeService.layer,
   HomeWidgets.layer,
   HostResources.layer,
+  DesktopScreenService.layer.pipe(Layer.provide(DesktopDriver.layerSubprocess)),
   ProjectStore.layer,
   ProjectionStoreV2.layer,
   PendingSettleScripts.layer,
