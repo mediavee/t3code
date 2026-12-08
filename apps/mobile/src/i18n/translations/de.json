@@ -13946,5 +13946,22 @@
   "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "a6accb76b7718260": "Anderer Rechner",
   "8885c9d62a51634b": [["title"], ", delegiert von ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"]}]]
+  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"]}]],
+  "cf1ca506ff89250d": "Anbieterfehler",
+  "06e2de68da5e8b79": "Nach Anbieterfehlern fortsetzen",
+  "1a8546bc3686d227": "Setzt einen Turn, der an einem Server- oder Verbindungsfehler des Anbieters gescheitert ist, bis zu dreimal fort: nach 15 Sekunden, 1 Minute und 3 Minuten.",
+  "616081cb601e0462": "Verfügbar auf Linux-Servern, auf denen Agenten in systemd-Scopes laufen.",
+  "6528d742d4475ae2": "Arbeitsspeicher, den jeder Agent und die von ihm gestarteten Befehle ohne Swap nutzen dürfen, bevor das System ihn beendet.",
+  "7a0226b342756348": "Speicherobergrenze für Agenten",
+  "e1f02cc40286d823": "Keine Obergrenze",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "d15aae897e1e0bcd": "Wird jedem Agenten in diesem Bereich gegeben, bei jedem Anbieter, auch den Agenten, die er startet.",
+  "873218f592f8558a": "Dauerhafte Anweisungen",
+  "fbda18083a6279a9": "Gemischt. Gib Anweisungen ein, die für alle ausgewählten Ziele gelten.",
+  "91fac789c57f3f06": "Mergen und deployen, wenn die Checks bestehen. Vor dem Neustart gemeinsamer Dienste fragen.",
+  "d7317f6d5468bd33": "dauerhafte Anweisungen",
+  "010246df1d074809": "Anbieterfehler",
+  "1f69c1317b7daa89": "erneut versuchen",
+  "73c7eaacd2ea08dd": "Speicherobergrenze",
+  "9e09d40ef2078af9": "Speicher"
 }
