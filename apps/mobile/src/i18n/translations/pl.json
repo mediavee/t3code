@@ -2957,8 +2957,6 @@
   "c3634a39f8c033a6": "Cofnij zgodę",
   "fffe0c4762768026": "Resetuj wszystkie",
   "87fb3f6be3f8e816": ["Cofnij zgodę na użycie ", ["tool"]],
-  "e2c145d54ad3df58": "Usuwaj informacje o autorstwie agentów przy scalaniu",
-  "a3fb8ed4e97fd182": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów.",
   "35aeafc51ae40ad1": "Domyślna gałąź",
   "5dd232f61ab522d2": "Automatycznie pulluj",
   "6c4bb78722352f63": "Utrzymuj domyślną gałąź na bieżąco, gdy nie ma lokalnych zmian.",
@@ -15275,9 +15273,9 @@
       "count",
       "plural",
       {
-        "one": [["count"], " działa"],
         "few": [["count"], " działają"],
         "many": [["count"], " działa"],
+        "one": [["count"], " działa"],
         "other": [["count"], " działa"]
       }
     ]
@@ -15331,6 +15329,8 @@
       }
     ]
   ],
+  "816e849866a6ba68": "Usuń wkład agentów z pull requestów",
+  "dac4ef5e7f25fa57": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "bbf04c5214fca9bb": "Dostarczanie",
   "cb6e80b32c4159b4": "Kolejkuj",
   "a49146194dd37d55": "Czeka na zakończenie bieżącej tury, a potem rozpoczyna nową turę.",

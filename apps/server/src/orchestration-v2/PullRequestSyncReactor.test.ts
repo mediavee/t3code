@@ -229,6 +229,7 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
   const shellSnapshotReads = yield* Ref.make(0);
   const syncCommands = yield* Ref.make<ReadonlyArray<SyncCommand>>([]);
   const linkCommands = yield* Ref.make<ReadonlyArray<LinkCommand>>([]);
+  const creditCleanups = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
   const reopenCommands = yield* Queue.unbounded<ChecksReopenCommand>();
   const summaryCalls = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
   const stackCalls = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
@@ -315,6 +316,8 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
       summary,
       stack,
       invalidate: options.invalidate ?? (() => Effect.void),
+      removeAgentCreditsFromBody: (ref) =>
+        Ref.update(creditCleanups, (calls) => [...calls, ref]).pipe(Effect.as(true)),
       subscribeStateChanges: Effect.succeed(Stream.fromQueue(stateChanges)),
     }),
     gitManagerTestLayer(),
@@ -333,6 +336,7 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
     shellSnapshotReads,
     syncCommands,
     linkCommands,
+    creditCleanups,
     reopenCommands,
     summaryCalls,
     stackCalls,
@@ -1163,6 +1167,46 @@ describe("PullRequestSyncReactor", () => {
           [124, 124],
         );
         assert.strictEqual(links[0]!.commandId, links[1]!.commandId);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
+  it.effect("cleans a created PR's credit footer once linked, unless the thread listed it", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse(NOW));
+      const fixture = yield* makeHarness({
+        threads: [
+          ...mergingThreads(),
+          makeThread("first"),
+          makeThread("listed", { pullRequests: [makeLink(125)] }),
+        ],
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* startAndSweep(fixture);
+        const opened = (thread: string, number: number) =>
+          commandRan(
+            ThreadId.make(thread),
+            "gh pr create --fill",
+            `https://github.com/owner/repository/pull/${number}`,
+          );
+        const links = yield* linksFrom(fixture, reactor, [
+          opened("first", 124),
+          opened("listed", 125),
+        ]);
+
+        assert.deepStrictEqual(
+          links.map((command) => command.number),
+          [124, 125],
+        );
+        assert.deepStrictEqual(yield* Ref.get(fixture.creditCleanups), [
+          {
+            projectId: PROJECT_ID,
+            host: "github.com",
+            repository: "owner/repository",
+            number: 124,
+          },
+        ]);
       }).pipe(Effect.provide(fixture.layer));
     }),
   );

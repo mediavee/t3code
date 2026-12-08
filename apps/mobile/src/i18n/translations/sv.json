@@ -2830,8 +2830,6 @@
   "c3634a39f8c033a6": "Återkalla",
   "fffe0c4762768026": "Återställ alla",
   "87fb3f6be3f8e816": ["Återkalla godkännandet för ", ["tool"]],
-  "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
-  "a3fb8ed4e97fd182": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "35aeafc51ae40ad1": "Standardgren",
   "5dd232f61ab522d2": "Pulla automatiskt",
   "6c4bb78722352f63": "Håll standardgrenen aktuell när det inte finns några lokala ändringar.",
@@ -14057,6 +14055,8 @@
       { "one": [["count"], " väntar på svar"], "other": [["count"], " väntar på svar"] }
     ]
   ],
+  "816e849866a6ba68": "Ta bort agentmedförfattare från pull requests",
+  "dac4ef5e7f25fa57": "Ta bort igenkända agentrader för medförfattare från beskrivningar av pull requests som T3 skriver eller länkar och från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "bbf04c5214fca9bb": "Leverans",
   "cb6e80b32c4159b4": "Köa",
   "a49146194dd37d55": "Väntar tills den aktuella omgången är klar och startar sedan en ny omgång.",
