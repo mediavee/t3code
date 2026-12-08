@@ -13716,5 +13716,22 @@
   "cf60d69dc03bf548": "This route changed or was removed while pairing.",
   "a6accb76b7718260": "Other machine",
   "8885c9d62a51634b": [["title"], ", delegated from ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]]
+  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]],
+  "cf1ca506ff89250d": "Provider errors",
+  "06e2de68da5e8b79": "Resume after provider errors",
+  "1a8546bc3686d227": "Resume a turn that failed on a provider server or connection error, up to three times, after 15 seconds, 1 minute and 3 minutes.",
+  "616081cb601e0462": "Available on Linux servers, where agents run in systemd scopes.",
+  "6528d742d4475ae2": "Memory each agent and the commands it runs can use, without swap, before the system stops it.",
+  "7a0226b342756348": "Agent memory ceiling",
+  "e1f02cc40286d823": "No ceiling",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "d15aae897e1e0bcd": "Given to every agent in this scope, on every provider, including the agents they start.",
+  "873218f592f8558a": "Standing instructions",
+  "fbda18083a6279a9": "Mixed. Enter instructions to apply to all selected targets.",
+  "91fac789c57f3f06": "Merge and deploy when checks pass. Ask before restarting shared services.",
+  "d7317f6d5468bd33": "standing instructions",
+  "010246df1d074809": "provider errors",
+  "1f69c1317b7daa89": "retry",
+  "73c7eaacd2ea08dd": "memory ceiling",
+  "9e09d40ef2078af9": "memory"
 }
