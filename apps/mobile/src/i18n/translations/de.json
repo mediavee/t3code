@@ -14014,5 +14014,13 @@
     ]
   ],
   "816e849866a6ba68": "Agenten-Credits aus Pull Requests entfernen",
-  "dac4ef5e7f25fa57": "Erkannte Agenten-Credits aus Pull-Request-Beschreibungen, die T3 schreibt oder verknüpft, sowie aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits."
+  "dac4ef5e7f25fa57": "Erkannte Agenten-Credits aus Pull-Request-Beschreibungen, die T3 schreibt oder verknüpft, sowie aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
+  "8c3bf46c20fd8bba": "Geheimnisse in der Werkzeugausgabe",
+  "b35f3e01cce70c76": "Zurücksetzen",
+  "9782a145ba2ac2c1": "Maskierung von Geheimnissen in der Werkzeugausgabe auf Standard zurücksetzen",
+  "457aae52546ea010": "Geheimnisse in der Werkzeugausgabe maskieren",
+  "f9b575deb23fa4d1": "Ersetzt Geheimnisse, die T3 kennt, private Schlüssel und Passwörter in URLs in der gespeicherten und angezeigten Befehls- und Werkzeugausgabe durch [redacted].",
+  "5df30bd321698c5f": "Geheimnisse",
+  "48322eba90d3a030": "maskieren",
+  "c481aa84ba4d7bc6": "schwärzen"
 }
