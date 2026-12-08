@@ -910,14 +910,25 @@ export function StorageCleanupSections() {
     targets.some(
       (target) => target.settings.storageCleanup.logsAfterDays !== settings.logsAfterDays,
     );
+  const archiveSettledMixed =
+    targets.length > 1 &&
+    targets.some(
+      (target) =>
+        target.settings.storageCleanup.archiveSettledAfterDays !== settings.archiveSettledAfterDays,
+    );
   const settledArtifactsStatus = useDebouncedValue(`${targetIdsKey}:${artifactsMixed}`, 300);
   const settledLogsStatus = useDebouncedValue(`${targetIdsKey}:${logsMixed}`, 300);
+  const settledArchiveStatus = useDebouncedValue(`${targetIdsKey}:${archiveSettledMixed}`, 300);
   const artifactsStatus =
     targets.length > 1 && settledArtifactsStatus === `${targetIdsKey}:true`
       ? gt`Mixed across selected machines`
       : undefined;
   const logsStatus =
     targets.length > 1 && settledLogsStatus === `${targetIdsKey}:true`
+      ? gt`Mixed across selected machines`
+      : undefined;
+  const archiveSettledStatus =
+    targets.length > 1 && settledArchiveStatus === `${targetIdsKey}:true`
       ? gt`Mixed across selected machines`
       : undefined;
   if (scope.kind === "project" || scope.kind === "checkout") return null;
@@ -976,6 +987,24 @@ export function StorageCleanupSections() {
                 label={gt`Delete old rotated logs`}
                 value={settings.logsAfterDays}
                 onChange={(logsAfterDays, onFailed) => update({ logsAfterDays }, { onFailed })}
+              />
+            }
+          />
+        </AnimatedHeight>
+        <AnimatedHeight>
+          <SettingsRow
+            title={gt`Archive settled threads`}
+            status={archiveSettledStatus}
+            managedPaths={["storageCleanup.archiveSettledAfterDays"]}
+            description={gt`Automatically archive settled threads after this many days of inactivity. Archived threads trim verbose tool details after 7 days while keeping messages.`}
+            serverScoped
+            control={
+              <RetentionControl
+                label={gt`Archive settled threads`}
+                value={settings.archiveSettledAfterDays}
+                onChange={(archiveSettledAfterDays, onFailed) =>
+                  update({ archiveSettledAfterDays }, { onFailed })
+                }
               />
             }
           />
