@@ -47,6 +47,7 @@ import {
   OrchestrationV2TurnItemStatus,
 } from "./orchestrationV2.ts";
 import {
+  isKeptOptionEntry,
   ProviderOptionSelection,
   ProviderOptionSelections,
   ProviderOptionSelectionValue,
@@ -103,6 +104,18 @@ const rejectingUnknownKeys = <Fields extends Schema.Struct.Fields>(
   );
 };
 
+/**
+ * The record form's entries the shared options coercion would drop (a blank id, or a value that is
+ * not a non-empty string or a boolean), refused so an agent never runs settings it did not ask for.
+ */
+const droppedOptionsRefusal = (options: unknown) => {
+  if (typeof options !== "object" || options === null || Array.isArray(options)) return undefined;
+  const dropped = Object.entries(options).filter(([id, value]) => !isKeptOptionEntry(id, value));
+  if (dropped.length === 0) return undefined;
+  const named = dropped.map(([id]) => JSON.stringify(id.slice(0, 64))).join(", ");
+  return `Option${dropped.length === 1 ? "" : "s"} ${named} in modelSelection.options need${dropped.length === 1 ? "s" : ""} a non-empty id and a non-empty string or boolean value.`;
+};
+
 // OpenCode 1.15 serializes nested MCP union objects as JSON strings; decode that form at the boundary.
 const OrchestratorMcpScheduleFromJsonString = Schema.fromJsonString(
   ScheduledTaskUpsertSchedule,
@@ -154,14 +167,15 @@ export const OrchestratorMcpModelSelection = Schema.Any.check(
   Schema.makeFilter(() => true, { toJsonSchema: () => OrchestratorMcpModelSelectionJsonSchema }),
 ).pipe(Schema.decodeTo(ModelSelection, SchemaTransformation.passthrough({ strict: false })));
 
-const LAUNCH_MODEL_SELECTION_KEYS = ["provider", "instanceId", "model", "options"];
+const LAUNCH_MODEL_SELECTION_KEYS = Object.keys(ModelSelection.from.fields);
 
-/** `OrchestratorMcpModelSelection` that refuses unknown keys instead of dropping them. */
+/** `OrchestratorMcpModelSelection`, refusing what its lenient decoding would drop. */
 export const OrchestratorMcpLaunchModelSelection = Schema.Any.check(
   Schema.makeFilter(
     (value) =>
       Predicate.isObject(value)
-        ? unknownKeysRefusal("modelSelection", LAUNCH_MODEL_SELECTION_KEYS, value)
+        ? (unknownKeysRefusal("modelSelection", LAUNCH_MODEL_SELECTION_KEYS, value) ??
+          droppedOptionsRefusal(value.options))
         : undefined,
     { toJsonSchema: () => OrchestratorMcpModelSelectionJsonSchema },
   ),
@@ -299,6 +313,14 @@ const OrchestratorMcpExecutedModel = Schema.NullOr(Schema.String).annotate({
     "Model the provider reported running, or null when unavailable. Can differ from the requested `model`.",
 });
 
+/** Absent unless the child's provider lacks the mode it asked for or inherited. */
+export const OrchestratorMcpRuntimeModeSteppedDown = Schema.optional(
+  Schema.Struct({ asked: RuntimeMode, applied: RuntimeMode }).annotate({
+    description:
+      "Its provider lacks the `asked` mode, so it runs at `applied` and may ask for approvals.",
+  }),
+);
+
 export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   taskId: NodeId,
   /** Null for a task that runs in a linked environment; see `remoteChild`. */
@@ -333,12 +355,14 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   pendingApproval: Schema.NullOr(
     Schema.Struct({ requestId: RuntimeRequestId, kind: ProviderRequestKind, runId: RunId }),
   ).annotate({
-    description: "Oldest pending approval, or null. Ends a wait. Grants no approval rights.",
+    description:
+      "Oldest pending approval, or null. Ends a wait. Answer it via `t3_pending_request` on `childThreadId` within your own modes, or the user does.",
   }),
   waitTimedOut: Schema.Boolean.annotate({
     description: "True only on the timed-out wait call. The child keeps running.",
   }),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
+  runtimeModeSteppedDown: OrchestratorMcpRuntimeModeSteppedDown,
 });
 export type OrchestratorMcpDelegateTaskResult = typeof OrchestratorMcpDelegateTaskResult.Type;
 
@@ -363,7 +387,7 @@ export type OrchestratorMcpTaskCancelResult = typeof OrchestratorMcpTaskCancelRe
 export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   prompt: Schema.optional(OrchestratorMcpPrompt),
   title: Schema.optional(OrchestratorMcpTitle),
-  target: Schema.optional(OrchestratorMcpTarget),
+  target: Schema.optional(OrchestratorMcpDelegateTarget),
   runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
 });
@@ -396,6 +420,7 @@ export const OrchestratorMcpCreatedThread = Schema.Struct({
   creationSource: OrchestrationV2CreationSource,
   providerInstanceId: ProviderInstanceId,
   model: Schema.String,
+  runtimeModeSteppedDown: OrchestratorMcpRuntimeModeSteppedDown,
 });
 export type OrchestratorMcpCreatedThread = typeof OrchestratorMcpCreatedThread.Type;
 
@@ -660,6 +685,12 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
         "JSON Schema for a result the turn must return as data, read back as `output` from `t3_thread_wait`. Never steers.",
     }),
   ),
+  expireOnTurnEnd: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "For a correction to the running turn: steer only. If that turn ends before reading it, drop it (`delivery:'dropped'`) instead of starting a new turn.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
@@ -671,7 +702,7 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   runId: RunId,
   taskId: Schema.optional(NodeId),
   status: OrchestrationV2RunStatus,
-  delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
+  delivery: Schema.Literals(["started", "queued", "steered", "restarted", "dropped"]),
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 
@@ -694,6 +725,13 @@ export const OrchestratorMcpThreadWaitInput = Schema.Struct({
         "Also wait for the `output` the run was asked for, which a later turn may submit.",
     }),
   ),
+  /** A linked environment's follower of a task asks for this; older peers ignore it. */
+  untilPendingRequestsChangeFrom: Schema.optional(
+    Schema.Array(RuntimeRequestId).annotate({
+      description:
+        "Linked environments only: also end, unsettled, once the pending request ids differ from these.",
+    }),
+  ),
 });
 export type OrchestratorMcpThreadWaitInput = typeof OrchestratorMcpThreadWaitInput.Type;
 
@@ -707,6 +745,22 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */
   output: Schema.optional(Schema.Json),
+  /** A message for the caller arrived before the run finished; `waitingMessages` wait unread. */
+  interruptedByIncomingMessage: Schema.optional(Schema.Literal(true)),
+  waitingMessages: Schema.optional(NonNegativeInt),
+  /** With `untilPendingRequestsChangeFrom`: the thread's pending questions and approvals. */
+  pendingRequests: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        requestId: RuntimeRequestId,
+        kind: Schema.Union([ProviderRequestKind, Schema.Literal("user_input")]),
+        /** The task keeps working while it waits for this answer. */
+        answeredByMessage: Schema.Boolean,
+        prompt: Schema.optional(Schema.String),
+        reason: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 

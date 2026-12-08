@@ -76,7 +76,7 @@ import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import { liveThreadShell } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
-import { resolveRuntimeMode } from "./delegatedTaskModes.ts";
+import { resolveRuntimeMode, runtimeModeSteppedDown } from "./delegatedTaskModes.ts";
 import type { ProjectionRecordFilter } from "../orchestration-v2/ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -115,7 +115,11 @@ describe("OrchestratorMcpService", () => {
         ],
       } as unknown as OrchestrationV2ThreadProjection;
       const childProjection = {
-        thread: { id: childThreadId, title: "Child" },
+        thread: {
+          id: childThreadId,
+          lineage: { relationshipToParent: "subagent" },
+          title: "Child",
+        },
         runs: [
           {
             id: childRunId,
@@ -294,7 +298,11 @@ describe("OrchestratorMcpService", () => {
         ],
       } as unknown as OrchestrationV2ThreadProjection;
       const childProjection = {
-        thread: { id: childThreadId, title: "Child" },
+        thread: {
+          id: childThreadId,
+          lineage: { relationshipToParent: "subagent" },
+          title: "Child",
+        },
         runs: [
           {
             id: cutRunId,
@@ -461,7 +469,11 @@ describe("OrchestratorMcpService", () => {
       // The mock ignores run filters, so every report is loaded whichever runs are asked for.
       const childProjection = () =>
         ({
-          thread: { id: childThreadId, title: "Child task" },
+          thread: {
+            id: childThreadId,
+            lineage: { relationshipToParent: "subagent" },
+            title: "Child task",
+          },
           runs,
           contextTransfers: [],
           messages: reports.map(([ordinal, text]) => ({
@@ -569,8 +581,8 @@ describe("OrchestratorMcpService", () => {
         ({
           thread: {
             id: childThreadId,
+            lineage: { relationshipToParent: "subagent" },
             title: "Child task",
-            forkedFrom: { type: "node", nodeId: taskId },
           },
           runs: [childRun()],
           contextTransfers: [],
@@ -704,7 +716,11 @@ describe("OrchestratorMcpService", () => {
           }) as unknown as OrchestrationV2ThreadProjection;
         // A finished run whose binding to the follow-up was lost.
         const childProjection = {
-          thread: { id: childThreadId, title: "Child" },
+          thread: {
+            id: childThreadId,
+            lineage: { relationshipToParent: "subagent" },
+            title: "Child",
+          },
           runs:
             childState === "no runs"
               ? []
@@ -813,7 +829,11 @@ describe("OrchestratorMcpService", () => {
         ],
       } as unknown as OrchestrationV2ThreadProjection;
       const childProjection = {
-        thread: { id: childThreadId, title: "Child" },
+        thread: {
+          id: childThreadId,
+          lineage: { relationshipToParent: "subagent" },
+          title: "Child",
+        },
         runs: [{ id: childRunId, status: "running" }],
         contextTransfers: [],
         messages: [],
@@ -907,7 +927,11 @@ describe("OrchestratorMcpService", () => {
         ],
       } as unknown as OrchestrationV2ThreadProjection;
       const childProjection = {
-        thread: { id: childThreadId, title: "Child" },
+        thread: {
+          id: childThreadId,
+          lineage: { relationshipToParent: "subagent" },
+          title: "Child",
+        },
         runs: [{ id: childRunId, status: "running" }],
         contextTransfers: [],
         messages: [],
@@ -1028,7 +1052,11 @@ describe("OrchestratorMcpService", () => {
         [
           childThreadId,
           {
-            thread: { id: childThreadId, title: "Child" },
+            thread: {
+              id: childThreadId,
+              lineage: { relationshipToParent: "subagent" },
+              title: "Child",
+            },
             runs: [{ id: RunId.make("run:mcp-cancel-grandchild-child"), status: "running" }],
             contextTransfers: [],
             messages: [],
@@ -1306,7 +1334,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     }) as unknown as OrchestrationV2ThreadProjection;
 
   const childProjection = {
-    thread: { id: childThreadId, title: "Child" },
+    thread: { id: childThreadId, lineage: { relationshipToParent: "subagent" }, title: "Child" },
     runs: [],
     contextTransfers: [],
     messages: [],
@@ -4341,6 +4369,10 @@ describe("OrchestratorMcpService provider resolution", () => {
       Effect.gen(function* () {
         assert.equal(yield* resolveRuntimeMode("full-access", "inherit", muse), "full-access");
         assert.equal(yield* resolveRuntimeMode("auto", undefined, muse), "approval-required");
+        assert.deepEqual(runtimeModeSteppedDown("auto", undefined, "approval-required"), {
+          runtimeModeSteppedDown: { asked: "auto", applied: "approval-required" },
+        });
+        assert.deepEqual(runtimeModeSteppedDown("auto", "inherit", "auto"), {});
       }),
     );
   });

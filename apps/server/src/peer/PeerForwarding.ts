@@ -246,6 +246,32 @@ const make = Effect.gen(function* () {
       },
     );
 
+  // An agent's wait ends when a message reaches it, and its messages arrive here, not where the
+  // waited thread runs. Followers of delegated tasks call waitForThread and never race this.
+  const agentWait = (
+    scope: Scope,
+    environmentId: EnvironmentId,
+    input: OrchestratorMcpThreadWaitInput,
+  ) => {
+    const forwarded = waitForThread(scope, environmentId, input);
+    if (scope.thread === undefined) return forwarded;
+    const incoming = threads.awaitIncomingMessage(scope.thread.threadId).pipe(
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+      ),
+      Effect.map((waitingMessages): OrchestratorMcpThreadWaitResult => ({
+        threadId: input.threadId,
+        runId: input.runId ?? null,
+        status: "running",
+        timedOut: false,
+        interruptedByIncomingMessage: true,
+        waitingMessages,
+      })),
+    );
+    return Effect.raceFirst(forwarded, incoming);
+  };
+
   // While a policy turns links off, agents start nothing over them. Tasks already running there
   // keep following through readThread, waitForThread and interruptThread, so they still finish.
   const requireEnabled =
@@ -270,11 +296,10 @@ const make = Effect.gen(function* () {
       Tool.Success<typeof tool>,
       OrchestratorMcpFailure
     > = tool.name === "t3_thread_wait"
-      ? (waitForThread(
-          scope,
-          environmentId,
-          params as OrchestratorMcpThreadWaitInput,
-        ) as Effect.Effect<Tool.Success<typeof tool>, OrchestratorMcpFailure>)
+      ? (agentWait(scope, environmentId, params as OrchestratorMcpThreadWaitInput) as Effect.Effect<
+          Tool.Success<typeof tool>,
+          OrchestratorMcpFailure
+        >)
       : newest === undefined
         ? forwardTool(params)
         : readNewestOrRetry(forwardTool, newest, params);
