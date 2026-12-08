@@ -6,6 +6,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as Migrator from "effect/sql/Migrator";
 
 import { BUILD_MIGRATION_HEAD } from "./Migrations.ts";
+import { withoutForkLedgerRows } from "./Migrations/ForkIndexes.ts";
 
 // Creating a new database can discard committed pages in a previous database's WAL.
 export function missingDatabaseError(databasePath: string) {
@@ -52,10 +53,13 @@ export function recordedMigrations(
       )
       .get();
     if (hasTable === undefined) return [];
-    return db
-      .prepare("SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id")
-      .all()
-      .map((row) => ({ id: Number(row.migration_id), name: String(row.name) }));
+    // Startup removes the fork's old ledger rows, so they do not count as this database's history.
+    return withoutForkLedgerRows(
+      db
+        .prepare("SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id")
+        .all()
+        .map((row) => ({ id: Number(row.migration_id), name: String(row.name) })),
+    );
   } catch {
     return null;
   } finally {
