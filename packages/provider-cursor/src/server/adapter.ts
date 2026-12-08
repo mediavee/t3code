@@ -3072,6 +3072,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             harness: "Cursor",
             model: turnInput.modelSelection.model,
             standingInstructions: turnInput.runtimePolicy.standingInstructions,
+            botContext: turnInput.runtimePolicy.botContext,
             runtimePolicy: turnInput.runtimePolicy,
           });
           // Resend only on a new/compacted/rewound conversation or when the instructions change.

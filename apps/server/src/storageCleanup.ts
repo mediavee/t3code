@@ -44,6 +44,8 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { parse as parseYaml } from "yaml";
 
+import { readProtectedBotMainThreadIds } from "./bots/botRuntimeRead.ts";
+import * as ForkHubDatabase from "./forkHub/ForkHubDatabase.ts";
 import * as ServerConfig from "./config.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
@@ -2151,6 +2153,10 @@ const make = Effect.gen(function* () {
       WHERE enabled = 1 AND thread_id IS NOT NULL
     `.pipe(NodeSqliteClient.readOnly);
     const scheduledIds = new Set(scheduled.map((row) => row.threadId));
+    const forkHubDb = yield* Effect.serviceOption(ForkHubDatabase.ForkHubDatabase);
+    const botMainThreadIds = Option.isSome(forkHubDb)
+      ? yield* readProtectedBotMainThreadIds(forkHubDb.value)
+      : new Set<ThreadId>();
     const openTerminals = new Set(
       (yield* terminals.listMetadata)
         .filter((terminal) => terminal.status === "starting" || terminal.status === "running")
@@ -2160,7 +2166,12 @@ const make = Effect.gen(function* () {
     for (const thread of snapshot.threads) {
       if (thread.archivedAt !== null || thread.deletedAt !== null) continue;
       if (thread.pinnedAt != null || thread.settledOverride === "active") continue;
-      if (scheduledIds.has(thread.id) || openTerminals.has(thread.id)) continue;
+      if (
+        scheduledIds.has(thread.id) ||
+        botMainThreadIds.has(thread.id) ||
+        openTerminals.has(thread.id)
+      )
+        continue;
       if (pendingSettleScripts.has(thread.id)) continue;
       if ((thread.pendingGuestMessageCount ?? 0) > 0) continue;
       if (isSnoozed(thread, now) || !threadIdle(thread, now, serverSettings)) continue;

@@ -1,5 +1,6 @@
 import {
   AgentToolsListError,
+  BotOperationError,
   GitCommandError,
   OrchestrationDispatchCommandError,
 } from "@t3tools/contracts";
@@ -161,6 +162,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
+import * as BotService from "./bots/BotService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -2043,6 +2045,19 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+      const botsOption = yield* Effect.serviceOption(BotService.BotService);
+      const requireBots = (
+        operation: string,
+      ): Effect.Effect<BotService.BotServiceShape, BotOperationError> =>
+        Effect.fromOption(botsOption).pipe(
+          Effect.mapError(
+            () =>
+              new BotOperationError({
+                operation,
+                detail: "Bots service is not available on this server.",
+              }),
+          ),
+        );
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3199,6 +3214,77 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.getWebhookDelivery(input)),
           ),
+        [WS_METHODS.botsSubscribe]: (_input) =>
+          Stream.unwrap(requireBots("bots.subscribe").pipe(Effect.map((bots) => bots.subscribe()))),
+        [WS_METHODS.botsList]: (_input) =>
+          requireBots("bots.list").pipe(Effect.flatMap((bots) => bots.list())),
+        [WS_METHODS.botsGet]: (input) =>
+          requireBots("bots.get").pipe(Effect.flatMap((bots) => bots.get(input.botId))),
+        [WS_METHODS.botsCreate]: (input) =>
+          requireBots("bots.create").pipe(Effect.flatMap((bots) => bots.create(input))),
+        [WS_METHODS.botsUpdate]: (input) =>
+          requireBots("bots.update").pipe(Effect.flatMap((bots) => bots.update(input))),
+        [WS_METHODS.botsSetArchived]: (input) =>
+          requireBots("bots.setArchived").pipe(Effect.flatMap((bots) => bots.setArchived(input))),
+        [WS_METHODS.botsDelete]: (input) =>
+          requireBots("bots.delete").pipe(
+            Effect.flatMap((bots) => bots.delete(input.botId)),
+            Effect.map((deleted) => ({ deleted })),
+          ),
+        [WS_METHODS.botsEnsureMainThread]: (input) =>
+          requireBots("bots.ensureMainThread").pipe(
+            Effect.flatMap((bots) => bots.ensureMainThread(input.botId)),
+          ),
+        [WS_METHODS.botsListDocuments]: (input) =>
+          requireBots("bots.listDocuments").pipe(
+            Effect.flatMap((bots) => bots.listDocuments(input.botId)),
+          ),
+        [WS_METHODS.botsReadDocument]: (input) =>
+          requireBots("bots.readDocument").pipe(Effect.flatMap((bots) => bots.readDocument(input))),
+        [WS_METHODS.botsWriteDocument]: (input) =>
+          requireBots("bots.writeDocument").pipe(
+            Effect.flatMap((bots) => bots.writeDocument(input, "user")),
+          ),
+        [WS_METHODS.botsRevertDocument]: (input) =>
+          requireBots("bots.revertDocument").pipe(
+            Effect.flatMap((bots) => bots.revertDocument(input)),
+          ),
+        [WS_METHODS.botsDeleteDocument]: (input) =>
+          requireBots("bots.deleteDocument").pipe(
+            Effect.flatMap((bots) => bots.deleteDocument(input)),
+            Effect.map((deleted) => ({ deleted })),
+          ),
+        [WS_METHODS.botsSearchMemory]: (input) =>
+          requireBots("bots.searchMemory").pipe(Effect.flatMap((bots) => bots.searchMemory(input))),
+        [WS_METHODS.botsListRoutines]: (input) =>
+          requireBots("bots.listRoutines").pipe(
+            Effect.flatMap((bots) => bots.listRoutines(input.botId)),
+          ),
+        [WS_METHODS.botsUpsertRoutine]: (input) =>
+          requireBots("bots.upsertRoutine").pipe(
+            Effect.flatMap((bots) => bots.upsertRoutine(input)),
+          ),
+        [WS_METHODS.botsToggleRoutine]: (input) =>
+          requireBots("bots.toggleRoutine").pipe(
+            Effect.flatMap((bots) => bots.toggleRoutine(input)),
+          ),
+        [WS_METHODS.botsDeleteRoutine]: (input) =>
+          requireBots("bots.deleteRoutine").pipe(
+            Effect.flatMap((bots) => bots.deleteRoutine(input.routineId)),
+            Effect.map((deleted) => ({ deleted })),
+          ),
+        [WS_METHODS.botsRunPlaybook]: (input) =>
+          requireBots("bots.runPlaybook").pipe(Effect.flatMap((bots) => bots.runPlaybook(input))),
+        [WS_METHODS.botsRunRoutineNow]: (input) =>
+          requireBots("bots.runRoutineNow").pipe(
+            Effect.flatMap((bots) => bots.runRoutineNow(input.routineId)),
+          ),
+        [WS_METHODS.botsDispatchMessage]: (input) =>
+          requireBots("bots.dispatchMessage").pipe(
+            Effect.flatMap((bots) => bots.dispatchMessage(input)),
+          ),
+        [WS_METHODS.botsListTemplates]: (_input) =>
+          requireBots("bots.listTemplates").pipe(Effect.flatMap((bots) => bots.listTemplates())),
         [WS_METHODS.serverProbe]: (_input) =>
           Effect.map(DateTime.now, (now) => ({ serverTime: DateTime.formatIso(now) })),
         [WS_METHODS.serverGetConfig]: (_input) =>

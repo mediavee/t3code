@@ -25,6 +25,7 @@ export function buildRuntimeInstructions(runtime: {
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
   readonly standingInstructions?: string | undefined;
+  readonly botContext?: string | undefined;
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace"> | undefined;
 }): string {
@@ -49,6 +50,7 @@ export function buildRuntimeInstructions(runtime: {
     linked + feedback,
     workspace === "" ? undefined : workspace,
     standingInstructionsBlock(runtime.standingInstructions),
+    runtime.botContext?.trim() ? runtime.botContext.trim() : undefined,
   ]
     .filter((part) => part !== undefined)
     .join("\n\n");

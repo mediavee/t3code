@@ -68,7 +68,19 @@ export function buildCodexAdditionalContext(
 export function buildCodexStandingInstructionsContext(
   text: string | undefined,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
-  const block = standingInstructionsBlock(text);
+  return chunkCodexContext("t3_project_instructions", standingInstructionsBlock(text));
+}
+
+export function buildCodexBotContext(
+  botContext: string | undefined,
+): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+  return chunkCodexContext("t3_bot_context", botContext?.trim() || undefined);
+}
+
+function chunkCodexContext(
+  prefix: string,
+  block: string | undefined,
+): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   if (block === undefined) return {};
   const encoder = new TextEncoder();
   const chunks: Array<string> = [];
@@ -87,7 +99,7 @@ export function buildCodexStandingInstructionsContext(
   chunks.push(chunk);
   return Object.fromEntries(
     chunks.map((value, index) => [
-      `t3_project_instructions_${String(index + 1).padStart(2, "0")}`,
+      `${prefix}_${String(index + 1).padStart(2, "0")}`,
       { kind: "application" as const, value },
     ]),
   );

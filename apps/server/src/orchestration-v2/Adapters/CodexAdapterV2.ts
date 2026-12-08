@@ -131,6 +131,7 @@ import { ServerConfig } from "../../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
   buildCodexAdditionalContext,
+  buildCodexBotContext,
   buildCodexStandingInstructionsContext,
 } from "../../provider/CodexDeveloperInstructions.ts";
 import {
@@ -1027,6 +1028,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     const standingContext = buildCodexStandingInstructionsContext(
       input.runtimePolicy.standingInstructions,
     );
+    const botContext = buildCodexBotContext(input.runtimePolicy.botContext);
     // Its own entry, so the folder list reaches the model without T3 Code's MCP tools too.
     const workspaceInstructions = buildWorkspaceInstructions(input.runtimePolicy);
     const workspaceContext =
@@ -1037,9 +1039,10 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       t3Context === undefined &&
       workspaceContext === undefined &&
       Object.keys(standingContext).length === 0 &&
+      Object.keys(botContext).length === 0 &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...standingContext, ...appContext };
+        : { ...t3Context, ...workspaceContext, ...standingContext, ...botContext, ...appContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,

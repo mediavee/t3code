@@ -89,6 +89,20 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsCreate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsUpdate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsSetArchived]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsEnsureMainThread]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsWriteDocument]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRevertDocument]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDeleteDocument]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsUpsertRoutine]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsToggleRoutine]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDeleteRoutine]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRunPlaybook]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsRunRoutineNow]: AuthOrchestrationOperateScope,
+  [WS_METHODS.botsDispatchMessage]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,
@@ -133,7 +147,7 @@ export function clientRpcRequiredScopes(
   }
   // A gate runs its command as the server user, so setting or removing one needs what a terminal does.
   if (
-    method === WS_METHODS.scheduledTasksUpsert &&
+    (method === WS_METHODS.scheduledTasksUpsert || method === WS_METHODS.botsUpsertRoutine) &&
     typeof input === "object" &&
     input !== null &&
     "gate" in input &&
