@@ -13,7 +13,9 @@ import type {
 } from "../../sidebarProjectGrouping";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import {
+  gateFromDraft,
   matchesScheduledTaskScope,
+  pickScheduledTaskModel,
   scheduleFromDraft,
   taskToDraft,
 } from "./scheduledTasksSettings.logic";
@@ -129,6 +131,21 @@ describe("fixed-time scheduled tasks", () => {
   });
 });
 
+describe("scheduled task gate", () => {
+  const gate = { command: "./new-nightly.sh", cwd: "scripts", timeoutMs: 60_000 };
+
+  it("sends a gate only when the form changed it", () => {
+    const draft = taskToDraft({ ...legacyTask, gate });
+    expect(gateFromDraft(draft)).toBeUndefined();
+    expect(gateFromDraft({ ...draft, gateTimeoutSeconds: "" })).toEqual({
+      command: gate.command,
+      cwd: gate.cwd,
+    });
+    expect(gateFromDraft({ ...draft, gateCommand: "  " })).toBeNull();
+    expect(gateFromDraft(taskToDraft(legacyTask))).toBeUndefined();
+  });
+});
+
 describe("one-time scheduled tasks", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -214,5 +231,44 @@ describe("webhook scheduled tasks", () => {
         filters: [{ id: "f1", path: "body.action", op: "in", value: " , " }],
       }),
     ).toBeNull();
+  });
+});
+
+describe("scheduled task model defaults", () => {
+  const instanceId = ProviderInstanceId.make("codex");
+
+  it("keeps on a model change only the options the new model accepts", () => {
+    const current = {
+      instanceId,
+      model: "first-model",
+      options: [
+        { id: "reasoning", value: "high" },
+        { id: "fastMode", value: true },
+        { id: "contextWindow", value: "1m" },
+      ],
+    };
+    const descriptors = [
+      {
+        id: "reasoning",
+        label: "Reasoning",
+        type: "select",
+        options: [
+          { id: "low", label: "Low" },
+          { id: "high", label: "High" },
+        ],
+      },
+      {
+        id: "contextWindow",
+        label: "Context",
+        type: "select",
+        options: [{ id: "200k", label: "200k" }],
+      },
+    ] as const;
+    expect(pickScheduledTaskModel(current, instanceId, "project-model", descriptors)).toEqual({
+      instanceId,
+      model: "project-model",
+      options: [{ id: "reasoning", value: "high" }],
+    });
+    expect(pickScheduledTaskModel(current, instanceId, "first-model", [])).toBe(current);
   });
 });
