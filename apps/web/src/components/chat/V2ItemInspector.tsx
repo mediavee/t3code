@@ -371,7 +371,8 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
     (props.source === undefined
       ? environmentStreamsOutput
       : props.source.commandOutput !== undefined) &&
-    props.projectedItem.item.type === "command_execution";
+    props.projectedItem.item.type === "command_execution" &&
+    props.projectedItem.item.detailsRemoved !== true;
   const fetched = useFetchedTurnItem(
     props.projectedItem,
     props.environmentId,
@@ -392,6 +393,11 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       className={cn("space-y-2 text-xs", item.type === "command_execution" && "pt-1")}
       data-v2-item-inspector={item.type}
     >
+      {item.detailsRemoved ? (
+        <div className="text-muted-foreground italic">
+          <T>Details removed after 7 days in the archive.</T>
+        </div>
+      ) : null}
       {item.type === "reasoning" && (item.text || outputState.pending || outputState.error) ? (
         <div className="space-y-1.5">
           {item.text ? (
@@ -456,7 +462,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               {filePaths.filePath}
             </div>
           ) : null}
-          {showFileChangeCounts || props.onOpenToolDiff ? (
+          {showFileChangeCounts || (props.onOpenToolDiff && !item.detailsRemoved) ? (
             <div className="flex items-center gap-2">
               {showFileChangeCounts ? (
                 <span
@@ -471,7 +477,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                   </span>
                 </span>
               ) : null}
-              {props.onOpenToolDiff ? (
+              {props.onOpenToolDiff && !item.detailsRemoved ? (
                 <Button
                   size="xs"
                   variant="outline"

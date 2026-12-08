@@ -2,6 +2,7 @@
 import * as NodeFSP from "node:fs/promises";
 import {
   CheckpointScopeId,
+  CommandId,
   GitCommandError,
   OrchestrationV2AppThreadJson,
   OrchestrationV2ProviderSessionJson,
@@ -57,7 +58,8 @@ import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointServi
 import { providerThreadLogPath } from "./provider/EventNdjsonLogger.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
-import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
+import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
+import { isSnoozed, threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/usageLimitRecovery.ts";
 import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
 import {
@@ -367,6 +369,7 @@ const make = Effect.gen(function* () {
   const settingsService = yield* Settings.ServerSettingsService;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const engine = yield* Orchestrator.OrchestratorV2;
+  const threadManagement = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const sql = yield* SqlClient.SqlClient;
@@ -1472,6 +1475,7 @@ const make = Effect.gen(function* () {
     now: number,
     entries: StorageCleanupReportEntry[],
     trigger: StorageCleanupReport["trigger"],
+    getThreadsSnapshot: () => ReturnType<typeof readThreads>,
   ) {
     if (!anyWorktreePolicy(serverSettings, worktreeCleanupEnabled))
       return { waiting: false, kept: [] };
@@ -1678,7 +1682,7 @@ const make = Effect.gen(function* () {
                 ),
               ),
     );
-    const snapshot = yield* readThreads();
+    const snapshot = yield* getThreadsSnapshot();
     const threadsById = new Map(snapshot.threads.map((thread) => [thread.id, thread]));
     const projectsById = new Map(snapshot.projects.map((entry) => [entry.id, entry]));
     // Failures are cached too, so one broken repository costs one fetch per sweep.
@@ -2534,25 +2538,86 @@ const make = Effect.gen(function* () {
     return ordered.reduceRight((locked, id) => threadCommands.withLock(id, locked), effect);
   };
 
-  // A deleted thread's base provider log is never rotated, so only its tombstone marks it as expired.
-  const deletedThreadProviderLogs = Effect.fn("StorageCleanup.deletedThreadProviderLogs")(
+  // A deleted or archived thread's base provider log is never rotated, so only its lifecycle state marks it as expired.
+  const expiredThreadProviderLogs = Effect.fn("StorageCleanup.expiredThreadProviderLogs")(
     function* (logsRoot: string) {
-      const rows = yield* sql<Owner & { deleted: number }>`
-        SELECT thread_id AS "threadId", deleted_at IS NOT NULL AS deleted,
-          CASE WHEN deleted_at IS NOT NULL AND json_valid(payload_json)
+      const rows = yield* sql<Owner & { expired: number }>`
+        SELECT thread_id AS "threadId", (deleted_at IS NOT NULL OR archived_at IS NOT NULL) AS expired,
+          CASE WHEN (deleted_at IS NOT NULL OR archived_at IS NOT NULL) AND json_valid(payload_json)
             THEN json_extract(payload_json, '$.lineage.parentThreadId') END AS "parentThreadId"
         FROM orchestration_v2_projection_threads
       `.pipe(NodeSqliteClient.readOnly);
       const relative = (threadId: string) =>
         path.relative(logsRoot, providerThreadLogPath(config.providerEventLogPath, threadId));
       // Thread ids that normalize to the same file name keep it while any of them is live.
-      const live = new Set(rows.filter((row) => !row.deleted).map((row) => relative(row.threadId)));
+      const live = new Set(rows.filter((row) => !row.expired).map((row) => relative(row.threadId)));
       return Map.groupBy(
-        rows.filter((row) => row.deleted && !live.has(relative(row.threadId))),
+        rows.filter((row) => row.expired && !live.has(relative(row.threadId))),
         (row) => relative(row.threadId),
       );
     },
   );
+
+  const archiveSettledThreads = Effect.fn("StorageCleanup.archiveSettledThreads")(function* (
+    serverSettings: ServerSettings,
+    now: number,
+    getThreadsSnapshot: () => ReturnType<typeof readThreads>,
+  ) {
+    const days = serverSettings.storageCleanup.archiveSettledAfterDays;
+    if (days === null) return 0;
+    const cutoff = now - days * DAY_MS;
+    const snapshot = yield* getThreadsSnapshot();
+    const byId = new Map(snapshot.threads.map((thread) => [thread.id, thread]));
+    const scheduled = yield* sql<{ threadId: string }>`
+      SELECT thread_id AS "threadId" FROM scheduled_tasks
+      WHERE enabled = 1 AND thread_id IS NOT NULL
+    `.pipe(NodeSqliteClient.readOnly);
+    const scheduledIds = new Set(scheduled.map((row) => row.threadId));
+    const openTerminals = new Set(
+      (yield* terminals.listMetadata)
+        .filter((terminal) => terminal.status === "starting" || terminal.status === "running")
+        .map((terminal) => terminal.threadId),
+    );
+    let archived = 0;
+    for (const thread of snapshot.threads) {
+      if (thread.archivedAt !== null || thread.deletedAt !== null) continue;
+      if (thread.pinnedAt != null || thread.settledOverride === "active") continue;
+      if (scheduledIds.has(thread.id) || openTerminals.has(thread.id)) continue;
+      if (pendingSettleScripts.has(thread.id)) continue;
+      if ((thread.pendingGuestMessageCount ?? 0) > 0) continue;
+      if (isSnoozed(thread, now) || !threadIdle(thread, now, serverSettings)) continue;
+      const parent =
+        thread.lineage.parentThreadId == null ? undefined : byId.get(thread.lineage.parentThreadId);
+      const settledAnchor =
+        thread.settledAt !== null
+          ? DateTime.toEpochMillis(thread.settledAt)
+          : thread.lineage.relationshipToParent === "subagent" && parent?.archivedAt != null
+            ? DateTime.toEpochMillis(parent.archivedAt)
+            : null;
+      if (settledAnchor === null) continue;
+      if (Math.max(settledAnchor, storageCleanupActivityAt(thread)) > cutoff) continue;
+      const didArchive = yield* threadManagement
+        .dispatch({
+          type: "thread.archive",
+          commandId: CommandId.make(`server:auto-archive:${thread.id}:${now}`),
+          threadId: thread.id,
+        })
+        .pipe(
+          Effect.as(true),
+          Effect.catch((cause) =>
+            Effect.logWarning("storage cleanup could not auto-archive settled thread", {
+              threadId: thread.id,
+              cause,
+            }).pipe(Effect.as(false)),
+          ),
+        );
+      if (didArchive) archived++;
+    }
+    if (archived > 0) {
+      yield* Effect.logInfo("Auto-archived settled threads", { archived, afterDays: days });
+    }
+    return archived;
+  });
 
   const cleanFiles = Effect.fn("StorageCleanup.cleanFiles")(function* (
     root: string,
@@ -2562,7 +2627,7 @@ const make = Effect.gen(function* () {
     removed: { files: number; bytes: number },
   ) {
     if (days === null || !(yield* fs.exists(root))) return removed;
-    const deletedThreadLogs = rotatedLogs ? yield* deletedThreadProviderLogs(root) : undefined;
+    const expiredThreadLogs = rotatedLogs ? yield* expiredThreadProviderLogs(root) : undefined;
     const expiredLogs: string[] = [];
     const logOwners = new Map<ThreadId, Owner>();
     // A symlinked parent (a linked T3 home) is fine; a symlinked folder is not.
@@ -2589,7 +2654,7 @@ const make = Effect.gen(function* () {
       for (const { name, type } of yield* fs.readDirectoryEntries(directory)) {
         const target = path.join(directory, name);
         if (!inside(realRoot, target)) continue;
-        const owners = deletedThreadLogs?.get(path.relative(realRoot, target));
+        const owners = expiredThreadLogs?.get(path.relative(realRoot, target));
         const eligibleFile =
           !rotatedLogs || /\.(?:log|ndjson)\.\d+$/.test(name) || owners !== undefined;
         if (type === "SymbolicLink" || (type === "File" && !eligibleFile)) continue;
@@ -2611,7 +2676,7 @@ const make = Effect.gen(function* () {
       yield* withOwnerLocks(
         [...logOwners.values()],
         Effect.gen(function* () {
-          const current = yield* deletedThreadProviderLogs(root);
+          const current = yield* expiredThreadProviderLogs(root);
           for (const target of expiredLogs) {
             // Leave newly colliding owners for the next sweep unless we locked them all.
             const owners = current.get(path.relative(realRoot, target));
@@ -2946,10 +3011,20 @@ const make = Effect.gen(function* () {
         }),
       ),
     );
-    yield* cleanThreadTemp(now).pipe(
-      Effect.catch((cause) => Effect.logWarning("thread temp cleanup failed", { cause })),
-    );
-    const deletedWorktrees = yield* cleanWorktrees(serverSettings, now, entries, trigger).pipe(
+    let cachedThreads: Effect.Success<ReturnType<typeof readThreads>> | undefined;
+    const getThreadsSnapshot = (): ReturnType<typeof readThreads> =>
+      cachedThreads !== undefined
+        ? Effect.succeed(cachedThreads)
+        : readThreads().pipe(
+            Effect.tap((snapshot) => Effect.sync(() => (cachedThreads = snapshot))),
+          );
+    const deletedWorktrees = yield* cleanWorktrees(
+      serverSettings,
+      now,
+      entries,
+      trigger,
+      getThreadsSnapshot,
+    ).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           entries.push({
@@ -2967,6 +3042,12 @@ const make = Effect.gen(function* () {
           return { waiting: true, kept: [] };
         }),
       ),
+    );
+    yield* archiveSettledThreads(serverSettings, now, getThreadsSnapshot).pipe(
+      Effect.catch((cause) => Effect.logWarning("settled thread auto-archive failed", { cause })),
+    );
+    yield* cleanThreadTemp(now).pipe(
+      Effect.catch((cause) => Effect.logWarning("thread temp cleanup failed", { cause })),
     );
     deletedWorktreeWaits = deletedWorktrees.waiting;
     keptDeletedWorktrees = deletedWorktrees.kept;

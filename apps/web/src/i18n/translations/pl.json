@@ -25203,7 +25203,7 @@
     " nie może tworzyć kodów parowania."
   ],
   "906ff163a619191c": "Użyj zamiast tego kodu parowania",
-  "fd57ce952a2aa416": "opcjonalne",
+  "fd57ce952a2aa416": "opcjonalnie",
   "0b8a08c66b13b39d": "Działa w powłoce jako użytkownik tego serwera przed każdym zaplanowanym przebiegiem. Kod 0 uruchamia przebieg z wynikiem polecenia; kod 78 lub taki sam wynik jak przy ostatnim uruchomionym przebiegu go pomija; każdy inny powoduje niepowodzenie.",
   "c3743c38279ca06a": "Tylko urządzenie z dostępem do terminala może zmienić bramkę.",
   "ab19ec0df105a9fb": "Folder bramki",
@@ -25220,6 +25220,8 @@
   "f18d845916365680": "Nieprawidłowa bramka",
   "59b791df7e6b9722": "Zadanie webhooka nie może mieć polecenia bramki.",
   "9e10b1a25bb734ec": ["Wpisz pełne sekundy od 1 do ", ["max"], " albo zostaw puste."],
+  "f7b3543609c65620": "Szczegóły usuwane po 14 dniach w archiwum.",
+  "7d592f3346a6ad61": "Szczegóły usuwane po 14 dniach w archiwum.",
   "22061727f95c9104": "Skrypt warunku",
   "b751a2090c6d9411": "Uruchamia się przed każdym zaplanowanym uruchomieniem. Agent startuje tylko, gdy skrypt zakończy się kodem 0.",
   "f80e32a081fb3147": "Cofnij dokończenie",
