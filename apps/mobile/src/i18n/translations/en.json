@@ -13690,8 +13690,32 @@
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
   "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
   "a6accb76b7718260": "Other machine",
-  "8885c9d62a51634b": [["title"], ", delegated from ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " task"], "other": [["count"], " tasks"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegated from ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task"],
+        "other": [["count"], " tasks"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task"],
+        "other": [["count"], " tasks"]
+      }
+    ]
+  ],
   "cf1ca506ff89250d": "Provider errors",
   "06e2de68da5e8b79": "Resume after provider errors",
   "1a8546bc3686d227": "Resume a turn that failed on a provider server or connection error, up to three times, after 15 seconds, 1 minute and 3 minutes.",
@@ -13769,5 +13793,11 @@
   "f9b575deb23fa4d1": "Replace secrets T3 knows, private keys and passwords in URLs with [redacted] in the command and tool output it stores and shows.",
   "5df30bd321698c5f": "secrets",
   "48322eba90d3a030": "mask",
-  "c481aa84ba4d7bc6": "redact"
+  "c481aa84ba4d7bc6": "redact",
+  "e3e89bbf88228a9e": "Remote screen",
+  "152975b7c99b8214": "Stream a machine's desktop with live control takeover and expose computer_* tools to agents in full-access mode. Turning it off closes active screen streams immediately.",
+  "b729c96a2b57f763": "View desktop screen",
+  "c901fa456844ed61": "Watch live desktop screen streams from this machine.",
+  "adbdf21193f4e11e": "Control desktop screen",
+  "6b731f5be0204496": "Send mouse and keyboard input to this machine's desktop."
 }

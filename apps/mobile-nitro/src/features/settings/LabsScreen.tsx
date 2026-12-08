@@ -27,7 +27,8 @@ interface LabsEnvironment {
 type MachineBetaSetting =
   | "linkedEnvironmentsEnabled"
   | "fastWorktreeCheckout"
-  | "threadGroupsEnabled";
+  | "threadGroupsEnabled"
+  | "desktopScreenEnabled";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly mode: AgentFeedbackMode;
@@ -80,6 +81,9 @@ export function LabsScreen() {
   );
   const fastCheckout = environments.filter(
     (entry) => entry.config.environment.capabilities.fastWorktreeCheckout === true,
+  );
+  const desktopScreen = environments.filter(
+    (entry) => entry.config.environment.capabilities.desktopScreen === true,
   );
   const feedback = environments.filter(
     (entry) => entry.config.environment.capabilities.agentFeedback === true,
@@ -139,6 +143,25 @@ export function LabsScreen() {
           ))}
         </GroupedSection>
       )}
+      {desktopScreen.length === 0 ? null : (
+        <GroupedSection
+          key="desktop-screen"
+          title={m(msg`Beta: ${{ feature: m(msg("Remote screen")) }}`)}
+          footer={m(
+            msg(
+              "Stream a machine's desktop with live control takeover and expose computer_* tools to agents in full-access mode. Turning it off closes active screen streams immediately.",
+            ),
+          )}
+        >
+          {desktopScreen.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="desktopScreenEnabled"
+            />
+          ))}
+        </GroupedSection>
+      )}
       {fastCheckout.length === 0 ? null : (
         <GroupedSection
           key="checkout"
@@ -174,7 +197,12 @@ export function LabsScreen() {
           )}
         </Note>
       )}
-      {peerLinks.length + threadGroups.length + fastCheckout.length + feedback.length === 0 ? (
+      {peerLinks.length +
+        threadGroups.length +
+        desktopScreen.length +
+        fastCheckout.length +
+        feedback.length ===
+      0 ? (
         <Note key="empty">{m(msg("Connect an environment to try its betas."))}</Note>
       ) : null}
     </SettingsPage>

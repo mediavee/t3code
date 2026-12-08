@@ -13943,8 +13943,32 @@
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
   "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "a6accb76b7718260": "Anderer Rechner",
-  "8885c9d62a51634b": [["title"], ", delegiert von ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ],
   "cf1ca506ff89250d": "Anbieterfehler",
   "06e2de68da5e8b79": "Nach Anbieterfehlern fortsetzen",
   "1a8546bc3686d227": "Setzt einen Turn, der an einem Server- oder Verbindungsfehler des Anbieters gescheitert ist, bis zu dreimal fort: nach 15 Sekunden, 1 Minute und 3 Minuten.",
@@ -14022,5 +14046,11 @@
   "f9b575deb23fa4d1": "Ersetzt Geheimnisse, die T3 kennt, private Schlüssel und Passwörter in URLs in der gespeicherten und angezeigten Befehls- und Werkzeugausgabe durch [redacted].",
   "5df30bd321698c5f": "Geheimnisse",
   "48322eba90d3a030": "maskieren",
-  "c481aa84ba4d7bc6": "schwärzen"
+  "c481aa84ba4d7bc6": "schwärzen",
+  "e3e89bbf88228a9e": "Remote-Bildschirm",
+  "152975b7c99b8214": "Streame den Desktop eines Geräts mit Live-Übernahme und stelle Agenten im Vollzugriff computer_*-Tools bereit. Beim Ausschalten werden aktive Streams sofort geschlossen.",
+  "b729c96a2b57f763": "Desktop-Bildschirm ansehen",
+  "c901fa456844ed61": "Live-Streams des Desktop-Bildschirms dieses Rechners ansehen.",
+  "adbdf21193f4e11e": "Desktop-Bildschirm steuern",
+  "6b731f5be0204496": "Maus- und Tastatureingaben an den Desktop dieses Rechners senden."
 }

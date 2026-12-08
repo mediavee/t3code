@@ -38,6 +38,8 @@ export const AuthPreviewOperateScope = "preview:operate" as const;
 export const AuthDiagnosticsReadScope = "diagnostics:read" as const;
 export const AuthTerminalReadScope = "terminal:read" as const;
 export const AuthTerminalOperateScope = "terminal:operate" as const;
+export const AuthDesktopViewScope = "desktop:view" as const;
+export const AuthDesktopOperateScope = "desktop:operate" as const;
 export const AuthSourceControlWriteScope = "source-control:write" as const;
 export const AuthFilesystemReadScope = "filesystem:read" as const;
 export const AuthFilesystemWriteScope = "filesystem:write" as const;
@@ -58,6 +60,8 @@ export const AuthEnvironmentScope = Schema.Literals([
   AuthDiagnosticsReadScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
+  AuthDesktopViewScope,
+  AuthDesktopOperateScope,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
   AuthReviewWriteScope,
@@ -110,6 +114,8 @@ const legacyParents: Partial<Record<AuthEnvironmentScope, AuthEnvironmentScope>>
   [AuthSourceControlWriteScope]: AuthOrchestrationOperateScope,
   [AuthFilesystemWriteScope]: AuthOrchestrationOperateScope,
   [AuthTerminalReadScope]: AuthTerminalOperateScope,
+  [AuthDesktopViewScope]: AuthTerminalOperateScope,
+  [AuthDesktopOperateScope]: AuthTerminalOperateScope,
 };
 
 /** Keep permission denials decodable by clients with the original scope enum. */
@@ -163,6 +169,8 @@ export const AuthStandardClientScopes = [
   AuthDiagnosticsReadScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
+  AuthDesktopViewScope,
+  AuthDesktopOperateScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
