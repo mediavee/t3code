@@ -13,6 +13,7 @@ import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { classifyThreadForBoard } from "@t3tools/client-runtime/state/board-lanes";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
@@ -433,6 +434,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const handleDeleteThread = props.onDeleteThread;
   const handleUnsettleThread = props.onUnsettleThread;
   const [noticeClearance, setNoticeClearance] = useState(0);
+  const [needsYouOnly, setNeedsYouOnly] = useState(false);
   const [settledVisibleCount, setSettledVisibleCount] = useState(
     THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
   );
@@ -490,6 +492,32 @@ export function HomeScreen(props: HomeScreenProps) {
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
+  const needsYouThreads = props.threads.filter((thread) => {
+    if (thread.deletedAt !== null || thread.lineage.sideChat === true) return false;
+    return (
+      classifyThreadForBoard({
+        ref: { environmentId: thread.environmentId, threadId: thread.id },
+        projectId: thread.projectId,
+        title: thread.title,
+        updatedAt: thread.updatedAt,
+        createdAt: thread.createdAt,
+        archivedAt: thread.archivedAt,
+        settledOverride: thread.settledOverride,
+        hasPendingApprovals: thread.hasPendingApprovals,
+        hasPendingUserInput: thread.hasPendingUserInput,
+        pendingSubagentRequest: thread.pendingSubagentRequest,
+        pendingGuestMessageCount: thread.pendingGuestMessageCount,
+        runtime: thread.runtime,
+        blockedOnThreadWait: thread.blockedOnThreadWait,
+        connectionPhase: thread.connectionPhase,
+        remoteWorking: thread.remoteWorking,
+        pendingBackgroundTasks: thread.pendingBackgroundTasks,
+        latestRun: thread.latestRun,
+        lastVisitedAt: thread.lastVisitedAt,
+      }).lane === "needs_you"
+    );
+  });
+  const effectiveThreads = needsYouOnly ? needsYouThreads : props.threads;
   const {
     layout: threadListV2Layout,
     items: threadListV2Items,
@@ -497,7 +525,7 @@ export function HomeScreen(props: HomeScreenProps) {
     olderSettledShelf,
     toggleDelegatedGroup,
   } = useThreadListV2({
-    threads: props.threads,
+    threads: effectiveThreads,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
@@ -931,6 +959,9 @@ export function HomeScreen(props: HomeScreenProps) {
           selectedProjectKey={props.selectedProjectKey}
           onEnvironmentChange={props.onEnvironmentChange}
           onProjectChange={props.onProjectChange}
+          needsYouCount={needsYouThreads.length}
+          needsYouOnly={needsYouOnly}
+          onToggleNeedsYou={() => setNeedsYouOnly((value) => !value)}
           selectionActive={selectionMode}
           onToggleSelectionMode={
             visibleThreads.length > 0 || selectionMode

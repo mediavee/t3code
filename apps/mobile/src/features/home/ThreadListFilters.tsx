@@ -17,6 +17,9 @@ export function ThreadListFilters(props: {
   readonly selectedProjectKey: string | null;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
+  readonly needsYouCount?: number;
+  readonly needsYouOnly?: boolean;
+  readonly onToggleNeedsYou?: () => void;
   readonly selectionActive?: boolean;
   readonly onToggleSelectionMode?: () => void;
   /** List padding the scroller bleeds through so pills start where row content does. */
@@ -37,6 +40,21 @@ export function ThreadListFilters(props: {
       style={{ marginHorizontal: -props.gutter, overflow: "visible" }}
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10, gap: 8 }}
     >
+      {props.onToggleNeedsYou && ((props.needsYouCount ?? 0) > 0 || props.needsYouOnly === true) ? (
+        <Chip
+          label={
+            (props.needsYouCount ?? 0) > 1
+              ? gt`Needs you ${{ count: props.needsYouCount ?? 0 }}`
+              : gt`Needs you`
+          }
+          accessibilityLabel={gt`Filter threads needing your attention`}
+          icon="bell.badge"
+          selected={props.needsYouOnly === true}
+          glass
+          colorScheme={themeAppearance}
+          onPress={props.onToggleNeedsYou}
+        />
+      ) : null}
       <ListFilterMenu
         label={selectedEnvironment?.label ?? gt`All environments`}
         accessibilityLabel={gt`Filter threads by environment`}
@@ -92,7 +110,9 @@ export function ThreadListFilters(props: {
           }
         }}
       />
-      {props.selectedEnvironmentId !== null || props.selectedProjectKey !== null ? (
+      {props.selectedEnvironmentId !== null ||
+      props.selectedProjectKey !== null ||
+      props.needsYouOnly === true ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Reset thread filters`}
@@ -100,6 +120,7 @@ export function ThreadListFilters(props: {
           onPress={() => {
             props.onEnvironmentChange(null);
             props.onProjectChange(null);
+            if (props.needsYouOnly) props.onToggleNeedsYou?.();
           }}
         >
           <SymbolView name="xmark.circle.fill" size={18} tintColorClassName="accent-icon-muted" />

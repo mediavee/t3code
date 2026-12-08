@@ -212,15 +212,35 @@ function SettingsRouteLayout() {
   );
 }
 
+const LAST_SETTINGS_PATH_KEY = "t3code:last-settings-path";
+
+function readLastSettingsPath(): string {
+  try {
+    const saved = sessionStorage.getItem(LAST_SETTINGS_PATH_KEY);
+    if (saved && saved.startsWith("/settings/") && saved !== "/settings/") {
+      return saved;
+    }
+  } catch {}
+  return "/settings/general";
+}
+
+function rememberSettingsPath(pathname: string) {
+  if (!pathname.startsWith("/settings/") || pathname === "/settings/") return;
+  try {
+    sessionStorage.setItem(LAST_SETTINGS_PATH_KEY, pathname);
+  } catch {}
+}
+
 export const Route = createFileRoute("/_chat/settings")({
   validateSearch: validateSettingsRouteSearch,
   search: { middlewares: [retainSettingsScope] },
   beforeLoad: async ({ location }) => {
     if (location.pathname === "/settings") {
-      throw redirect({ to: "/settings/general", replace: true });
+      throw redirect({ to: readLastSettingsPath() as "/settings/general", replace: true });
     }
     const moved = movedSettingsPath(location.pathname, location.hash);
     if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
+    rememberSettingsPath(location.pathname);
   },
   component: SettingsRouteLayout,
 });
