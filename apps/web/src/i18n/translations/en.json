@@ -22820,5 +22820,10 @@
     ]
   ],
   "dac4ef5e7f25fa57": "Remove recognized agent credit lines, keeping human co-authors, from pull request descriptions T3 writes or links and from merge and squash messages on hosts that support it. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
-  "816e849866a6ba68": "Remove agent credits from pull requests"
+  "816e849866a6ba68": "Remove agent credits from pull requests",
+  "457aae52546ea010": "Mask secrets in tool output",
+  "8c3bf46c20fd8bba": "Secrets in tool output",
+  "f9b575deb23fa4d1": "Replace secrets T3 knows, private keys and passwords in URLs with [redacted] in the command and tool output it stores and shows.",
+  "9782a145ba2ac2c1": "Reset secret masking in tool output to default",
+  "a3a46b1834d20799": "redact hide secrets passwords tokens keys command output leak"
 }
