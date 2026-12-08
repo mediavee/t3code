@@ -2846,8 +2846,6 @@
   "330452831840724c": "Entre environnements",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Appliquer les valeurs par défaut de clôture automatique",
-  "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
-  "a3fb8ed4e97fd182": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "35aeafc51ae40ad1": "Branche par défaut",
   "5dd232f61ab522d2": "Pull automatique",
   "6c4bb78722352f63": "Maintient la branche par défaut à jour quand il n’y a pas de modifications locales.",
@@ -14091,23 +14089,56 @@
   "73c7eaacd2ea08dd": "plafond mémoire",
   "9e09d40ef2078af9": "mémoire",
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " en cours"], "other": [["count"], " en cours"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cours"],
+        "other": [["count"], " en cours"]
+      }
+    ]
   ],
   "b7699bf8ae4569c3": [
-    ["count", "plural", { "one": [["count"], " en échec"], "other": [["count"], " en échec"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en échec"],
+        "other": [["count"], " en échec"]
+      }
+    ]
   ],
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " terminé"], "other": [["count"], " terminés"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " terminé"],
+        "other": [["count"], " terminés"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " PR ouverte"], "other": [["count"], " PR ouvertes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " PR ouverte"],
+        "other": [["count"], " PR ouvertes"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Fils enfants",
   "88b97ddb88ae5054": [
     [
       "count",
       "plural",
-      { "one": [["count"], " attend une réponse"], "other": [["count"], " attendent une réponse"] }
+      {
+        "one": [["count"], " attend une réponse"],
+        "other": [["count"], " attendent une réponse"]
+      }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Retirer les crédits d’agent des pull requests",
+  "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants."
 }
