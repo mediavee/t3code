@@ -22897,5 +22897,21 @@
         "other": [["count"], " tasks"]
       }
     ]
-  ]
+  ],
+  "06e2de68da5e8b79": "Resume after provider errors",
+  "cf1ca506ff89250d": "Provider errors",
+  "1a8546bc3686d227": "Resume a turn that failed on a provider server or connection error, up to three times, after 15 seconds, 1 minute and 3 minutes.",
+  "6edd156bb4ae7389": "retry failed error 502 503 gateway connection recover continue",
+  "d4f2687eb4ebd9ee": "Could not resume the failed sessions",
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " session failed in the last hour"],
+        "other": [["count"], " sessions failed in the last hour"]
+      }
+    ]
+  ],
+  "3a1689835035219c": "Resume all"
 }
