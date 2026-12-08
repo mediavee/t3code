@@ -13566,6 +13566,8 @@
   "1c86fec6cd534e04": ["Przesuń ", ["item"], " dalej"],
   "7a9aecbb0df4bf6b": ["Przenieś ", ["item"], " do: ", ["line"]],
   "2c1b72057929c0eb": ["Usuń: ", ["item"]],
+  "6ff40ea99ee77fd8": "Computer use (macOS)",
+  "bb130d26802153fb": "Allow full-access local agents on macOS to capture screenshots and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.",
   "c8c52fccfab3ed12": "Dni bezczynności",
   "bd1801b4c1402c9f": "Domyślne automatyczne dokańczanie różni się",
   "a39859173ceced06": "Składaj wątki robocze i monitorujące do Sekcji roboczej. Wracają na górę listy, gdy Cię potrzebują. Gdy to jest włączone, aktywne wątki są uporządkowane według czasu i nie można ich przenosić.",

@@ -12335,6 +12335,8 @@
   "1c86fec6cd534e04": ["Move ", ["item"], " later"],
   "7a9aecbb0df4bf6b": ["Move ", ["item"], " to ", ["line"]],
   "2c1b72057929c0eb": ["Remove ", ["item"]],
+  "6ff40ea99ee77fd8": "Computer use (macOS)",
+  "bb130d26802153fb": "Allow full-access local agents on macOS to capture screenshots and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.",
   "c8c52fccfab3ed12": "Inactive days",
   "bd1801b4c1402c9f": "Auto-settle defaults differ",
   "a39859173ceced06": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",

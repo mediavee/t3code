@@ -87,6 +87,13 @@ export function SettingsLabsRouteScreen() {
           setting="fastWorktreeCheckout"
           description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
         />
+        <MachineBetaSection
+          title={gt`Computer use (macOS)`}
+          icon="desktopcomputer"
+          capability="computerUse"
+          setting="computerUseEnabled"
+          description={gt`Allow full-access local agents on macOS to capture screenshots and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.`}
+        />
         <AgentFeedbackSection />
       </ScrollView>
     </SettingsScreen>
@@ -285,7 +292,8 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "linkedEnvironmentsEnabled"
   | "fastWorktreeCheckout"
-  | "threadGroupsEnabled";
+  | "threadGroupsEnabled"
+  | "computerUseEnabled";
 
 const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
   readonly mode: AgentFeedbackMode;
@@ -379,7 +387,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability: "peerLinks" | "fastWorktreeCheckout" | "threadGroups";
+  readonly capability: "peerLinks" | "fastWorktreeCheckout" | "threadGroups" | "computerUse";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {
@@ -388,7 +396,9 @@ function MachineBetaSection({
   const supported = environments.filter(
     (environment) =>
       environment.connection.phase === "connected" &&
-      environment.serverConfig?.environment.capabilities[capability] === true,
+      (capability === "computerUse"
+        ? environment.serverConfig?.environment.capabilities.forkHub?.computerUse !== undefined
+        : environment.serverConfig?.environment.capabilities[capability] === true),
   );
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {

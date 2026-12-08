@@ -11764,6 +11764,8 @@
   "1c86fec6cd534e04": [["item"], "을(를) 뒤로 이동"],
   "7a9aecbb0df4bf6b": [["item"], "을(를) ", ["line"], "(으)로 이동"],
   "2c1b72057929c0eb": [["item"], " 제거"],
+  "6ff40ea99ee77fd8": "Computer use (macOS)",
+  "bb130d26802153fb": "Allow full-access local agents on macOS to capture screenshots and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.",
   "c8c52fccfab3ed12": "비활성 일수",
   "bd1801b4c1402c9f": "자동 정리 기본값이 서로 다릅니다",
   "a39859173ceced06": "작업 중이거나 모니터링 중인 스레드를 작업 중 섹션으로 접어 둡니다. 응답이 필요해지면 목록 맨 위로 다시 올라옵니다. 켜져 있는 동안 활성 스레드는 시간순으로 정렬되며 이동할 수 없습니다.",

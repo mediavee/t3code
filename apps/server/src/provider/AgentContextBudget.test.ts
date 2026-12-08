@@ -13,6 +13,7 @@ import { McpSchema, McpServer } from "effect/ai";
 
 import { AssetSigner } from "../assets/AssetSigner.ts";
 import { BotService } from "../bots/BotService.ts";
+import { ComputerUseService } from "../computerUse/ComputerUseService.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import { DeviceService } from "../device/DeviceService.ts";
@@ -70,6 +71,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(AnalyticsService)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(BotService)({}),
+  Layer.mock(ComputerUseService)({}),
   Layer.mock(DeviceService)({}),
   Layer.mock(DocumentText)({}),
   Layer.mock(EnvironmentThemeService)({}),
@@ -184,7 +186,8 @@ it.effect("agent context matches the committed budget", () =>
               return (
                 enabledWhen !== McpInvocationContext.hiddenFromThreads &&
                 enabledWhen !== McpInvocationContext.linkedCallersOnly &&
-                enabledWhen !== McpInvocationContext.hiddenOutsideBotThread
+                enabledWhen !== McpInvocationContext.hiddenOutsideBotThread &&
+                enabledWhen !== McpInvocationContext.hiddenWhenComputerUseDisabled
               );
             })
             .map(({ tool }) => ({

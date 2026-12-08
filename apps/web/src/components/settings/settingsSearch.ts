@@ -566,6 +566,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta group related threads sidebar machines")],
   },
   {
+    id: "computer-use",
+    title: msg("Computer use (macOS)"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    searchTerms: [msg("beta computer use screen screenshot mouse keyboard macos automation")],
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/labs",

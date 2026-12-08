@@ -13332,6 +13332,8 @@
   "1c86fec6cd534e04": ["Переместить «", ["item"], "» позже"],
   "7a9aecbb0df4bf6b": ["Переместить «", ["item"], "» в «", ["line"], "»"],
   "2c1b72057929c0eb": ["Удалить «", ["item"], "»"],
+  "6ff40ea99ee77fd8": "Computer use (macOS)",
+  "bb130d26802153fb": "Allow full-access local agents on macOS to capture screenshots and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.",
   "c8c52fccfab3ed12": "Дней бездействия",
   "bd1801b4c1402c9f": "Настройки авторазбора по умолчанию различаются",
   "a39859173ceced06": "Сворачивает выполняющиеся и отслеживающие треды в раздел «В работе». Они возвращаются наверх списка, когда требуется ваше участие. Пока это включено, активные треды упорядочены по времени и их нельзя перемещать.",

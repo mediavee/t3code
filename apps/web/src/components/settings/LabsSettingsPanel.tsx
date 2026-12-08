@@ -49,6 +49,7 @@ export function LabsSettingsPanel() {
         <McpGatewayRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
+        <ComputerUseRow />
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
@@ -99,6 +100,29 @@ function ThreadGroupsRow() {
           checked={settings.threadGroupsEnabled}
           onCheckedChange={(checked) => updateSettings({ threadGroupsEnabled: Boolean(checked) })}
           aria-label={gt`Thread groups`}
+        />
+      }
+    />
+  );
+}
+
+function ComputerUseRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("computer-use")}
+      settingKeys={["computerUseEnabled"]}
+      description={gt`Allow full-access local agents on macOS to inspect the screen, take screenshots, and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["computerUseEnabled"]}
+          checked={settings.computerUseEnabled}
+          onCheckedChange={(checked) => updateSettings({ computerUseEnabled: Boolean(checked) })}
+          aria-label={gt`Computer use (macOS)`}
         />
       }
     />
