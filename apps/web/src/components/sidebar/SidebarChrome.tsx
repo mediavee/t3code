@@ -41,6 +41,7 @@ import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
+import { SidebarFailedSessionsBanner } from "./SidebarFailedSessionsBanner";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -348,6 +349,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
     <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
+        <SidebarFailedSessionsBanner />
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>

@@ -4363,6 +4363,39 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 500 } },
       },
       expectedClass: "provider_error" as const,
+      expectedRetryable: true,
+    },
+    {
+      name: "cyber-policy",
+      error: {
+        message: "This content was flagged for possible cybersecurity risk.",
+        codexErrorInfo: "cyberPolicy",
+      },
+      expectedClass: "provider_error" as const,
+      expectedRetryable: false,
+    },
+    {
+      name: "unauthorized",
+      error: {
+        message: "unexpected status 401 Unauthorized",
+        codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } },
+      },
+      expectedClass: "provider_error" as const,
+      expectedRetryable: false,
+    },
+    // Only the terminal notification carries the 401, so it decides the retry.
+    {
+      name: "exhausted-unauthorized-notification",
+      notification: {
+        message: "Connection lost.",
+        codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 401 } },
+      },
+      error: {
+        message: "Connection lost.",
+        codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: null } },
+      },
+      expectedClass: "provider_error" as const,
+      expectedRetryable: false,
     },
     {
       name: "disconnected-429",
@@ -4379,6 +4412,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } },
       },
       expectedClass: "transport_error" as const,
+      expectedRetryable: true,
     },
     {
       name: "http-503-provider",
@@ -4387,6 +4421,7 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 503 } },
       },
       expectedClass: "provider_error" as const,
+      expectedRetryable: true,
     },
     {
       name: "chatgpt-sharing-prose",
@@ -4449,6 +4484,8 @@ describe("CodexAdapter retries, failure classification, reasoning & media", () =
         assert.include(terminal.failure.message, testCase.expectedMessage);
       if ("expectedResetAt" in testCase)
         assert.equal(terminal.failure.resetAt, testCase.expectedResetAt);
+      if ("expectedRetryable" in testCase)
+        assert.equal(terminal.failure.retryable, testCase.expectedRetryable);
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
