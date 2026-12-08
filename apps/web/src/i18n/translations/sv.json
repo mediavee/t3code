@@ -22981,5 +22981,7 @@
   ],
   "f18d845916365680": "Ogiltig kontroll",
   "59b791df7e6b9722": "En webhook-uppgift kan inte ha ett kontrollkommando.",
-  "9e10b1a25bb734ec": ["Ange hela sekunder från 1 till ", ["max"], ", eller lämna tomt."]
+  "9e10b1a25bb734ec": ["Ange hela sekunder från 1 till ", ["max"], ", eller lämna tomt."],
+  "f7b3543609c65620": "Detaljer togs bort efter 14 dagar i arkivet.",
+  "7d592f3346a6ad61": "Detaljer togs bort efter 14 dagar i arkivet."
 }
