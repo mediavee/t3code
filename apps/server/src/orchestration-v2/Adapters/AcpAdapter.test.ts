@@ -58,6 +58,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { standingInstructionsBlock } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
@@ -999,6 +1000,40 @@ describe("AcpAdapter", () => {
         assert.equal(switched.textBlockCount, 2);
         assert.include(switched.prompt, "as composer-2");
       }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("sends the project's standing instructions with the ACP runtime instructions", () =>
+    Effect.gen(function* () {
+      const standing = standingInstructionsBlock("Merge when checks pass.") ?? "";
+      const prompts = Effect.fn("standingPrompts")(function* (
+        name: string,
+        standingInstructions?: string,
+      ) {
+        const instanceId = ProviderInstanceId.make(`acp-test-standing-${name}`);
+        const threadId = ThreadId.make(`thread-acp-standing-${name}`);
+        yield* setMcpSession({
+          id: `standing-${name}`,
+          threadId,
+          instanceId,
+          browserToolsAvailable: false,
+        });
+        const acp = yield* openAcpHarness({ instanceId, threadId });
+        const sent: Array<string> = [];
+        for (const text of ["Start work.", "Continue."]) {
+          yield* acp.thread.turn(
+            text,
+            standingInstructions === undefined ? {} : { runtimePolicy: { standingInstructions } },
+          );
+          sent.push(promptText(acp.controller().prompts().at(-1)));
+        }
+        return sent;
+      });
+      const [withoutStanding] = yield* prompts("without");
+      assert.notInclude(withoutStanding ?? "", "<project_standing_instructions>");
+      const [first, second] = yield* prompts("with", "Merge when checks pass.");
+      assert.include(first ?? "", standing);
+      assert.equal(second, "Continue.");
+    }).pipe(Effect.provide(layerTest)),
   );
 
   const assertReinjectedInstructions = (
