@@ -2,7 +2,9 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as ComputerUseService from "../../../computerUse/ComputerUseService.ts";
+import { callerLinkOrigin } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { assertLiveCaller, loadCaller } from "../../threadAccess.ts";
 import { ComputerUseToolkit } from "./tools.ts";
 
 const mapError = (error: ComputerUseService.ComputerUseError) =>
@@ -14,42 +16,58 @@ const mapError = (error: ComputerUseService.ComputerUseError) =>
     message: error.message,
   });
 
-const guardText = "control this machine's screen and keyboard";
+const assertLocalFullAccessThread = Effect.gen(function* () {
+  const context = yield* loadCaller();
+  yield* assertLiveCaller(context);
+  if (context.caller === undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Computer Use is only available to active local threads, not external MCP clients.",
+    });
+  }
+  if (callerLinkOrigin(context) !== undefined) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Computer Use cannot be invoked by threads started from a linked environment.",
+    });
+  }
+  if ((context.scope.runtimeModeCeiling ?? "full-access") !== "full-access") {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message:
+        "Computer Use is disabled when the environment runtime mode ceiling is below full-access.",
+    });
+  }
+  if (
+    context.limits.runtimeMode !== "full-access" ||
+    context.limits.interactionMode !== "default"
+  ) {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: `Computer Use requires a local full-access/default thread. This thread runs in ${context.limits.runtimeMode}/${context.limits.interactionMode}.`,
+    });
+  }
+});
+
+const localComputerUse = <P, A>(
+  run: (
+    service: ComputerUseService.ComputerUseServiceShape,
+    input: P,
+  ) => Effect.Effect<A, ComputerUseService.ComputerUseError>,
+) =>
+  McpToolAccess.actsAsCaller((input: P) =>
+    Effect.gen(function* () {
+      yield* assertLocalFullAccessThread;
+      const service = yield* ComputerUseService.ComputerUseService;
+      return yield* run(service, input).pipe(Effect.mapError(mapError));
+    }),
+  );
 
 export const layer = McpToolAccess.toLayer(ComputerUseToolkit, {
-  computer_screen_info: McpToolAccess.writesOwnerWork(guardText, () =>
-    Effect.flatMap(ComputerUseService.ComputerUseService, (service) =>
-      service.screenInfo().pipe(Effect.mapError(mapError)),
-    ),
-  ),
-
-  computer_screenshot: McpToolAccess.writesOwnerWork(guardText, (input) =>
-    Effect.flatMap(ComputerUseService.ComputerUseService, (service) =>
-      service.screenshot(input).pipe(Effect.mapError(mapError)),
-    ),
-  ),
-
-  computer_click: McpToolAccess.writesOwnerWork(guardText, (input) =>
-    Effect.flatMap(ComputerUseService.ComputerUseService, (service) =>
-      service.click(input).pipe(Effect.mapError(mapError)),
-    ),
-  ),
-
-  computer_type: McpToolAccess.writesOwnerWork(guardText, (input) =>
-    Effect.flatMap(ComputerUseService.ComputerUseService, (service) =>
-      service.type(input).pipe(Effect.mapError(mapError)),
-    ),
-  ),
-
-  computer_key: McpToolAccess.writesOwnerWork(guardText, (input) =>
-    Effect.flatMap(ComputerUseService.ComputerUseService, (service) =>
-      service.key(input).pipe(Effect.mapError(mapError)),
-    ),
-  ),
-
-  computer_scroll: McpToolAccess.writesOwnerWork(guardText, (input) =>
-    Effect.flatMap(ComputerUseService.ComputerUseService, (service) =>
-      service.scroll(input).pipe(Effect.mapError(mapError)),
-    ),
-  ),
+  computer_screen_info: localComputerUse((service, input) => service.screenInfo(input)),
+  computer_screenshot: localComputerUse((service, input) => service.screenshot(input)),
+  computer_click: localComputerUse((service, input) => service.click(input)),
+  computer_type: localComputerUse((service, input) => service.type(input)),
+  computer_key: localComputerUse((service, input) => service.key(input)),
+  computer_scroll: localComputerUse((service, input) => service.scroll(input)),
 });

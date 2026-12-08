@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { useAllBots, useBotCreateDialogStore, useBotSnapshots } from "../../state/bots";
-import { useThreadShells } from "../../state/entities";
+import { useQuietThreadShells } from "../../state/entities";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -18,13 +18,15 @@ export function SidebarBotsSection() {
   const location = useLocation();
   const allBots = useAllBots();
   const snapshots = useBotSnapshots();
-  const threads = useThreadShells();
+  const threads = useQuietThreadShells(false);
   const openCreateDialog = useBotCreateDialogStore((state) => state.openDialog);
   const [expanded, setExpanded] = useState(true);
+  const [archivedExpanded, setArchivedExpanded] = useState(false);
 
   const activeBots = allBots.filter(({ bot }) => bot.archivedAt === null);
+  const archivedBots = allBots.filter(({ bot }) => bot.archivedAt !== null);
   // Zero bots means zero sidebar clutter.
-  if (activeBots.length === 0) return null;
+  if (allBots.length === 0) return null;
 
   const needsYouByBotKey = new Map<string, number>();
   const runningByBotKey = new Map<string, boolean>();
@@ -147,6 +149,49 @@ export function SidebarBotsSection() {
               </li>
             );
           })}
+          {archivedBots.length > 0 ? (
+            <li className="mt-1">
+              <button
+                type="button"
+                onClick={() => setArchivedExpanded((prev) => !prev)}
+                className="flex h-7 w-full cursor-pointer items-center justify-between rounded-md px-2 text-2xs text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+              >
+                <span>{gt`Archived (${{ count: archivedBots.length }})`}</span>
+                <span>{archivedExpanded ? "−" : "+"}</span>
+              </button>
+              {archivedExpanded ? (
+                <ul className="mt-0.5 flex flex-col gap-px">
+                  {archivedBots.map(({ environmentId, bot }) => {
+                    const key = `${environmentId}:${bot.id}`;
+                    const botPath = `/bots/${encodeURIComponent(environmentId)}/${encodeURIComponent(bot.id)}`;
+                    const isActive = location.pathname === botPath;
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigate({
+                              to: "/bots/$environmentId/$botId",
+                              params: { environmentId, botId: bot.id },
+                            });
+                          }}
+                          className={cn(
+                            "flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs opacity-70 transition-colors hover:bg-sidebar-row-hover hover:opacity-100",
+                            isActive
+                              ? "bg-sidebar-row-selected font-medium text-sidebar-foreground"
+                              : "text-sidebar-muted-foreground",
+                          )}
+                        >
+                          <BotMonogram name={bot.name} handle={bot.handle} />
+                          <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

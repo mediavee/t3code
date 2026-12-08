@@ -14,10 +14,20 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { classifyThreadForBoard } from "@t3tools/client-runtime/state/board-lanes";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  rollUpThreadFleet,
+  type ThreadFleetChild,
+} from "@t3tools/client-runtime/state/thread-fleet";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
-import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
+import {
+  isProviderNativeSubagentThread,
+  type EnvironmentId,
+  type SidebarProjectGroupingMode,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -493,17 +503,58 @@ export function HomeScreen(props: HomeScreenProps) {
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
+  const fleetChildrenByParentKey = new Map<string, Array<ThreadFleetChild>>();
+  for (const candidate of props.threads) {
+    if (
+      candidate.archivedAt !== null ||
+      candidate.lineage.sideChat === true ||
+      isProviderNativeSubagentThread(candidate.source)
+    ) {
+      continue;
+    }
+    let parentKey: string | null = null;
+    if (
+      candidate.lineage.relationshipToParent === "subagent" &&
+      candidate.lineage.parentThreadId != null
+    ) {
+      parentKey = threadKey({
+        environmentId: candidate.environmentId,
+        threadId: candidate.lineage.parentThreadId,
+      });
+    } else if (candidate.delegatedFrom != null) {
+      parentKey = threadKey({
+        environmentId: candidate.delegatedFrom.environmentId,
+        threadId: candidate.delegatedFrom.threadId,
+      });
+    }
+    if (parentKey !== null) {
+      const list = fleetChildrenByParentKey.get(parentKey);
+      const item: ThreadFleetChild = {
+        environmentId: candidate.environmentId,
+        thread: candidate.source,
+      };
+      if (list) list.push(item);
+      else fleetChildrenByParentKey.set(parentKey, [item]);
+    }
+  }
+  const nowIso = new Date(now).toISOString();
   const needsYouThreads = props.threads.filter((thread) => {
     if (thread.deletedAt !== null || thread.lineage.sideChat === true) return false;
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    const fleet = rollUpThreadFleet(fleetChildrenByParentKey.get(threadKey(ref)) ?? []);
     return (
       classifyThreadForBoard({
-        ref: { environmentId: thread.environmentId, threadId: thread.id },
+        ref,
         projectId: thread.projectId,
         title: thread.title,
         updatedAt: thread.updatedAt,
         createdAt: thread.createdAt,
         archivedAt: thread.archivedAt,
         settledOverride: thread.settledOverride,
+        snoozed:
+          snoozeEnvironmentIds.has(thread.environmentId) &&
+          effectiveSnoozed(thread, { now: nowIso }),
+        fleet,
         hasPendingApprovals: thread.hasPendingApprovals,
         hasPendingUserInput: thread.hasPendingUserInput,
         pendingSubagentRequest: thread.pendingSubagentRequest,

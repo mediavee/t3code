@@ -2,17 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createBotEnvironmentAtoms,
   EMPTY_BOT_SNAPSHOT,
-  findBotOwnerInSnapshot,
   type ScopedBotRecord,
 } from "@t3tools/client-runtime/state/bots";
-import type {
-  BotId,
-  BotRecord,
-  BotRoutine,
-  BotSnapshot,
-  EnvironmentId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { BotId, BotRecord, BotRoutine, BotSnapshot, EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { create } from "zustand";
 
@@ -36,7 +28,7 @@ export const useBotCreateDialogStore = create<BotCreateDialogState>((set) => ({
   setOpen: (open) => set({ open }),
 }));
 
-export const botSupportedEnvironmentIdsAtom = Atom.make((get): ReadonlyArray<EnvironmentId> => {
+const botSupportedEnvironmentIdsAtom = Atom.make((get): ReadonlyArray<EnvironmentId> => {
   const configs = get(environmentServerConfigsAtom);
   const catalog = get(environmentCatalog.catalogValueAtom);
   const ids: Array<EnvironmentId> = [];
@@ -49,18 +41,16 @@ export const botSupportedEnvironmentIdsAtom = Atom.make((get): ReadonlyArray<Env
   return ids;
 }).pipe(Atom.withLabel("web-bot-supported-environment-ids"));
 
-export const botSnapshotsByEnvironmentAtom = Atom.make(
-  (get): ReadonlyMap<EnvironmentId, BotSnapshot> => {
-    const supported = get(botSupportedEnvironmentIdsAtom);
-    const map = new Map<EnvironmentId, BotSnapshot>();
-    for (const environmentId of supported) {
-      map.set(environmentId, get(botEnvironment.snapshotValueAtom(environmentId)));
-    }
-    return map;
-  },
-).pipe(Atom.withLabel("web-bot-snapshots-by-environment"));
+const botSnapshotsByEnvironmentAtom = Atom.make((get): ReadonlyMap<EnvironmentId, BotSnapshot> => {
+  const supported = get(botSupportedEnvironmentIdsAtom);
+  const map = new Map<EnvironmentId, BotSnapshot>();
+  for (const environmentId of supported) {
+    map.set(environmentId, get(botEnvironment.snapshotValueAtom(environmentId)));
+  }
+  return map;
+}).pipe(Atom.withLabel("web-bot-snapshots-by-environment"));
 
-export const allScopedBotsAtom = Atom.make((get): ReadonlyArray<ScopedBotRecord> => {
+const allScopedBotsAtom = Atom.make((get): ReadonlyArray<ScopedBotRecord> => {
   const snapshots = get(botSnapshotsByEnvironmentAtom);
   const result: Array<ScopedBotRecord> = [];
   for (const [environmentId, snapshot] of snapshots) {
@@ -103,10 +93,7 @@ export function useBotRoutines(
   return snapshot.routines.filter((routine) => routine.botId === botId);
 }
 
-export function useBotForThread(ref: ScopedThreadRef | null | undefined): BotRecord | null {
-  const snapshots = useBotSnapshots();
-  if (!ref) return null;
-  const snapshot = snapshots.get(ref.environmentId);
-  if (!snapshot) return null;
-  return findBotOwnerInSnapshot(snapshot, ref.threadId);
+export function useBotDocumentVersion(environmentId: EnvironmentId, botId: BotId): number {
+  const versions = useAtomValue(botEnvironment.documentVersionAtom(environmentId));
+  return versions[botId] ?? 0;
 }

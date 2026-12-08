@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { isElectron } from "~/env";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { botEnvironment, useBot } from "../../state/bots";
+import { useQuietThreadShells } from "../../state/entities";
 import { ThreadRouteView } from "../ThreadRouteView";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
@@ -23,6 +24,7 @@ export function BotWorkspacePage({
 }) {
   const gt = useGT();
   const bot = useBot(environmentId, botId);
+  const shells = useQuietThreadShells(false);
   const ensureMainThread = useAtomCommand(botEnvironment.ensureMainThread, {
     label: "Ensure bot main thread",
   });
@@ -30,11 +32,24 @@ export function BotWorkspacePage({
   const [resolvedThreadId, setResolvedThreadId] = useState<ThreadId | null>(null);
   const [ensureError, setEnsureError] = useState<string | null>(null);
 
-  const mainThreadId = bot?.mainThreadId ?? resolvedThreadId;
+  const candidateThreadId = resolvedThreadId ?? bot?.mainThreadId ?? null;
+  const candidateShell =
+    candidateThreadId !== null
+      ? shells.find(
+          (shell) => shell.environmentId === environmentId && shell.id === candidateThreadId,
+        )
+      : undefined;
+  const envHasShells = shells.some((shell) => shell.environmentId === environmentId);
+  const mainThreadDeletedOrMissing =
+    candidateThreadId === null ||
+    (candidateShell !== undefined
+      ? candidateShell.deletedAt !== null
+      : envHasShells && resolvedThreadId === null);
+  const mainThreadId = mainThreadDeletedOrMissing ? null : candidateThreadId;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lazily provisions the bot's main thread on first open.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lazily provisions or recovers the bot's main thread when absent or deleted.
   useEffect(() => {
-    if (!bot || bot.mainThreadId !== null) return;
+    if (!bot || !mainThreadDeletedOrMissing) return;
     let active = true;
     void ensureMainThread({ environmentId, input: { botId: bot.id } }).then((result) => {
       if (!active) return;
@@ -49,7 +64,7 @@ export function BotWorkspacePage({
     return () => {
       active = false;
     };
-  }, [environmentId, bot, ensureMainThread]);
+  }, [environmentId, bot, mainThreadDeletedOrMissing, ensureMainThread]);
 
   if (!bot) {
     return (

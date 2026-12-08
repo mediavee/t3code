@@ -193,10 +193,14 @@ export function ThreadDetailsMachineLoad({
       ? null
       : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
   const history = snapshot.history ?? [];
-  const cpuHistory = history.map((point) => point.cpuUtilization);
-  const memoryHistory = history.map((point) =>
-    point.memoryTotalBytes > 0 ? point.memoryUsedBytes / point.memoryTotalBytes : null,
-  );
+  const cpuHistory = history.map((point) => ({
+    sampledAt: point.sampledAt,
+    value: point.cpuUtilization,
+  }));
+  const memoryHistory = history.map((point) => ({
+    sampledAt: point.sampledAt,
+    value: point.memoryTotalBytes > 0 ? point.memoryUsedBytes / point.memoryTotalBytes : null,
+  }));
   const memoryTone = toneOf(pressure?.memory);
   return (
     <ThreadDetailsSection
@@ -214,7 +218,7 @@ export function ThreadDetailsMachineLoad({
           value={
             <span className="inline-flex items-center gap-2">
               <MachineLoadSparkline
-                values={cpuHistory}
+                samples={cpuHistory}
                 tone={cpuTone}
                 label={gt`CPU usage history`}
               />
@@ -254,7 +258,7 @@ export function ThreadDetailsMachineLoad({
           value={
             <span className="inline-flex items-center gap-2">
               <MachineLoadSparkline
-                values={memoryHistory}
+                samples={memoryHistory}
                 tone={memoryTone}
                 label={gt`Memory usage history`}
               />

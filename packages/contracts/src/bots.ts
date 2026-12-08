@@ -95,7 +95,13 @@ export const BotDocument = Schema.Struct({
 });
 export type BotDocument = typeof BotDocument.Type;
 
-export const BotRoutineGateResult = Schema.Literals(["ran", "skipped", "error"]);
+export const BotRoutineGateResult = Schema.Literals([
+  "ran",
+  "skipped",
+  "unchanged",
+  "blocked",
+  "error",
+]);
 export type BotRoutineGateResult = typeof BotRoutineGateResult.Type;
 
 export const BotRoutine = Schema.Struct({

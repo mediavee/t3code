@@ -106,17 +106,39 @@ export function botMonogram(name: string, handle: string): string {
   return source.slice(0, 2).toUpperCase();
 }
 
+interface BotStreamState {
+  readonly snapshot: BotSnapshot;
+  readonly documentVersions: Readonly<Record<string, number>>;
+}
+
+const EMPTY_BOT_STREAM_STATE: BotStreamState = {
+  snapshot: EMPTY_BOT_SNAPSHOT,
+  documentVersions: {},
+};
+
 export function createBotEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
 ) {
-  const liveSnapshot = createEnvironmentSubscriptionAtomFamily(runtime, {
+  const liveState = createEnvironmentSubscriptionAtomFamily(runtime, {
     label: "environment-data:bots:live",
     subscribe: () =>
       subscribe(WS_METHODS.botsSubscribe, {}).pipe(
         Stream.mapAccum(
-          (): BotSnapshot | undefined => undefined,
-          (snapshot, event) => {
-            const next = applyBotStreamEvent(snapshot, event);
+          (): BotStreamState | undefined => undefined,
+          (state, event) => {
+            const base = state ?? EMPTY_BOT_STREAM_STATE;
+            const nextSnapshot = applyBotStreamEvent(base.snapshot, event);
+            const nextVersions =
+              event.type === "documentChanged"
+                ? {
+                    ...base.documentVersions,
+                    [event.botId]: (base.documentVersions[event.botId] ?? 0) + 1,
+                  }
+                : base.documentVersions;
+            const next: BotStreamState = {
+              snapshot: nextSnapshot,
+              documentVersions: nextVersions,
+            };
             return [next, [next]] as const;
           },
         ),
@@ -125,9 +147,17 @@ export function createBotEnvironmentAtoms<R, E>(
 
   const snapshotValueAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): BotSnapshot => {
-      const result = get(liveSnapshot({ environmentId, input: {} }));
-      return Option.getOrElse(AsyncResult.value(result), () => EMPTY_BOT_SNAPSHOT);
+      const result = get(liveState({ environmentId, input: {} }));
+      return Option.getOrElse(AsyncResult.value(result), () => EMPTY_BOT_STREAM_STATE).snapshot;
     }).pipe(Atom.withLabel(`environment-data:bots:snapshot:${environmentId}`)),
+  );
+
+  const documentVersionAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): Readonly<Record<string, number>> => {
+      const result = get(liveState({ environmentId, input: {} }));
+      return Option.getOrElse(AsyncResult.value(result), () => EMPTY_BOT_STREAM_STATE)
+        .documentVersions;
+    }).pipe(Atom.withLabel(`environment-data:bots:doc-versions:${environmentId}`)),
   );
 
   const listDocuments = createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -146,8 +176,9 @@ export function createBotEnvironmentAtoms<R, E>(
   });
 
   return {
-    liveSnapshot,
+    liveSnapshot: liveState,
     snapshotValueAtom,
+    documentVersionAtom,
     listDocuments,
     readDocument,
     listTemplates,

@@ -85,9 +85,19 @@ function BoringSidebarRow() {
 
 function ThreadGroupsRow() {
   const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.threadGroups !== true,
+    )
+  )
+    return null;
   return (
     <SettingsRow
       serverScoped
@@ -108,9 +118,20 @@ function ThreadGroupsRow() {
 
 function ComputerUseRow() {
   const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) =>
+        environment.serverConfig?.environment.capabilities.forkHub?.computerUse !== 1,
+    )
+  )
+    return null;
   return (
     <SettingsRow
       serverScoped

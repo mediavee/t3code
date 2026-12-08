@@ -16,22 +16,23 @@ export function MobileBotsSection({ onOpenThread }: { readonly onOpenThread: Ope
     label: "Ensure bot main thread",
   });
   const [expanded, setExpanded] = useState(true);
+  const [archivedExpanded, setArchivedExpanded] = useState(false);
   const [inspected, setInspected] = useState<ScopedBotRecord | null>(null);
 
   const activeBots = allBots.filter(({ bot }) => bot.archivedAt === null);
-  if (activeBots.length === 0) return null;
+  const archivedBots = allBots.filter(({ bot }) => bot.archivedAt !== null);
+  if (allBots.length === 0) return null;
 
   const openBotThread = async (entry: ScopedBotRecord) => {
-    if (entry.bot.mainThreadId !== null) {
-      onOpenThread({ environmentId: entry.environmentId, threadId: entry.bot.mainThreadId });
-      return;
-    }
+    // Always verify/recover the main thread through ensureMainThread so a deleted thread never strands the user.
     const ensured = await ensureMainThread({
       environmentId: entry.environmentId,
       input: { botId: entry.bot.id },
     });
     if (ensured._tag === "Success") {
       onOpenThread({ environmentId: entry.environmentId, threadId: ensured.value.threadId });
+    } else if (entry.bot.mainThreadId !== null) {
+      onOpenThread({ environmentId: entry.environmentId, threadId: entry.bot.mainThreadId });
     }
   };
 
@@ -60,47 +61,102 @@ export function MobileBotsSection({ onOpenThread }: { readonly onOpenThread: Ope
       </Pressable>
 
       {expanded ? (
-        <View className="overflow-hidden rounded-xl border border-border bg-surface">
-          {activeBots.map((entry, index) => (
-            <View
-              key={`${entry.environmentId}:${entry.bot.id}`}
-              className={
-                index > 0
-                  ? "flex-row items-center border-t border-border px-3 py-2.5"
-                  : "flex-row items-center px-3 py-2.5"
-              }
-            >
-              <Pressable
-                onPress={() => void openBotThread(entry)}
-                className="flex-1 flex-row items-center gap-2.5"
-              >
-                <View className="h-6 w-6 items-center justify-center rounded-md bg-surface-elevated">
-                  <Text className="text-2xs font-semibold text-foreground">
-                    {botMonogram(entry.bot.name, entry.bot.handle)}
-                  </Text>
+        <View className="gap-1.5">
+          {activeBots.length > 0 ? (
+            <View className="overflow-hidden rounded-xl border border-border bg-surface">
+              {activeBots.map((entry, index) => (
+                <View
+                  key={`${entry.environmentId}:${entry.bot.id}`}
+                  className={
+                    index > 0
+                      ? "flex-row items-center border-t border-border px-3 py-2.5"
+                      : "flex-row items-center px-3 py-2.5"
+                  }
+                >
+                  <Pressable
+                    onPress={() => void openBotThread(entry)}
+                    className="flex-1 flex-row items-center gap-2.5"
+                  >
+                    <View className="h-6 w-6 items-center justify-center rounded-md bg-surface-elevated">
+                      <Text className="text-2xs font-semibold text-foreground">
+                        {botMonogram(entry.bot.name, entry.bot.handle)}
+                      </Text>
+                    </View>
+                    <View className="min-w-0 flex-1">
+                      <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
+                        {entry.bot.name}
+                      </Text>
+                      <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+                        @{entry.bot.handle}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel={gt`Inspect ${{ name: entry.bot.name }}`}
+                    onPress={() => setInspected(entry)}
+                    className="p-1.5"
+                  >
+                    <SymbolView
+                      name="info.circle"
+                      size={16}
+                      tintColorClassName="text-foreground-muted"
+                    />
+                  </Pressable>
                 </View>
-                <View className="min-w-0 flex-1">
-                  <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
-                    {entry.bot.name}
-                  </Text>
-                  <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                    @{entry.bot.handle}
-                  </Text>
-                </View>
-              </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {archivedBots.length > 0 ? (
+            <View>
               <Pressable
-                accessibilityLabel={gt`Inspect ${{ name: entry.bot.name }}`}
-                onPress={() => setInspected(entry)}
-                className="p-1.5"
+                onPress={() => setArchivedExpanded((prev) => !prev)}
+                className="flex-row items-center justify-between px-1 py-1"
               >
+                <Text className="text-2xs font-medium text-foreground-muted">
+                  {gt`Archived (${{ count: archivedBots.length }})`}
+                </Text>
                 <SymbolView
-                  name="info.circle"
-                  size={16}
+                  name={archivedExpanded ? "chevron.down" : "chevron.right"}
+                  size={10}
                   tintColorClassName="text-foreground-muted"
                 />
               </Pressable>
+              {archivedExpanded ? (
+                <View className="overflow-hidden rounded-xl border border-border bg-surface opacity-80">
+                  {archivedBots.map((entry, index) => (
+                    <View
+                      key={`${entry.environmentId}:${entry.bot.id}`}
+                      className={
+                        index > 0
+                          ? "flex-row items-center border-t border-border px-3 py-2"
+                          : "flex-row items-center px-3 py-2"
+                      }
+                    >
+                      <Pressable
+                        onPress={() => setInspected(entry)}
+                        className="flex-1 flex-row items-center gap-2.5"
+                      >
+                        <View className="h-6 w-6 items-center justify-center rounded-md bg-surface-elevated">
+                          <Text className="text-2xs font-semibold text-foreground-muted">
+                            {botMonogram(entry.bot.name, entry.bot.handle)}
+                          </Text>
+                        </View>
+                        <View className="min-w-0 flex-1">
+                          <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+                            {entry.bot.name}
+                          </Text>
+                          <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+                            @{entry.bot.handle}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
-          ))}
+          ) : null}
         </View>
       ) : null}
 

@@ -305,7 +305,7 @@ export const hiddenOutsideBotThread = (): boolean => {
 export const hiddenWhenComputerUseDisabled = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.computerUse === true;
+  return scope?.thread !== undefined && scope?.client === undefined && scope?.computerUse === true;
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"

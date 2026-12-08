@@ -246,8 +246,7 @@ export function makeBuiltinBotMemory(db: ForkHubDatabaseShape) {
         }),
       )
       .pipe(
-        Effect.catchTags({ BotDocumentConflictError: Effect.fail }),
-        Effect.mapError((error) =>
+        Effect.mapError((error): BotError =>
           error._tag === "BotDocumentConflictError" ? error : mapSqlError("writeDocument")(error),
         ),
       );
@@ -257,40 +256,61 @@ export function makeBuiltinBotMemory(db: ForkHubDatabaseShape) {
     botId: BotId,
     path: BotDocumentPath,
   ): Effect.fn.Return<BotDocument, BotError> {
-    const existing = yield* readDocument(botId, path);
-    if (existing === null) {
-      return yield* new BotValidationError({ detail: `${path} does not exist.` });
-    }
-    if (existing.previousContent === null) {
-      return yield* new BotValidationError({
-        detail: `${path} has no previous revision to revert to.`,
-      });
-    }
     const now = DateTime.formatIso(yield* DateTime.now) as IsoDateTime;
-    const nextRevision = existing.revision + 1;
-    const restoredContent = existing.previousContent;
-    const restoredTitle = defaultTitleForBotDocument(path, restoredContent);
-    yield* sql`
-      UPDATE bot_documents
-      SET
-        title = ${restoredTitle},
-        content = ${restoredContent},
-        previous_content = ${existing.content},
-        updated_by = 'user',
-        revision = ${nextRevision},
-        updated_at = ${now}
-      WHERE bot_id = ${botId} AND path = ${path}
-    `.pipe(Effect.mapError(mapSqlError("revertDocument")));
-    return {
-      ...existing,
-      title: restoredTitle,
-      content: restoredContent,
-      previousContent: existing.content,
-      updatedBy: "user",
-      revision: nextRevision,
-      hasPreviousContent: true,
-      updatedAt: now,
-    };
+    return yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const rows = yield* sql<BotDocumentRow>`
+            SELECT bot_id, path, kind, title, content, previous_content, updated_by, revision, updated_at
+            FROM bot_documents
+            WHERE bot_id = ${botId} AND path = ${path}
+          `;
+          const existing = rows[0];
+          if (existing === undefined) {
+            return yield* new BotValidationError({ detail: `${path} does not exist.` });
+          }
+          if (existing.previous_content === null) {
+            return yield* new BotValidationError({
+              detail: `${path} has no previous revision to revert to.`,
+            });
+          }
+          const nextRevision = existing.revision + 1;
+          const restoredContent = existing.previous_content;
+          const restoredTitle = defaultTitleForBotDocument(path, restoredContent);
+          yield* sql`
+            UPDATE bot_documents
+            SET
+              title = ${restoredTitle},
+              content = ${restoredContent},
+              previous_content = ${existing.content},
+              updated_by = 'user',
+              revision = ${nextRevision},
+              updated_at = ${now}
+            WHERE bot_id = ${botId} AND path = ${path} AND revision = ${existing.revision}
+          `;
+          const updatedRows = yield* sql<BotDocumentRow>`
+            SELECT bot_id, path, kind, title, content, previous_content, updated_by, revision, updated_at
+            FROM bot_documents
+            WHERE bot_id = ${botId} AND path = ${path}
+          `;
+          const updated = updatedRows[0];
+          if (updated === undefined || updated.revision !== nextRevision) {
+            return yield* new BotDocumentConflictError({
+              path,
+              expectedRevision: existing.revision,
+              actualRevision: updated?.revision ?? 0,
+            });
+          }
+          return toDocument(updated);
+        }),
+      )
+      .pipe(
+        Effect.mapError((error): BotError =>
+          error._tag === "BotDocumentConflictError" || error._tag === "BotValidationError"
+            ? error
+            : mapSqlError("revertDocument")(error),
+        ),
+      );
   });
 
   const deleteDocument = Effect.fn("BuiltinBotMemory.deleteDocument")(function* (

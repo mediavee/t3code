@@ -16,18 +16,62 @@ import type { BotMemoryProvider } from "./BotMemoryProvider.ts";
 import { makeBuiltinBotMemory } from "./BuiltinBotMemoryProvider.ts";
 
 const HINDSIGHT_TIMEOUT_MS = 5_000;
+const MAX_HINDSIGHT_RESPONSE_BYTES = 512 * 1024;
 
 export const hindsightApiKeySecretName = (botId: BotId): string =>
   `fork-bot-hindsight-key-${botId}`;
 
-interface HindsightRecallResult {
-  readonly results?: ReadonlyArray<{
-    readonly text?: string;
-    readonly content?: string;
-    readonly title?: string;
-    readonly metadata?: { readonly path?: string; readonly title?: string };
-    readonly score?: number;
-  }>;
+const HindsightRecallItemSchema = Schema.Struct({
+  text: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  metadata: Schema.optional(
+    Schema.Struct({
+      path: Schema.optional(Schema.String),
+      title: Schema.optional(Schema.String),
+    }),
+  ),
+  score: Schema.optional(Schema.Number),
+});
+
+const HindsightRecallSchema = Schema.Struct({
+  results: Schema.optional(Schema.Array(HindsightRecallItemSchema)),
+});
+
+const decodeRecallJson = Schema.decodeUnknownOption(Schema.fromJsonString(HindsightRecallSchema));
+
+async function readBoundedText(response: Response, maxBytes: number): Promise<string | null> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(declared) && declared > maxBytes) return null;
+  }
+  if (!response.body) {
+    const text = await response.text();
+    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Array<Uint8Array> = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 const normalizeBaseUrl = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, "");
@@ -75,8 +119,11 @@ export function makeBotMemoryProvider(input: {
           signal: combinedSignal,
         });
         if (!response.ok) return null;
-        const json = (await response.json()) as HindsightRecallResult;
-        const items = Array.isArray(json.results) ? json.results : [];
+        const bodyText = await readBoundedText(response, MAX_HINDSIGHT_RESPONSE_BYTES);
+        if (bodyText === null) return null;
+        const decoded = decodeRecallJson(bodyText);
+        if (Option.isNone(decoded)) return null;
+        const items = decoded.value.results ?? [];
         return items.slice(0, args.limit).map((item) => {
           const text = item.text ?? item.content ?? "";
           return {
@@ -105,7 +152,7 @@ export function makeBotMemoryProvider(input: {
       try: async (signal) => {
         const timeoutSignal = AbortSignal.timeout(HINDSIGHT_TIMEOUT_MS);
         const combinedSignal = AbortSignal.any([signal, timeoutSignal]);
-        await fetchFn(url, {
+        const response = await fetchFn(url, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -122,6 +169,9 @@ export function makeBotMemoryProvider(input: {
           }),
           signal: combinedSignal,
         });
+        if (!response.ok) {
+          throw new Error(`Hindsight HTTP ${response.status}`);
+        }
       },
       catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
     }).pipe(

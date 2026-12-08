@@ -1,4 +1,8 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFSP from "node:fs/promises";
+
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -7,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -44,7 +49,9 @@ export type ComputerMouseButton = "left" | "right";
 export type ComputerKeyModifier = "command" | "shift" | "option" | "control";
 
 export interface ComputerUseServiceShape {
-  readonly screenInfo: () => Effect.Effect<ComputerScreenInfo, ComputerUseError>;
+  readonly screenInfo: (input?: {
+    readonly includeFrontmostApp?: boolean | undefined;
+  }) => Effect.Effect<ComputerScreenInfo, ComputerUseError>;
   readonly screenshot: (input: {
     readonly display?: number | undefined;
     readonly region?:
@@ -161,6 +168,7 @@ function parsePngDimensions(bytes: Uint8Array): { width: number; height: number 
 function classifyOsascriptFailure(stderr: string): ComputerUseError {
   const lower = stderr.toLowerCase();
   if (
+    lower.includes("t3_accessibility_denied") ||
     lower.includes("not allowed assistive access") ||
     lower.includes("assistive") ||
     lower.includes("1002") ||
@@ -178,7 +186,25 @@ function classifyOsascriptFailure(stderr: string): ComputerUseError {
   });
 }
 
-export const make = Effect.fn("ComputerUseService.make")(function* () {
+const MAX_RETAINED_SCREENSHOTS = 20;
+const SCREENSHOT_MAX_AGE_MS = 15 * 60 * 1000;
+
+const parseHolderPid = (content: string): number | null => {
+  const trimmed = content.trim();
+  if (trimmed.length === 0) return null;
+  const firstToken = trimmed.split(/\s+/)[0] ?? "";
+  if (!/^\d+$/.test(firstToken)) return null;
+  const pid = Number.parseInt(firstToken, 10);
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+};
+
+const isEexistError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === "EEXIST";
+
+const make = Effect.fn("ComputerUseService.make")(function* () {
   const platform = yield* HostProcess.Platform;
   const env = yield* HostProcess.Environment;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -189,6 +215,7 @@ export const make = Effect.fn("ComputerUseService.make")(function* () {
   const runner = yield* ProcessRunner.make().pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
   );
+  const inProcessLock = Semaphore.makeUnsafe(1);
 
   const homeDir = env.HOME ?? env.USERPROFILE ?? "/tmp";
   const screenLockPath = path.join(homeDir, ".local", "state", "screen.lock");
@@ -218,47 +245,114 @@ export const make = Effect.fn("ComputerUseService.make")(function* () {
     }
   });
 
-  const withScreenLock = Effect.fn("ComputerUseService.withScreenLock")(function* <A>(
-    effect: Effect.Effect<A, ComputerUseError>,
-  ): Effect.fn.Return<A, ComputerUseError> {
+  const acquireLockFile = Effect.fn("ComputerUseService.acquireLockFile")(function* () {
     yield* fileSystem
       .makeDirectory(path.dirname(screenLockPath), { recursive: true })
       .pipe(Effect.ignore);
 
-    const existing = yield* fileSystem
-      .readFileString(screenLockPath)
-      .pipe(Effect.orElseSucceed(() => null));
-    if (existing !== null) {
-      const holderPid = Number.parseInt(existing.trim().split(/\s+/)[0] ?? "", 10);
-      if (Number.isInteger(holderPid) && holderPid !== process.pid && isProcessAlive(holderPid)) {
+    const token = yield* random.uuidV4();
+    const lockContent = `${process.pid} t3-computer-use ${token}\n`;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const created = yield* Effect.tryPromise({
+        try: async () => {
+          const handle = await NodeFSP.open(screenLockPath, "wx", 0o600);
+          try {
+            await handle.writeFile(lockContent, "utf8");
+          } finally {
+            await handle.close();
+          }
+          return true as const;
+        },
+        catch: (error): "eexist" | ComputerUseError =>
+          isEexistError(error)
+            ? "eexist"
+            : new ComputerUseError({
+                code: "execution_failed",
+                detail: `Could not acquire screen lock ${screenLockPath}: ${error instanceof Error ? error.message : String(error)}`,
+              }),
+      }).pipe(
+        Effect.catchIf(
+          (error): error is "eexist" => error === "eexist",
+          () => Effect.succeed(false as const),
+        ),
+      );
+      if (created) return lockContent;
+
+      const existing = yield* fileSystem
+        .readFileString(screenLockPath)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (existing === null) continue;
+
+      const holderPid = parseHolderPid(existing);
+      if (holderPid === null) {
+        return yield* new ComputerUseError({
+          code: "screen_locked",
+          detail: `The console screen is currently locked via ${screenLockPath}.`,
+        });
+      }
+      if (holderPid === process.pid || isProcessAlive(holderPid)) {
         return yield* new ComputerUseError({
           code: "screen_locked",
           detail: `The console screen is currently locked by another process (PID ${holderPid}) via ${screenLockPath}.`,
         });
       }
+
+      // Recover a provably stale lock only if its contents have not changed since inspection.
+      const recheck = yield* fileSystem
+        .readFileString(screenLockPath)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (recheck === existing) {
+        yield* fileSystem.remove(screenLockPath).pipe(Effect.ignore);
+      }
     }
 
-    const lockContent = `${process.pid} t3-computer-use\n`;
-    yield* fileSystem.writeFileString(screenLockPath, lockContent).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ComputerUseError({
-            code: "execution_failed",
-            detail: `Could not acquire screen lock ${screenLockPath}: ${cause.message}`,
-          }),
+    return yield* new ComputerUseError({
+      code: "screen_locked",
+      detail: `The console screen is currently locked via ${screenLockPath}.`,
+    });
+  });
+
+  const releaseLockFile = (lockContent: string) =>
+    fileSystem.readFileString(screenLockPath).pipe(
+      Effect.flatMap((content) =>
+        content === lockContent ? fileSystem.remove(screenLockPath) : Effect.void,
       ),
+      Effect.ignore,
     );
 
-    return yield* effect.pipe(
-      Effect.ensuring(
-        fileSystem.readFileString(screenLockPath).pipe(
-          Effect.flatMap((content) =>
-            content === lockContent ? fileSystem.remove(screenLockPath) : Effect.void,
-          ),
-          Effect.ignore,
-        ),
-      ),
+  const withScreenLock = Effect.fn("ComputerUseService.withScreenLock")(function* <A>(
+    effect: Effect.Effect<A, ComputerUseError>,
+  ): Effect.fn.Return<A, ComputerUseError> {
+    return yield* inProcessLock.withPermits(1)(
+      Effect.acquireUseRelease(acquireLockFile(), () => effect, releaseLockFile),
     );
+  });
+
+  const pruneOldScreenshots = Effect.fn("ComputerUseService.pruneOldScreenshots")(function* () {
+    const entries = yield* fileSystem
+      .readDirectory(screenshotDir)
+      .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+    const pngs = entries.filter((name) => name.startsWith("screen-") && name.endsWith(".png"));
+    if (pngs.length === 0) return;
+    const nowMs = yield* Clock.currentTimeMillis;
+    const stats: Array<{ readonly filePath: string; readonly mtimeMs: number }> = [];
+    for (const name of pngs) {
+      const filePath = path.join(screenshotDir, name);
+      const info = yield* fileSystem.stat(filePath).pipe(Effect.orElseSucceed(() => null));
+      const mtimeMs = info !== null && info.mtime._tag === "Some" ? info.mtime.value.getTime() : 0;
+      if (mtimeMs > 0 && nowMs - mtimeMs > SCREENSHOT_MAX_AGE_MS) {
+        yield* fileSystem.remove(filePath).pipe(Effect.ignore);
+      } else {
+        stats.push({ filePath, mtimeMs });
+      }
+    }
+    if (stats.length > MAX_RETAINED_SCREENSHOTS) {
+      stats.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      for (const stale of stats.slice(MAX_RETAINED_SCREENSHOTS)) {
+        yield* fileSystem.remove(stale.filePath).pipe(Effect.ignore);
+      }
+    }
   });
 
   const runCommand = (command: string, args: ReadonlyArray<string>, timeoutMs = 15_000) =>
@@ -281,14 +375,21 @@ export const make = Effect.fn("ComputerUseService.make")(function* () {
         ),
       );
 
-  const screenInfo = Effect.fn("ComputerUseService.screenInfo")(function* () {
+  const screenInfo = Effect.fn("ComputerUseService.screenInfo")(function* (input?: {
+    readonly includeFrontmostApp?: boolean | undefined;
+  }) {
     yield* assertEnabled();
+    const includeFrontmostApp = input?.includeFrontmostApp !== false;
     const script = [
       'ObjC.import("CoreGraphics");',
-      'ObjC.import("AppKit");',
+      ...(includeFrontmostApp ? ['ObjC.import("AppKit");'] : []),
       "const bounds = $.CGDisplayBounds($.CGMainDisplayID());",
-      "const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;",
-      "const appName = app && app.localizedName ? ObjC.unwrap(app.localizedName) : null;",
+      ...(includeFrontmostApp
+        ? [
+            "const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;",
+            "const appName = app && app.localizedName ? ObjC.unwrap(app.localizedName) : null;",
+          ]
+        : ["const appName = null;"]),
       "JSON.stringify({ width: Math.round(bounds.size.width), height: Math.round(bounds.size.height), frontmostApp: appName });",
     ].join("\n");
     const output = yield* runCommand("/usr/bin/osascript", ["-l", "JavaScript", "-e", script]);
@@ -323,15 +424,8 @@ export const make = Effect.fn("ComputerUseService.make")(function* () {
               }),
           ),
         );
-        const id = yield* random.uuidV4().pipe(
-          Effect.mapError(
-            (cause) =>
-              new ComputerUseError({
-                code: "execution_failed",
-                detail: `Could not generate screenshot id: ${cause.message}`,
-              }),
-          ),
-        );
+        yield* pruneOldScreenshots();
+        const id = yield* random.uuidV4();
         const filePath = path.join(screenshotDir, `screen-${id.slice(0, 12)}.png`);
         const args: Array<string> = ["-x", "-t", "png"];
         if (input.display !== undefined) {
@@ -394,6 +488,7 @@ export const make = Effect.fn("ComputerUseService.make")(function* () {
     const cgButton = button === "right" ? "$.kCGMouseButtonRight" : "$.kCGMouseButtonLeft";
     const script = [
       'ObjC.import("CoreGraphics");',
+      'if (!$.CGPreflightPostEventAccess()) { throw new Error("T3_ACCESSIBILITY_DENIED"); }',
       `const pt = $.CGPointMake(${x}, ${y});`,
       `for (let c = 1; c <= ${clicks}; c++) {`,
       `  const down = $.CGEventCreateMouseEvent(null, ${downType}, pt, ${cgButton});`,
@@ -477,6 +572,7 @@ export const make = Effect.fn("ComputerUseService.make")(function* () {
     const deltaX = Math.round(input.deltaX ?? 0);
     const script = [
       'ObjC.import("CoreGraphics");',
+      'if (!$.CGPreflightPostEventAccess()) { throw new Error("T3_ACCESSIBILITY_DENIED"); }',
       `const pt = $.CGPointMake(${x}, ${y});`,
       "const move = $.CGEventCreateMouseEvent(null, $.kCGEventMouseMoved, pt, $.kCGMouseButtonLeft);",
       "$.CGEventPost($.kCGHIDEventTap, move);",

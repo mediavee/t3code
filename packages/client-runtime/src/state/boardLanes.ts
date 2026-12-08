@@ -108,6 +108,11 @@ export function classifyThreadForBoard(thread: BoardThreadSource): {
   const unseen = hasUnseenCompletion(thread);
   const fleet = thread.fleet ?? null;
 
+  // Archived or explicitly settled threads never linger on the board.
+  if (thread.archivedAt !== null || thread.settledOverride === "settled") {
+    return { lane: null, status, needsYouReason: null, unseen };
+  }
+
   if (status === "approval") {
     return { lane: "needs_you", status, needsYouReason: "approval", unseen };
   }
@@ -120,6 +125,12 @@ export function classifyThreadForBoard(thread: BoardThreadSource): {
   if (fleet !== null && fleet.blocked > 0) {
     return { lane: "needs_you", status, needsYouReason: "fleet_blocked", unseen };
   }
+
+  // Snoozed threads stay off the board unless actively blocked on an approval or question.
+  if (thread.snoozed) {
+    return { lane: null, status, needsYouReason: null, unseen };
+  }
+
   if (status === "failed") {
     return { lane: "needs_you", status, needsYouReason: "failed", unseen };
   }
@@ -128,11 +139,6 @@ export function classifyThreadForBoard(thread: BoardThreadSource): {
   }
   if (fleet !== null && fleet.failed > 0 && status !== "working" && status !== "preparing") {
     return { lane: "needs_you", status, needsYouReason: "fleet_failed", unseen };
-  }
-
-  // Settled, archived, or snoozed threads leave the board unless actively blocked on the user.
-  if (thread.archivedAt !== null || thread.settledOverride === "settled" || thread.snoozed) {
-    return { lane: null, status, needsYouReason: null, unseen };
   }
 
   if (

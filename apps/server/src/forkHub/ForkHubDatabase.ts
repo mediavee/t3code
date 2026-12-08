@@ -40,6 +40,7 @@ const SCHEMA_STATEMENTS: ReadonlyArray<string> = [
     max_runs_per_day INTEGER NOT NULL DEFAULT 30,
     main_thread_id TEXT,
     main_thread_generation INTEGER NOT NULL DEFAULT 0,
+    main_thread_confirmed INTEGER NOT NULL DEFAULT 0,
     archived_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -102,11 +103,26 @@ const SCHEMA_STATEMENTS: ReadonlyArray<string> = [
     last_gate_hash TEXT,
     last_gate_result TEXT,
     last_gate_error TEXT,
+    claimed_due_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_bot_routines_due ON bot_routines(enabled, next_run_at)`,
 ];
+
+const ensureColumn = Effect.fn("ForkHubDatabase.ensureColumn")(function* (
+  sql: SqlClient.SqlClient,
+  table: "bots" | "bot_routines",
+  column: string,
+  definition: string,
+) {
+  const columns = yield* sql.unsafe<{ readonly name: string }>(`PRAGMA table_info(${table})`);
+  if (!columns.some((entry) => entry.name === column)) {
+    yield* sql.unsafe(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
+  }
+  return false;
+});
 
 const initializeSchema = Effect.fn("ForkHubDatabase.initializeSchema")(function* (
   sql: SqlClient.SqlClient,
@@ -118,16 +134,28 @@ const initializeSchema = Effect.fn("ForkHubDatabase.initializeSchema")(function*
       for (const statement of SCHEMA_STATEMENTS) {
         yield* sql.unsafe(statement);
       }
+      const addedConfirmed = yield* ensureColumn(
+        sql,
+        "bots",
+        "main_thread_confirmed",
+        "INTEGER NOT NULL DEFAULT 0",
+      );
+      if (addedConfirmed) {
+        yield* sql.unsafe(
+          "UPDATE bots SET main_thread_confirmed = 1 WHERE main_thread_id IS NOT NULL",
+        );
+      }
+      yield* ensureColumn(sql, "bot_routines", "claimed_due_at", "TEXT");
       yield* sql`
         INSERT INTO fork_hub_meta (key, value)
-        VALUES ('schema_version', '1')
-        ON CONFLICT(key) DO NOTHING
+        VALUES ('schema_version', '2')
+        ON CONFLICT(key) DO UPDATE SET value = '2'
       `;
     }),
   );
 });
 
-export const make = Effect.fn("ForkHubDatabase.make")(function* (filename: string) {
+const make = Effect.fn("ForkHubDatabase.make")(function* (filename: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   if (filename !== ":memory:") {

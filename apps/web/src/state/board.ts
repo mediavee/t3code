@@ -1,4 +1,4 @@
-import { RegistryContext } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   deriveBoardLanes,
@@ -8,26 +8,30 @@ import {
   type BoardThreadSource,
 } from "@t3tools/client-runtime/state/board-lanes";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import { rollUpThreadFleet, isFleetChildOf } from "@t3tools/client-runtime/state/thread-fleet";
+import {
+  rollUpThreadFleet,
+  type ThreadFleetChild,
+} from "@t3tools/client-runtime/state/thread-fleet";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import type {
-  EnvironmentId,
-  ScopedThreadRef,
-  WorkflowQuestion,
-  WorkflowRun,
+import {
+  isProviderNativeSubagentThread,
+  type EnvironmentId,
+  type ScopedThreadRef,
+  type WorkflowQuestion,
+  type WorkflowRun,
 } from "@t3tools/contracts";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useContext, useEffect, useState } from "react";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { useEffect, useState } from "react";
 
 import { resolveThreadLastVisitedAt } from "../components/Sidebar.logic";
-import { useWorkflowEnvironmentIds } from "../components/workflows/useWorkflowEnvironmentIds";
+import { environmentCatalog } from "../connection/catalog";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { registerNextNeedingYou } from "../nextNeedingYou";
 import { useQuietThreadShells, useServerConfigs } from "./entities";
-import { serverEnvironment } from "./server";
+import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { useUiStateStore } from "../uiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 
@@ -37,19 +41,20 @@ const EMPTY_LANES: BoardLanes = {
   review: [],
 };
 
-function readWorkflowSnapshotsForBoard(
-  registry: NonNullable<React.ContextType<typeof RegistryContext>>,
-  workflowEnvironmentIds: ReadonlyArray<EnvironmentId>,
-): {
-  readonly workflowRuns: ReadonlyArray<{
+const EMPTY_WORKFLOW_DATA = {
+  workflowRuns: [] as ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly run: WorkflowRun;
-  }>;
-  readonly workflowQuestions: ReadonlyArray<{
+  }>,
+  workflowQuestions: [] as ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly question: WorkflowQuestion;
-  }>;
-} {
+  }>,
+};
+
+const boardWorkflowSnapshotsAtom = Atom.make((get) => {
+  const configs = get(environmentServerConfigsAtom);
+  const catalog = get(environmentCatalog.catalogValueAtom);
   const workflowRuns: Array<{ readonly environmentId: EnvironmentId; readonly run: WorkflowRun }> =
     [];
   const workflowQuestions: Array<{
@@ -57,8 +62,10 @@ function readWorkflowSnapshotsForBoard(
     readonly question: WorkflowQuestion;
   }> = [];
 
-  for (const environmentId of workflowEnvironmentIds) {
-    const result = registry.get(serverEnvironment.workflowsLive({ environmentId, input: {} }));
+  for (const environmentId of catalog.entries.keys()) {
+    const config = configs.get(environmentId);
+    if (!config?.settings.workflowsEnabled) continue;
+    const result = get(serverEnvironment.workflowsLive({ environmentId, input: {} }));
     if (!AsyncResult.isSuccess(result)) continue;
     const snapshot = result.value;
     for (const run of snapshot.runs) {
@@ -70,29 +77,50 @@ function readWorkflowSnapshotsForBoard(
   }
 
   return { workflowRuns, workflowQuestions };
-}
+}).pipe(Atom.withLabel("web-board-workflow-snapshots"));
+
+const IDLE_WORKFLOW_DATA_ATOM = Atom.make(EMPTY_WORKFLOW_DATA);
 
 export function useCommandBoardData(options?: { readonly includeWorkflows?: boolean }): {
   readonly lanes: BoardLanes;
   readonly needsYouCount: number;
   readonly totalCount: number;
 } {
-  const shells = useQuietThreadShells(true);
+  const shells = useQuietThreadShells(false);
   const serverConfigs = useServerConfigs();
   const threadLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const workflowEnvironmentIds = useWorkflowEnvironmentIds();
-  const registry = useContext(RegistryContext);
   const includeWorkflows = options?.includeWorkflows !== false;
-  const [now] = useState(() => new Date().toISOString());
+  const workflowData = useAtomValue(
+    includeWorkflows ? boardWorkflowSnapshotsAtom : IDLE_WORKFLOW_DATA_ATOM,
+  );
+  const [now, setNow] = useState(() => new Date().toISOString());
 
-  if (shells.length === 0 && (!includeWorkflows || workflowEnvironmentIds.length === 0)) {
+  const hasAnySnoozed = shells.some((shell) => shell.snoozedUntil !== null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Periodic clock tick while snoozed threads exist so expired snoozes resurface.
+  useEffect(() => {
+    if (!hasAnySnoozed) return;
+    const id = window.setInterval(() => {
+      setNow(new Date().toISOString());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [hasAnySnoozed]);
+
+  if (
+    shells.length === 0 &&
+    workflowData.workflowRuns.length === 0 &&
+    workflowData.workflowQuestions.length === 0
+  ) {
     return { lanes: EMPTY_LANES, needsYouCount: 0, totalCount: 0 };
   }
 
-  const knownShellKeys = new Set(
-    shells.map((shell) => threadKey(scopeThreadRef(shell.environmentId, shell.id))),
-  );
+  const knownShellKeys = new Set<string>();
   const delegatedUnderParent = new Set<string>();
+  const fleetChildrenByParentKey = new Map<string, Array<ThreadFleetChild>>();
+
+  for (const shell of shells) {
+    knownShellKeys.add(threadKey(scopeThreadRef(shell.environmentId, shell.id)));
+  }
+
   for (const shell of shells) {
     const delegatedFrom = shell.delegatedFrom;
     if (delegatedFrom != null) {
@@ -102,6 +130,35 @@ export function useCommandBoardData(options?: { readonly includeWorkflows?: bool
       if (knownShellKeys.has(parentKey)) {
         delegatedUnderParent.add(threadKey(scopeThreadRef(shell.environmentId, shell.id)));
       }
+    }
+
+    // Index fleet children in O(n) using the exact same rules as `isFleetChildOf`.
+    if (
+      shell.archivedAt !== null ||
+      shell.lineage.sideChat === true ||
+      isProviderNativeSubagentThread(shell.source)
+    ) {
+      continue;
+    }
+    let fleetParentKey: string | null = null;
+    if (
+      shell.lineage.relationshipToParent === "subagent" &&
+      shell.lineage.parentThreadId !== undefined
+    ) {
+      fleetParentKey = threadKey(scopeThreadRef(shell.environmentId, shell.lineage.parentThreadId));
+    } else if (shell.delegatedFrom != null) {
+      fleetParentKey = threadKey(
+        scopeThreadRef(shell.delegatedFrom.environmentId, shell.delegatedFrom.threadId),
+      );
+    }
+    if (fleetParentKey !== null) {
+      const list = fleetChildrenByParentKey.get(fleetParentKey);
+      const item: ThreadFleetChild = {
+        environmentId: shell.environmentId,
+        thread: shell.source,
+      };
+      if (list) list.push(item);
+      else fleetChildrenByParentKey.set(fleetParentKey, [item]);
     }
   }
 
@@ -114,13 +171,7 @@ export function useCommandBoardData(options?: { readonly includeWorkflows?: bool
       continue;
     }
 
-    const children = shells
-      .filter((candidate) => isFleetChildOf(ref, candidate.environmentId, candidate.source))
-      .map((candidate) => ({
-        environmentId: candidate.environmentId,
-        thread: candidate.source,
-      }));
-    const fleet = rollUpThreadFleet(children);
+    const fleet = rollUpThreadFleet(fleetChildrenByParentKey.get(threadKey(ref)) ?? []);
 
     const openPullRequestCount = visibleThreadPullRequests(shell.pullRequests).filter((link) => {
       const prState = link.snapshot?.state;
@@ -164,11 +215,6 @@ export function useCommandBoardData(options?: { readonly includeWorkflows?: bool
       pendingRequestCreatedAt: shell.pendingUserInputAt ?? shell.updatedAt,
     });
   }
-
-  const workflowData =
-    includeWorkflows && registry !== null && workflowEnvironmentIds.length > 0
-      ? readWorkflowSnapshotsForBoard(registry, workflowEnvironmentIds)
-      : { workflowRuns: [], workflowQuestions: [] };
 
   const lanes = deriveBoardLanes({
     threads: sources,

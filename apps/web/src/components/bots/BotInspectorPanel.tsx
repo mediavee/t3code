@@ -21,12 +21,12 @@ import {
   SearchIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { cn } from "../../lib/utils";
-import { botEnvironment, useBotRoutines } from "../../state/bots";
+import { botEnvironment, useBotDocumentVersion, useBotRoutines } from "../../state/bots";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
@@ -122,15 +122,31 @@ function BotMemoryTab({
   const deleteDoc = useAtomCommand(botEnvironment.deleteDocument, { label: "Delete bot document" });
   const searchMem = useAtomCommand(botEnvironment.searchMemory, { label: "Search bot memory" });
 
+  const documentVersion = useBotDocumentVersion(environmentId, bot.id);
   const [docs, setDocs] = useState<ReadonlyArray<BotDocumentRef>>([]);
   const [selectedPath, setSelectedPath] = useState<BotDocumentPath>("SOUL.md" as BotDocumentPath);
   const [activeDoc, setActiveDoc] = useState<BotDocument | null>(null);
   const [draft, setDraft] = useState("");
+  const [loadingDoc, setLoadingDoc] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [externallyUpdated, setExternallyUpdated] = useState(false);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<ReadonlyArray<BotMemorySearchHit> | null>(null);
   const [newTopicName, setNewTopicName] = useState("");
   const [addingTopic, setAddingTopic] = useState(false);
+  const loadRequestIdRef = useRef(0);
+  const selectedPathRef = useRef<BotDocumentPath>("SOUL.md" as BotDocumentPath);
+  const dirtyRef = useRef(false);
+
+  const dirty =
+    activeDoc !== null && activeDoc.path === selectedPath && draft !== activeDoc.content;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keeps ref snapshots of current path and dirty state for async stream refresh handlers.
+  useEffect(() => {
+    dirtyRef.current = dirty;
+    selectedPathRef.current = selectedPath;
+  }, [dirty, selectedPath]);
 
   const reloadList = async () => {
     const res = await listDocs({ environmentId, input: { botId: bot.id } });
@@ -138,26 +154,45 @@ function BotMemoryTab({
   };
 
   const loadDocument = async (path: BotDocumentPath) => {
+    const requestId = loadRequestIdRef.current + 1;
+    loadRequestIdRef.current = requestId;
     setSelectedPath(path);
+    setLoadingDoc(true);
+    setLoadError(null);
+    setExternallyUpdated(false);
     const res = await readDoc({ environmentId, input: { botId: bot.id, path } });
-    const loaded = res._tag === "Success" ? res.value : null;
+    if (loadRequestIdRef.current !== requestId) return;
+    setLoadingDoc(false);
+    if (res._tag === "Failure") {
+      setActiveDoc(null);
+      setLoadError(failureMessage(res));
+      return;
+    }
+    const loaded = res.value;
     setActiveDoc(loaded);
     setDraft(loaded?.content ?? "");
   };
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loads bot memory documents when switching bots.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loads initial bot memory documents on mount.
   useEffect(() => {
     let active = true;
     const defaultPath = "SOUL.md" as BotDocumentPath;
+    const requestId = loadRequestIdRef.current + 1;
+    loadRequestIdRef.current = requestId;
     void listDocs({ environmentId, input: { botId: bot.id } }).then((res) => {
       if (active && res._tag === "Success") {
         setDocs(res.value.filter((doc) => doc.kind !== "playbook"));
       }
     });
     void readDoc({ environmentId, input: { botId: bot.id, path: defaultPath } }).then((res) => {
-      if (!active) return;
-      const loaded = res._tag === "Success" ? res.value : null;
-      setSelectedPath(defaultPath);
+      if (!active || loadRequestIdRef.current !== requestId) return;
+      setLoadingDoc(false);
+      if (res._tag === "Failure") {
+        setActiveDoc(null);
+        setLoadError(failureMessage(res));
+        return;
+      }
+      const loaded = res.value;
       setActiveDoc(loaded);
       setDraft(loaded?.content ?? "");
     });
@@ -166,13 +201,48 @@ function BotMemoryTab({
     };
   }, [environmentId, bot.id, listDocs, readDoc]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refreshes bot memory documents when the agent updates them in the background.
+  useEffect(() => {
+    if (documentVersion === 0) return;
+    let active = true;
+    void listDocs({ environmentId, input: { botId: bot.id } }).then((res) => {
+      if (active && res._tag === "Success") {
+        setDocs(res.value.filter((doc) => doc.kind !== "playbook"));
+      }
+    });
+    const pathToReload = selectedPathRef.current;
+    const requestId = loadRequestIdRef.current + 1;
+    loadRequestIdRef.current = requestId;
+    void readDoc({ environmentId, input: { botId: bot.id, path: pathToReload } }).then((res) => {
+      if (!active || loadRequestIdRef.current !== requestId || res._tag === "Failure") return;
+      if (dirtyRef.current) {
+        setExternallyUpdated(true);
+        return;
+      }
+      setActiveDoc(res.value);
+      setDraft(res.value?.content ?? "");
+      setExternallyUpdated(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [documentVersion, environmentId, bot.id, listDocs, readDoc]);
+
   const handleSave = async () => {
+    if (
+      loadingDoc ||
+      loadError !== null ||
+      (activeDoc !== null && activeDoc.path !== selectedPath)
+    ) {
+      return;
+    }
+    const targetPath = selectedPath;
     setSaving(true);
     const res = await writeDoc({
       environmentId,
       input: {
         botId: bot.id,
-        path: selectedPath,
+        path: targetPath,
         content: draft,
         ...(activeDoc ? { expectedRevision: activeDoc.revision } : {}),
       },
@@ -187,13 +257,17 @@ function BotMemoryTab({
       return;
     }
     const saved = res.value;
-    setActiveDoc(saved);
-    setDraft(saved.content);
+    if (selectedPathRef.current === saved.path) {
+      setActiveDoc(saved);
+      setDraft(saved.content);
+      setExternallyUpdated(false);
+    }
     await reloadList();
     toastManager.add({ type: "success", title: gt`Saved ${{ path: saved.path }}` });
   };
 
   const handleRevert = async () => {
+    if (loadingDoc || loadError !== null) return;
     const res = await revertDoc({
       environmentId,
       input: { botId: bot.id, path: selectedPath },
@@ -207,8 +281,11 @@ function BotMemoryTab({
       return;
     }
     const restored = res.value;
-    setActiveDoc(restored);
-    setDraft(restored.content);
+    if (selectedPathRef.current === restored.path) {
+      setActiveDoc(restored);
+      setDraft(restored.content);
+      setExternallyUpdated(false);
+    }
     await reloadList();
     toastManager.add({ type: "success", title: gt`Reverted ${{ path: restored.path }}` });
   };
@@ -237,6 +314,9 @@ function BotMemoryTab({
     setNewTopicName("");
     setAddingTopic(false);
     await reloadList();
+    loadRequestIdRef.current += 1;
+    setLoadingDoc(false);
+    setLoadError(null);
     setSelectedPath(saved.path);
     setActiveDoc(saved);
     setDraft(saved.content);
@@ -248,7 +328,15 @@ function BotMemoryTab({
       variant: "destructive",
     });
     if (!confirmed) return;
-    await deleteDoc({ environmentId, input: { botId: bot.id, path: selectedPath } });
+    const res = await deleteDoc({ environmentId, input: { botId: bot.id, path: selectedPath } });
+    if (res._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not delete document`,
+        description: failureMessage(res),
+      });
+      return;
+    }
     await reloadList();
     await loadDocument("MEMORY.md" as BotDocumentPath);
   };
@@ -265,8 +353,6 @@ function BotMemoryTab({
     });
     setSearchHits(res._tag === "Success" ? res.value : []);
   };
-
-  const dirty = activeDoc !== null && draft !== activeDoc.content;
 
   return (
     <div className="space-y-3">
@@ -391,16 +477,40 @@ function BotMemoryTab({
             </span>
           ) : null}
         </div>
+        {loadError !== null ? (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-destructive-foreground">
+            <span className="min-w-0 truncate">{loadError}</span>
+            <Button size="xs" variant="outline" onClick={() => void loadDocument(selectedPath)}>
+              <T>Retry</T>
+            </Button>
+          </div>
+        ) : null}
+        {externallyUpdated ? (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-accent/40 px-2.5 py-1.5 text-2xs text-foreground">
+            <span>
+              <T>Updated by bot while editing.</T>
+            </span>
+            <Button size="xs" variant="ghost" onClick={() => void loadDocument(selectedPath)}>
+              <T>Reload</T>
+            </Button>
+          </div>
+        ) : null}
         <Textarea
           rows={14}
           value={draft}
+          disabled={loadingDoc || loadError !== null}
           onChange={(event) => setDraft(event.currentTarget.value)}
           aria-label={selectedPath}
         />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            {activeDoc?.hasPreviousContent ? (
-              <Button size="xs" variant="outline" onClick={() => void handleRevert()}>
+            {activeDoc?.hasPreviousContent && activeDoc.path === selectedPath ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={loadingDoc || loadError !== null}
+                onClick={() => void handleRevert()}
+              >
                 <RotateCcwIcon className="size-3" />
                 <T>Revert</T>
               </Button>
@@ -412,7 +522,11 @@ function BotMemoryTab({
               </Button>
             ) : null}
           </div>
-          <Button size="xs" disabled={!dirty || saving} onClick={() => void handleSave()}>
+          <Button
+            size="xs"
+            disabled={!dirty || saving || loadingDoc || loadError !== null}
+            onClick={() => void handleSave()}
+          >
             {saving ? <T>Saving…</T> : <T>Save</T>}
           </Button>
         </div>
@@ -770,9 +884,21 @@ function BotPlaybooksTab({
                       size="xs"
                       variant="ghost"
                       onClick={() => {
-                        void deleteRoutine({
-                          environmentId,
-                          input: { routineId: routine.id },
+                        void requestConfirmDialog(gt`Delete routine "${{ name: routine.name }}"?`, {
+                          variant: "destructive",
+                        }).then(async (confirmed) => {
+                          if (!confirmed) return;
+                          const res = await deleteRoutine({
+                            environmentId,
+                            input: { routineId: routine.id },
+                          });
+                          if (res._tag === "Failure") {
+                            toastManager.add({
+                              type: "error",
+                              title: gt`Could not delete routine`,
+                              description: failureMessage(res),
+                            });
+                          }
                         });
                       }}
                     >
@@ -853,10 +979,18 @@ function BotSettingsTab({
 
   const handleToggleArchive = async () => {
     const nextArchived = bot.archivedAt === null;
-    await setArchived({
+    const res = await setArchived({
       environmentId,
       input: { botId: bot.id, archived: nextArchived },
     });
+    if (res._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: nextArchived ? gt`Could not archive bot` : gt`Could not restore bot`,
+        description: failureMessage(res),
+      });
+      return;
+    }
     toastManager.add({
       type: "success",
       title: nextArchived ? gt`Bot archived` : gt`Bot restored`,
@@ -869,7 +1003,15 @@ function BotSettingsTab({
       { variant: "destructive" },
     );
     if (!confirmed) return;
-    await deleteBot({ environmentId, input: { botId: bot.id } });
+    const res = await deleteBot({ environmentId, input: { botId: bot.id } });
+    if (res._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not delete bot`,
+        description: failureMessage(res),
+      });
+      return;
+    }
     void navigate({ to: "/board" });
   };
 

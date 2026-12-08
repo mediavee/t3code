@@ -31,7 +31,7 @@ const groupName = (title: string) => {
  * parent. Its id comes from the parent, so launches that race make one group. Undefined for a
  * parent that thread lists show under another thread or run.
  */
-export const spawnGroupOf = (
+const spawnGroupOf = (
   environmentId: EnvironmentId,
   parent: Pick<
     OrchestrationV2ThreadShell,

@@ -1,16 +1,23 @@
 import {
   BotDocumentPath,
+  isRuntimeModeAbove,
   OrchestratorMcpFailure,
   type BotError,
   type BotId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
 import * as BotService from "../../../bots/BotService.ts";
+import {
+  DispatchModeLimit,
+  type DispatchModeRefusal,
+} from "../../../orchestration-v2/DispatchModeLimit.ts";
 import * as Workflows from "../../../workflows/Workflows.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { assertTargetWithinLimits, loadCaller, unavailable } from "../../threadAccess.ts";
 import { BotsToolkit } from "./tools.ts";
 
 const failMcp = (code: OrchestratorMcpFailure["code"], message: string) =>
@@ -193,6 +200,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
   bot_send: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { botId: callerBotId, threadId } = yield* requireBotId;
+      const caller = yield* loadCaller();
       const bots = yield* BotService.BotService;
       const target = yield* bots.getByHandle(input.handle).pipe(Effect.mapError(mapBotError));
       if (target === null) {
@@ -201,13 +209,48 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
       if (target.id === callerBotId) {
         return yield* failMcp("invalid_request", "A bot cannot hand off to itself.");
       }
+      if (
+        isRuntimeModeAbove(target.runtimeMode, caller.limits.runtimeMode) ||
+        caller.limits.interactionMode !== "default"
+      ) {
+        return yield* failMcp(
+          "runtime_mode_escalation_denied",
+          `Bot @${target.handle} runs in ${target.runtimeMode}/default mode, which exceeds this caller's ${caller.limits.runtimeMode}/${caller.limits.interactionMode} limit.`,
+        );
+      }
+      if (target.mainThreadId !== null) {
+        const targetShell = yield* caller.threads
+          .getThreadShell(target.mainThreadId)
+          .pipe(Effect.mapError(unavailable));
+        if (targetShell !== null && targetShell.deletedAt === null) {
+          yield* assertTargetWithinLimits(caller.limits, targetShell);
+        }
+      }
+      const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
       const result = yield* bots
         .dispatchMessage({
           botId: target.id,
           message: input.message,
           ...(threadId !== undefined ? { sourceThreadId: threadId } : {}),
         })
-        .pipe(Effect.mapError(mapBotError));
+        .pipe(
+          Effect.provideService(DispatchModeLimit, { ...caller.limits, refused }),
+          Effect.mapError(mapBotError),
+          Effect.catch((error) =>
+            Effect.flatMap(Ref.get(refused), (refusal) =>
+              Effect.fail(
+                refusal === undefined
+                  ? error
+                  : failMcp(
+                      refusal.mode === "runtime"
+                        ? "runtime_mode_escalation_denied"
+                        : "interaction_mode_escalation_denied",
+                      `Target bot thread ${refusal.threadId} runs in ${refusal.runtimeMode}/${refusal.interactionMode} mode, above this caller's limit.`,
+                    ),
+              ),
+            ),
+          ),
+        );
       return {
         botId: result.botId,
         threadId: result.threadId,
@@ -216,7 +259,7 @@ export const layer = McpToolAccess.toLayer(BotsToolkit, {
     }),
   ),
 
-  bot_workflow_start: McpToolAccess.actsAsCaller((input) =>
+  bot_workflow_start: McpToolAccess.writesOwnerWork("start workflow runs", (input) =>
     Effect.gen(function* () {
       const { botId } = yield* requireBotId;
       const bots = yield* BotService.BotService;

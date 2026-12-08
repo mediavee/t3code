@@ -274,7 +274,18 @@ export function CommandBoardPage() {
       const target = event.target;
       if (
         target instanceof HTMLElement &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest('[role="dialog"], [role="menu"], [role="listbox"]') !== null)
+      ) {
+        return;
+      }
+      if (
+        (event.key === " " || event.key === "Enter") &&
+        target instanceof HTMLElement &&
+        target.closest('button, a, [role="button"], [role="tab"], [role="menuitem"]') !== null
       ) {
         return;
       }

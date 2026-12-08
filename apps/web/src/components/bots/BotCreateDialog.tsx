@@ -5,6 +5,7 @@ import {
   type BotTemplate,
   type EnvironmentId,
   type ProjectId,
+  type RuntimeMode,
 } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
@@ -71,6 +72,7 @@ export function BotCreateDialog() {
   const [handleTouched, setHandleTouched] = useState(false);
   const [description, setDescription] = useState("");
   const [soul, setSoul] = useState("");
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
   const [memoryKind, setMemoryKind] = useState<"builtin" | "hindsight">("builtin");
   const [hindsightUrl, setHindsightUrl] = useState("http://127.0.0.1:8888");
   const [hindsightBankId, setHindsightBankId] = useState("");
@@ -82,7 +84,9 @@ export function BotCreateDialog() {
       ? environmentId
       : supportedEnvIds[0]) ?? null;
   const envProjects = effectiveEnvId
-    ? allProjects.filter((project) => project.environmentId === effectiveEnvId)
+    ? allProjects.filter(
+        (project) => project.environmentId === effectiveEnvId && !project.archivedAt,
+      )
     : [];
   const effectiveProjectId =
     (homeProjectId && envProjects.some((p) => p.id === homeProjectId)
@@ -152,6 +156,7 @@ export function BotCreateDialog() {
         name: name.trim(),
         description: description.trim(),
         homeProjectId: effectiveProjectId,
+        runtimeMode,
         memoryProvider,
         ...(memoryKind === "hindsight" && hindsightApiKey.trim().length > 0
           ? { hindsightApiKey: hindsightApiKey.trim() }
@@ -320,24 +325,51 @@ export function BotCreateDialog() {
                 <span className="text-xs font-medium text-foreground">
                   <T>Home project</T>
                 </span>
-                <Select
-                  value={effectiveProjectId ?? ""}
-                  onValueChange={(value) => {
-                    if (value) setHomeProjectId(value as ProjectId);
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label={gt`Home project`}>
-                    <SelectValue placeholder={gt`Select a project`} />
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {envProjects.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.title}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
+                {envProjects.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground">
+                    <T>Add an active project on this machine before creating a bot.</T>
+                  </p>
+                ) : (
+                  <Select
+                    value={effectiveProjectId ?? ""}
+                    onValueChange={(value) => {
+                      if (value) setHomeProjectId(value as ProjectId);
+                    }}
+                  >
+                    <SelectTrigger size="sm" aria-label={gt`Home project`}>
+                      <SelectValue placeholder={gt`Select a project`} />
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {envProjects.map((project) => (
+                        <SelectItem key={project.id} value={project.id}>
+                          {project.title}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                )}
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-xs font-medium text-foreground">
+                <T>Runtime mode</T>
+              </span>
+              <Select
+                value={runtimeMode}
+                onValueChange={(value) => {
+                  if (value) setRuntimeMode(value as RuntimeMode);
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={gt`Runtime mode`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  <SelectItem value="full-access">{gt`Full access`}</SelectItem>
+                  <SelectItem value="auto-accept-edits">{gt`Auto-accept edits`}</SelectItem>
+                  <SelectItem value="approval-required">{gt`Supervised (ask first)`}</SelectItem>
+                </SelectPopup>
+              </Select>
             </div>
 
             <div className="space-y-1.5">

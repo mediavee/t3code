@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import {
   BOT_DEFAULT_MAX_RUNS_PER_DAY,
   BotArchivedError,
@@ -11,6 +13,7 @@ import {
   BotValidationError,
   CommandId,
   IsoDateTime,
+  managedPolicyDeniedMessage,
   MessageId,
   ModelSelection,
   ProjectId,
@@ -60,6 +63,7 @@ import * as ForkHubDatabase from "../forkHub/ForkHubDatabase.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { nextScheduledRunAt } from "../scheduledTasks/Schedule.ts";
@@ -80,6 +84,7 @@ interface BotRow {
   readonly max_runs_per_day: number;
   readonly main_thread_id: string | null;
   readonly main_thread_generation: number;
+  readonly main_thread_confirmed: number;
   readonly archived_at: string | null;
   readonly created_at: string;
   readonly updated_at: string;
@@ -99,6 +104,7 @@ export interface BotRoutineRow {
   readonly last_gate_hash: string | null;
   readonly last_gate_result: string | null;
   readonly last_gate_error: string | null;
+  readonly claimed_due_at: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -241,10 +247,16 @@ export interface BotServiceShape {
   readonly listProtectedMainThreadIds: () => Effect.Effect<ReadonlySet<ThreadId>>;
   readonly executeScheduledRoutine: (
     routine: BotRoutine,
-    gateResult: { readonly gateHash: string | null; readonly gateOutput?: string | undefined },
+    gateResult: {
+      readonly dueAt: IsoDateTime;
+      readonly expectedUpdatedAt: IsoDateTime;
+      readonly gateHash: string | null;
+      readonly gateOutput?: string | undefined;
+    },
   ) => Effect.Effect<BotRunResult, BotError>;
   readonly recordRoutineGateOutcome: (input: {
     readonly routineId: BotRoutineId;
+    readonly expectedUpdatedAt?: IsoDateTime | undefined;
     readonly nextRunAt: IsoDateTime | null;
     readonly gateHash: string | null;
     readonly gateResult: BotRoutineGateResult;
@@ -267,6 +279,14 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
+  const managedPolicyOpt = yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy);
+  const gatePolicyOrganization = Option.isSome(managedPolicyOpt)
+    ? ManagedPolicy.deniedBy(managedPolicyOpt.value, "taskGates")
+    : undefined;
+  const gatePolicyBlock =
+    gatePolicyOrganization === undefined
+      ? undefined
+      : managedPolicyDeniedMessage(gatePolicyOrganization, "scheduled task gate commands");
 
   const { sql } = db;
   const memory = makeBotMemoryProvider({
@@ -274,10 +294,17 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     secrets,
     ...(options?.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
-  const pubsub = yield* PubSub.unbounded<BotStreamEvent>();
+  let streamRevision = 0;
+  const pubsub = yield* PubSub.unbounded<{
+    readonly revision: number;
+    readonly event: BotStreamEvent;
+  }>();
   const mainThreadLock = yield* Semaphore.make(1);
 
-  const publish = (event: BotStreamEvent) => PubSub.publish(pubsub, event).pipe(Effect.asVoid);
+  const publish = (event: BotStreamEvent) => {
+    streamRevision += 1;
+    return PubSub.publish(pubsub, { revision: streamRevision, event }).pipe(Effect.asVoid);
+  };
 
   const nextUuid = () => random.uuidV4().pipe(Effect.mapError(mapSqlError("uuidV4")));
 
@@ -339,7 +366,10 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
       hasHindsightApiKey: hasKey,
       maxRunsPerDay: row.max_runs_per_day,
       runsToday,
-      mainThreadId: row.main_thread_id === null ? null : ThreadId.make(row.main_thread_id),
+      mainThreadId:
+        row.main_thread_id !== null && row.main_thread_confirmed === 1
+          ? ThreadId.make(row.main_thread_id)
+          : null,
       archivedAt: row.archived_at as IsoDateTime | null,
       createdAt: row.created_at as IsoDateTime,
       updatedAt: row.updated_at as IsoDateTime,
@@ -416,8 +446,13 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
   const subscribe = (): Stream.Stream<BotStreamEvent, BotError> =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const live = Stream.fromPubSub(pubsub);
+        const subscription = yield* PubSub.subscribe(pubsub);
+        const snapshotRevision = streamRevision;
         const initial = yield* snapshot();
+        const live = Stream.fromSubscription(subscription).pipe(
+          Stream.filter((envelope) => envelope.revision > snapshotRevision),
+          Stream.map((envelope) => envelope.event),
+        );
         return Stream.concat(
           Stream.make({ type: "snapshot", snapshot: initial } satisfies BotStreamEvent),
           live,
@@ -445,9 +480,33 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     },
   );
 
+  const refundDailyRun = (botId: BotId, day: string) =>
+    sql`
+      UPDATE bot_daily_runs
+      SET run_count = CASE WHEN run_count > 0 THEN run_count - 1 ELSE 0 END
+      WHERE bot_id = ${botId} AND day_utc = ${day}
+    `.pipe(Effect.ignore);
+
+  const assertProjectAllowed = (
+    bot: BotRecord,
+    projectId: ProjectId,
+  ): Effect.Effect<void, BotValidationError> => {
+    if (projectId === bot.homeProjectId || bot.allowedProjectIds.includes(projectId)) {
+      return Effect.void;
+    }
+    return Effect.fail(
+      new BotValidationError({
+        detail: `Project ${projectId} is not in @${bot.handle}'s allowed projects.`,
+      }),
+    );
+  };
+
   const consumeDailyRun = Effect.fn("BotService.consumeDailyRun")(function* (
     botId: BotId,
-  ): Effect.fn.Return<{ readonly bot: BotRecord; readonly runsToday: number }, BotError> {
+  ): Effect.fn.Return<
+    { readonly bot: BotRecord; readonly runsToday: number; readonly day: string },
+    BotError
+  > {
     const day = utcDayKey(yield* DateTime.now);
     const outcome = yield* sql
       .withTransaction(
@@ -498,7 +557,7 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     }
     const bot = yield* hydrateBot(outcome.row);
     yield* publish({ type: "botUpserted", bot });
-    return { bot, runsToday: outcome.runsToday };
+    return { bot, runsToday: outcome.runsToday, day };
   });
 
   const create = Effect.fn("BotService.create")(function* (
@@ -630,6 +689,15 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
       ),
     );
 
+    const previousBaseUrl =
+      existing.memoryProvider.kind === "hindsight"
+        ? existing.memoryProvider.baseUrl.trim()
+        : undefined;
+    const nextBaseUrl =
+      nextMemoryProvider.kind === "hindsight" ? nextMemoryProvider.baseUrl.trim() : undefined;
+    const hindsightEndpointChanged =
+      previousBaseUrl !== undefined && previousBaseUrl !== nextBaseUrl;
+
     if (input.hindsightApiKey !== undefined) {
       const trimmed = input.hindsightApiKey.trim();
       if (trimmed.length === 0) {
@@ -641,6 +709,22 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
           .set(hindsightApiKeySecretName(input.botId), new TextEncoder().encode(trimmed))
           .pipe(Effect.mapError(mapSqlError("saveHindsightApiKey")));
       }
+    } else if (hindsightEndpointChanged) {
+      yield* secrets
+        .remove(hindsightApiKeySecretName(input.botId))
+        .pipe(Effect.mapError(mapSqlError("clearHindsightApiKeyOnEndpointChange")));
+    }
+
+    const nextRuntimeMode = input.runtimeMode ?? existing.runtimeMode;
+    if (nextRuntimeMode !== existing.runtimeMode && existing.mainThreadId !== null) {
+      yield* threadManagement
+        .dispatch({
+          type: "thread.runtime-mode.set",
+          commandId: CommandId.make(`bot:runtime-mode:${existing.id}:${yield* nextUuid()}`),
+          threadId: existing.mainThreadId,
+          runtimeMode: nextRuntimeMode,
+        })
+        .pipe(Effect.ignore);
     }
 
     const updated = yield* get(input.botId);
@@ -709,7 +793,7 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
       Effect.gen(function* () {
         const row = yield* getBotRow(botId);
         if (row === null) return yield* new BotNotFoundError({ botId });
-        if (row.main_thread_id !== null) {
+        if (row.main_thread_id !== null && row.main_thread_confirmed === 1) {
           const existingThreadId = ThreadId.make(row.main_thread_id);
           const shell = yield* threadManagement
             .getThreadShell(existingThreadId)
@@ -721,29 +805,38 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
         }
 
         const bot = yield* hydrateBot(row);
-        const nextGeneration = row.main_thread_generation + 1;
-        const reservedThreadId = ThreadId.make(`bot:${bot.id}:main:${nextGeneration}`);
-        const commandId = CommandId.make(`bot:ensure-main:${bot.id}:${nextGeneration}`);
+        const reusingPendingReservation =
+          row.main_thread_id !== null && row.main_thread_confirmed === 0;
+        const generation = reusingPendingReservation
+          ? row.main_thread_generation
+          : row.main_thread_generation + 1;
+        const reservedThreadId = reusingPendingReservation
+          ? ThreadId.make(row.main_thread_id!)
+          : ThreadId.make(`bot:${bot.id}:main:${generation}`);
+        const commandId = CommandId.make(`bot:ensure-main:${bot.id}:${generation}`);
         const now = yield* nowIso();
 
-        // Reserve thread ID and generation before launching so crashes stay idempotent.
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* sql`
-                UPDATE bots
-                SET main_thread_id = ${reservedThreadId},
-                    main_thread_generation = ${nextGeneration},
-                    updated_at = ${now}
-                WHERE id = ${bot.id}
-              `;
-              yield* sql`
-                INSERT OR REPLACE INTO bot_threads (thread_id, bot_id, role, created_at)
-                VALUES (${reservedThreadId}, ${bot.id}, 'main', ${now})
-              `;
-            }),
-          )
-          .pipe(Effect.mapError(mapSqlError("ensureMainThread.reserve")));
+        if (!reusingPendingReservation) {
+          // Reserve thread ID and generation unconfirmed so failed launches retry idempotently.
+          yield* sql
+            .withTransaction(
+              Effect.gen(function* () {
+                yield* sql`
+                  UPDATE bots
+                  SET main_thread_id = ${reservedThreadId},
+                      main_thread_generation = ${generation},
+                      main_thread_confirmed = 0,
+                      updated_at = ${now}
+                  WHERE id = ${bot.id}
+                `;
+                yield* sql`
+                  INSERT OR REPLACE INTO bot_threads (thread_id, bot_id, role, created_at)
+                  VALUES (${reservedThreadId}, ${bot.id}, 'main', ${now})
+                `;
+              }),
+            )
+            .pipe(Effect.mapError(mapSqlError("ensureMainThread.reserve")));
+        }
 
         const modelSelection = yield* resolveFallbackModelSelection(bot.defaultModelSelection);
         const launched = yield* threadLaunch
@@ -762,6 +855,14 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
             creationSource: "server",
           })
           .pipe(Effect.mapError(mapSqlError("ensureMainThread.launch")));
+
+        yield* sql`
+          UPDATE bots
+          SET main_thread_id = ${launched.threadId},
+              main_thread_confirmed = 1,
+              updated_at = ${yield* nowIso()}
+          WHERE id = ${bot.id}
+        `.pipe(Effect.mapError(mapSqlError("ensureMainThread.confirm")));
 
         const refreshed = yield* get(bot.id);
         yield* publish({ type: "botUpserted", bot: refreshed });
@@ -908,6 +1009,9 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
         detail: "A routine must target a playbook document under playbooks/<slug>.md.",
       });
     }
+    if (input.gate !== undefined && gatePolicyBlock !== undefined) {
+      return yield* new BotValidationError({ detail: gatePolicyBlock });
+    }
     const doc = yield* memory.readDocument(bot.id, input.playbookPath);
     if (doc === null) {
       return yield* new BotValidationError({
@@ -934,6 +1038,7 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
             gate_json = ${input.gate ? encodeJson(input.gate) : null},
             enabled = ${enabled ? 1 : 0},
             next_run_at = ${nextRunAt},
+            claimed_due_at = ${null},
             updated_at = ${now}
           WHERE id = ${routineId}
         `.pipe(Effect.mapError(mapSqlError("upsertRoutine.update")));
@@ -990,6 +1095,9 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
       });
     }
     const bot = yield* get(existing.botId);
+    if (input.enabled && existing.gate !== undefined && gatePolicyBlock !== undefined) {
+      return yield* new BotValidationError({ detail: gatePolicyBlock });
+    }
     const now = yield* nowIso();
     const nextRunAt = computeRoutineNextRunIso(
       existing.schedule,
@@ -998,7 +1106,10 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     );
     yield* sql`
         UPDATE bot_routines
-        SET enabled = ${input.enabled ? 1 : 0}, next_run_at = ${nextRunAt}, updated_at = ${now}
+        SET enabled = ${input.enabled ? 1 : 0},
+            next_run_at = ${nextRunAt},
+            claimed_due_at = ${null},
+            updated_at = ${now}
         WHERE id = ${input.routineId}
       `.pipe(Effect.mapError(mapSqlError("toggleRoutine")));
     const updated: BotRoutine = {
@@ -1033,20 +1144,47 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     readonly extraPrompt?: string | undefined;
     readonly projectId?: ProjectId | undefined;
     readonly routine?: BotRoutine | undefined;
+    readonly dueAt?: IsoDateTime | undefined;
+    readonly expectedRoutineUpdatedAt?: IsoDateTime | undefined;
     readonly gateHash?: string | null | undefined;
     readonly gateOutput?: string | undefined;
   }): Effect.fn.Return<BotRunResult, BotError> {
-    const { bot, runsToday } = yield* consumeDailyRun(input.botId);
-    const playbook = yield* memory.readDocument(bot.id, input.playbookPath);
+    const botPrecheck = yield* get(input.botId);
+    if (botPrecheck.archivedAt !== null) {
+      return yield* new BotArchivedError({ botId: botPrecheck.id, handle: botPrecheck.handle });
+    }
+    const playbook = yield* memory.readDocument(botPrecheck.id, input.playbookPath);
     if (playbook === null) {
       return yield* new BotValidationError({
         detail: `Playbook ${input.playbookPath} was not found.`,
       });
     }
-    const targetProjectId = input.projectId ?? bot.homeProjectId;
-    const modelSelection = yield* resolveFallbackModelSelection(bot.defaultModelSelection);
-    const runKey = (yield* nextUuid()).replaceAll("-", "").slice(0, 12);
-    const threadId = ThreadId.make(`bot:${bot.id}:run:${runKey}`);
+    const targetProjectId = input.projectId ?? botPrecheck.homeProjectId;
+    yield* assertProjectAllowed(botPrecheck, targetProjectId);
+    const modelSelection = yield* resolveFallbackModelSelection(botPrecheck.defaultModelSelection);
+
+    if (input.routine !== undefined && input.expectedRoutineUpdatedAt !== undefined) {
+      const fresh = yield* getRoutineRow(input.routine.id);
+      if (
+        fresh === null ||
+        fresh.enabled !== 1 ||
+        fresh.updated_at !== input.expectedRoutineUpdatedAt
+      ) {
+        return yield* new BotValidationError({
+          detail: "Routine changed or was disabled before launch.",
+        });
+      }
+    }
+
+    const { bot, runsToday, day } = yield* consumeDailyRun(input.botId);
+    const deterministicKey =
+      input.routine !== undefined && input.dueAt !== undefined
+        ? NodeCrypto.createHash("sha256")
+            .update(`${input.routine.id}:${input.dueAt}`)
+            .digest("hex")
+            .slice(0, 12)
+        : (yield* nextUuid()).replaceAll("-", "").slice(0, 12);
+    const threadId = ThreadId.make(`bot:${bot.id}:run:${deterministicKey}`);
     const now = yield* nowIso();
     const promptParts = [
       `Execute playbook \`${playbook.path}\` (${playbook.title}).`,
@@ -1069,12 +1207,16 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     yield* sql`
         INSERT OR REPLACE INTO bot_threads (thread_id, bot_id, role, created_at)
         VALUES (${threadId}, ${bot.id}, 'run', ${now})
-      `.pipe(Effect.mapError(mapSqlError("launchPlaybookRun.recordThread")));
+      `.pipe(
+      Effect.mapError(mapSqlError("launchPlaybookRun.recordThread")),
+      Effect.onError(() => refundDailyRun(bot.id, day)),
+    );
 
     const launched = yield* threadLaunch
       .launch({
-        commandId: CommandId.make(`bot:playbook:${bot.id}:${runKey}`),
+        commandId: CommandId.make(`bot:playbook:${bot.id}:${deterministicKey}`),
         threadId,
+        reuseExistingThread: true,
         projectId: targetProjectId,
         title: `${bot.name} · ${playbook.title}`,
         titleRenamed: true,
@@ -1083,14 +1225,17 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
         interactionMode: "default",
         workspaceStrategy: { type: "root" },
         initialMessage: {
-          messageId: MessageId.make(`bot-run-msg:${runKey}`),
+          messageId: MessageId.make(`bot-run-msg:${deterministicKey}`),
           text: promptParts.join("\n"),
           attachments: [],
         },
         createdBy: "system",
         creationSource: "server",
       })
-      .pipe(Effect.mapError(mapSqlError("launchPlaybookRun.launch")));
+      .pipe(
+        Effect.mapError(mapSqlError("launchPlaybookRun.launch")),
+        Effect.onError(() => refundDailyRun(bot.id, day)),
+      );
 
     yield* publish({ type: "threadOwned", botId: bot.id, threadId: launched.threadId });
 
@@ -1100,30 +1245,40 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
         input.routine.enabled,
         bot.archivedAt !== null,
       );
-      yield* sql`
-          UPDATE bot_routines
-          SET
-            last_run_at = ${now},
-            last_run_thread_id = ${launched.threadId},
-            next_run_at = ${nextRunAt},
-            last_gate_hash = ${input.gateHash ?? null},
-            last_gate_result = 'ran',
-            last_gate_error = ${null},
-            updated_at = ${now}
-          WHERE id = ${input.routine.id}
-        `.pipe(Effect.mapError(mapSqlError("launchPlaybookRun.updateRoutine")));
-      yield* publish({
-        type: "routineUpserted",
-        routine: {
-          ...input.routine,
-          lastRunAt: now,
-          lastRunThreadId: launched.threadId,
-          nextRunAt,
-          lastGateResult: "ran",
-          lastGateError: null,
-          updatedAt: now,
-        },
-      });
+      if (input.expectedRoutineUpdatedAt !== undefined) {
+        yield* sql`
+            UPDATE bot_routines
+            SET
+              last_run_at = ${now},
+              last_run_thread_id = ${launched.threadId},
+              next_run_at = ${nextRunAt},
+              last_gate_hash = ${input.gateHash ?? null},
+              last_gate_result = 'ran',
+              last_gate_error = ${null},
+              claimed_due_at = ${null},
+              updated_at = ${now}
+            WHERE id = ${input.routine.id} AND updated_at = ${input.expectedRoutineUpdatedAt}
+          `.pipe(Effect.mapError(mapSqlError("launchPlaybookRun.updateRoutine")));
+      } else {
+        yield* sql`
+            UPDATE bot_routines
+            SET
+              last_run_at = ${now},
+              last_run_thread_id = ${launched.threadId},
+              next_run_at = ${nextRunAt},
+              last_gate_hash = ${input.gateHash ?? null},
+              last_gate_result = 'ran',
+              last_gate_error = ${null},
+              claimed_due_at = ${null},
+              updated_at = ${now}
+            WHERE id = ${input.routine.id}
+          `.pipe(Effect.mapError(mapSqlError("launchPlaybookRun.updateRoutine")));
+      }
+      const reloaded = yield* getRoutineRow(input.routine.id);
+      const decoded = reloaded === null ? null : decodeBotRoutineRow(reloaded);
+      if (decoded !== null) {
+        yield* publish({ type: "routineUpserted", routine: decoded });
+      }
     }
 
     return { botId: bot.id, threadId: launched.threadId, runsToday };
@@ -1160,12 +1315,19 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
 
   const executeScheduledRoutine = (
     routine: BotRoutine,
-    gateResult: { readonly gateHash: string | null; readonly gateOutput?: string | undefined },
+    gateResult: {
+      readonly dueAt: IsoDateTime;
+      readonly expectedUpdatedAt: IsoDateTime;
+      readonly gateHash: string | null;
+      readonly gateOutput?: string | undefined;
+    },
   ) =>
     launchPlaybookRun({
       botId: routine.botId,
       playbookPath: routine.playbookPath,
       routine,
+      dueAt: gateResult.dueAt,
+      expectedRoutineUpdatedAt: gateResult.expectedUpdatedAt,
       gateHash: gateResult.gateHash,
       gateOutput: gateResult.gateOutput,
     });
@@ -1173,22 +1335,38 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
   const recordRoutineGateOutcome = Effect.fn("BotService.recordRoutineGateOutcome")(
     function* (input: {
       readonly routineId: BotRoutineId;
+      readonly expectedUpdatedAt?: IsoDateTime | undefined;
       readonly nextRunAt: IsoDateTime | null;
       readonly gateHash: string | null;
       readonly gateResult: BotRoutineGateResult;
       readonly gateError: string | null;
     }): Effect.fn.Return<void, BotError> {
       const now = yield* nowIso();
-      yield* sql`
-        UPDATE bot_routines
-        SET
-          next_run_at = ${input.nextRunAt},
-          last_gate_hash = ${input.gateHash},
-          last_gate_result = ${input.gateResult},
-          last_gate_error = ${input.gateError},
-          updated_at = ${now}
-        WHERE id = ${input.routineId}
-      `.pipe(Effect.mapError(mapSqlError("recordRoutineGateOutcome")));
+      if (input.expectedUpdatedAt !== undefined) {
+        yield* sql`
+          UPDATE bot_routines
+          SET
+            next_run_at = ${input.nextRunAt},
+            last_gate_hash = ${input.gateHash},
+            last_gate_result = ${input.gateResult},
+            last_gate_error = ${input.gateError},
+            claimed_due_at = ${null},
+            updated_at = ${now}
+          WHERE id = ${input.routineId} AND updated_at = ${input.expectedUpdatedAt}
+        `.pipe(Effect.mapError(mapSqlError("recordRoutineGateOutcome")));
+      } else {
+        yield* sql`
+          UPDATE bot_routines
+          SET
+            next_run_at = ${input.nextRunAt},
+            last_gate_hash = ${input.gateHash},
+            last_gate_result = ${input.gateResult},
+            last_gate_error = ${input.gateError},
+            claimed_due_at = ${null},
+            updated_at = ${now}
+          WHERE id = ${input.routineId}
+        `.pipe(Effect.mapError(mapSqlError("recordRoutineGateOutcome")));
+      }
       const row = yield* getRoutineRow(input.routineId);
       const decoded = row === null ? null : decodeBotRoutineRow(row);
       if (decoded !== null) {
@@ -1200,12 +1378,20 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
   const dispatchMessage = Effect.fn("BotService.dispatchMessage")(function* (
     input: BotDispatchMessageInput,
   ): Effect.fn.Return<BotRunResult, BotError> {
-    const { bot, runsToday } = yield* consumeDailyRun(input.botId);
-    const ensured = yield* ensureMainThread(bot.id);
+    const botPrecheck = yield* get(input.botId);
+    if (botPrecheck.archivedAt !== null) {
+      return yield* new BotArchivedError({ botId: botPrecheck.id, handle: botPrecheck.handle });
+    }
+    const targetProjectId = input.projectId ?? botPrecheck.homeProjectId;
+    yield* assertProjectAllowed(botPrecheck, targetProjectId);
+    const { bot, runsToday, day } = yield* consumeDailyRun(input.botId);
+    const ensured = yield* ensureMainThread(bot.id).pipe(
+      Effect.onError(() => refundDailyRun(bot.id, day)),
+    );
     const dispatchKey = (yield* nextUuid()).replaceAll("-", "").slice(0, 12);
     yield* threadManagement
       .sendToThread({
-        projectId: input.projectId ?? bot.homeProjectId,
+        projectId: targetProjectId,
         commandId: CommandId.make(`bot:dispatch:${bot.id}:${dispatchKey}`),
         threadId: ensured.threadId,
         messageId: MessageId.make(`bot-msg:${dispatchKey}`),
@@ -1216,7 +1402,10 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
         createdBy: input.sourceThreadId !== undefined ? "agent" : "user",
         creationSource: "server",
       })
-      .pipe(Effect.mapError(mapSqlError("dispatchMessage")));
+      .pipe(
+        Effect.mapError(mapSqlError("dispatchMessage")),
+        Effect.onError(() => refundDailyRun(bot.id, day)),
+      );
     return { botId: bot.id, threadId: ensured.threadId, runsToday };
   });
 
@@ -1266,6 +1455,8 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     },
   );
 
+  const listTemplates = Effect.fn("BotService.listTemplates")(() => Effect.succeed(BOT_TEMPLATES));
+
   // Ensure project service dependency stays validated on creation when available.
   void projects;
 
@@ -1294,7 +1485,7 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
     runPlaybook,
     runRoutineNow,
     dispatchMessage,
-    listTemplates: () => Effect.succeed(BOT_TEMPLATES),
+    listTemplates,
     resolveBotForThread,
     buildBotRuntimeContext,
     listProtectedMainThreadIds,

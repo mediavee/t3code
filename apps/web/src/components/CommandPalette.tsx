@@ -1981,13 +1981,19 @@ function OpenCommandPaletteDialog(props: {
       },
     });
     for (const { environmentId: botEnvId, bot } of allBots) {
-      if (bot.archivedAt !== null) continue;
       actionItems.push({
         kind: "action",
         value: `action:bot:${botEnvId}:${bot.id}`,
-        searchTerms: ["bot", bot.name, bot.handle, `@${bot.handle}`, bot.description],
+        searchTerms: [
+          "bot",
+          bot.name,
+          bot.handle,
+          `@${bot.handle}`,
+          bot.description,
+          ...(bot.archivedAt !== null ? ["archived", "restore"] : []),
+        ],
         title: gt`Go to bot @${{ handle: bot.handle }}`,
-        description: bot.name,
+        description: bot.archivedAt !== null ? gt`${{ name: bot.name }} (Archived)` : bot.name,
         icon: <BotMonogram name={bot.name} handle={bot.handle} />,
         run: async () => {
           await navigate({

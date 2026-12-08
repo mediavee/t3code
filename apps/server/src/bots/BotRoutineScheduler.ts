@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
-import type { IsoDateTime } from "@t3tools/contracts";
+import {
+  managedPolicyDeniedMessage,
+  SCHEDULED_TASK_GATE_SKIP_EXIT_CODE,
+  type IsoDateTime,
+} from "@t3tools/contracts";
+import { isAbsolutePath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,12 +16,14 @@ import * as Schedule from "effect/Schedule";
 
 import * as ForkHubDatabase from "../forkHub/ForkHubDatabase.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as GateRunner from "../scheduledTasks/gateRunner.ts";
 import { isMissedFixedTimeRun, nextScheduledRunAt } from "../scheduledTasks/Schedule.ts";
 import { BotService, decodeBotRoutineRow, type BotRoutineRow } from "./BotService.ts";
 
 const SCHEDULER_POLL_INTERVAL = Duration.seconds(15);
 const DEFAULT_GATE_TIMEOUT_MS = 30_000;
+const GATE_STDERR_TAIL_CHARS = 800;
 
 const sha256Hex = (value: string): string =>
   NodeCrypto.createHash("sha256").update(value).digest("hex");
@@ -35,6 +42,53 @@ export const layer = Layer.effectDiscard(
       ? providedGateRunner.value
       : yield* GateRunner.make(spawner);
     const projectStore = yield* ProjectStore.ProjectStoreV2;
+    const managedPolicyOpt = yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy);
+    const gatePolicyOrganization = Option.isSome(managedPolicyOpt)
+      ? ManagedPolicy.deniedBy(managedPolicyOpt.value, "taskGates")
+      : undefined;
+    const gatePolicyBlock =
+      gatePolicyOrganization === undefined
+        ? undefined
+        : managedPolicyDeniedMessage(gatePolicyOrganization, "scheduled task gate commands");
+
+    const claimOccurrence = Effect.fn("BotRoutineScheduler.claimOccurrence")(function* (
+      routineId: string,
+      dueIso: IsoDateTime,
+      expectedUpdatedAt: IsoDateTime,
+    ) {
+      return yield* db.sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* db.sql`
+              UPDATE bot_routines
+              SET claimed_due_at = ${dueIso}
+              WHERE id = ${routineId}
+                AND enabled = 1
+                AND next_run_at = ${dueIso}
+                AND updated_at = ${expectedUpdatedAt}
+                AND (claimed_due_at IS NULL OR claimed_due_at != ${dueIso})
+            `;
+            const rows = yield* db.sql<{ readonly changes: number }>`SELECT changes() AS changes`;
+            return (rows[0]?.changes ?? 0) === 1;
+          }),
+        )
+        .pipe(Effect.orElseSucceed(() => false));
+    });
+
+    const isRoutineUnchanged = (routineId: string, expectedUpdatedAt: IsoDateTime) =>
+      db.sql<{ readonly enabled: number; readonly updated_at: string }>`
+        SELECT enabled, updated_at FROM bot_routines WHERE id = ${routineId}
+      `.pipe(
+        Effect.map((rows) => {
+          const current = rows[0];
+          return (
+            current !== undefined &&
+            current.enabled === 1 &&
+            current.updated_at === expectedUpdatedAt
+          );
+        }),
+        Effect.orElseSucceed(() => false),
+      );
 
     const tick = Effect.fn("BotRoutineScheduler.tick")(function* () {
       const now = DateTime.nowUnsafe();
@@ -47,6 +101,7 @@ export const layer = Layer.effectDiscard(
           AND b.archived_at IS NULL
           AND r.next_run_at IS NOT NULL
           AND r.next_run_at <= ${nowIso}
+          AND (r.claimed_due_at IS NULL OR r.claimed_due_at != r.next_run_at)
         ORDER BY r.next_run_at ASC
         LIMIT 10
       `.pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<BotRoutineRow>));
@@ -54,12 +109,18 @@ export const layer = Layer.effectDiscard(
       for (const row of dueRows) {
         const routine = decodeBotRoutineRow(row);
         if (routine === null || routine.nextRunAt === null) continue;
-        const dueAt = DateTime.make(routine.nextRunAt);
+        const dueIso = routine.nextRunAt;
+        const expectedUpdatedAt = routine.updatedAt;
+        const claimed = yield* claimOccurrence(routine.id, dueIso, expectedUpdatedAt);
+        if (!claimed) continue;
+
+        const dueAt = DateTime.make(dueIso);
         if (Option.isSome(dueAt) && isMissedFixedTimeRun(routine.schedule, dueAt.value, now)) {
           const next = nextScheduledRunAt(routine.schedule, now);
           yield* bots
             .recordRoutineGateOutcome({
               routineId: routine.id,
+              expectedUpdatedAt,
               nextRunAt: next === null ? null : (DateTime.formatIso(next) as IsoDateTime),
               gateHash: row.last_gate_hash,
               gateResult: "skipped",
@@ -72,23 +133,62 @@ export const layer = Layer.effectDiscard(
         let gateHash: string | null = row.last_gate_hash;
         let gateOutput: string | undefined;
         if (routine.gate !== undefined) {
+          const next = nextScheduledRunAt(routine.schedule, now);
+          const nextIso = next === null ? null : (DateTime.formatIso(next) as IsoDateTime);
+          if (gatePolicyBlock !== undefined) {
+            yield* bots
+              .recordRoutineGateOutcome({
+                routineId: routine.id,
+                expectedUpdatedAt,
+                nextRunAt: nextIso,
+                gateHash,
+                gateResult: "blocked",
+                gateError: gatePolicyBlock,
+              })
+              .pipe(Effect.ignore);
+            continue;
+          }
+
           const bot = yield* bots.get(routine.botId).pipe(Effect.orElseSucceed(() => null));
           if (bot === null || bot.archivedAt !== null) continue;
           const projectOpt = yield* projectStore
             .get(bot.homeProjectId)
             .pipe(Effect.orElseSucceed(() => Option.none()));
-          const cwd = Option.isSome(projectOpt) ? projectOpt.value.workspaceRoot : process.cwd();
+          const requestedCwd = routine.gate.cwd;
+          const cwd =
+            requestedCwd !== undefined && isAbsolutePath(requestedCwd)
+              ? requestedCwd
+              : Option.isNone(projectOpt)
+                ? null
+                : requestedCwd === undefined
+                  ? projectOpt.value.workspaceRoot
+                  : resolveWorkspaceFilePath(requestedCwd, projectOpt.value.workspaceRoot);
+          if (cwd === null) {
+            yield* bots
+              .recordRoutineGateOutcome({
+                routineId: routine.id,
+                expectedUpdatedAt,
+                nextRunAt: nextIso,
+                gateHash,
+                gateResult: "error",
+                gateError: "The gate command has no folder: the bot's home project is gone.",
+              })
+              .pipe(Effect.ignore);
+            continue;
+          }
+
           const gateRun = yield* gateRunner.run({
             command: routine.gate.command,
             cwd,
             timeoutMs: routine.gate.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS,
           });
-          const next = nextScheduledRunAt(routine.schedule, now);
-          const nextIso = next === null ? null : (DateTime.formatIso(next) as IsoDateTime);
+          if (!(yield* isRoutineUnchanged(routine.id, expectedUpdatedAt))) continue;
+
           if (gateRun._tag === "TimedOut" || gateRun._tag === "SpawnFailed") {
             yield* bots
               .recordRoutineGateOutcome({
                 routineId: routine.id,
+                expectedUpdatedAt,
                 nextRunAt: nextIso,
                 gateHash,
                 gateResult: "error",
@@ -98,10 +198,11 @@ export const layer = Layer.effectDiscard(
               .pipe(Effect.ignore);
             continue;
           }
-          if (gateRun.code !== 0) {
+          if (gateRun.code === SCHEDULED_TASK_GATE_SKIP_EXIT_CODE) {
             yield* bots
               .recordRoutineGateOutcome({
                 routineId: routine.id,
+                expectedUpdatedAt,
                 nextRunAt: nextIso,
                 gateHash,
                 gateResult: "skipped",
@@ -110,34 +211,72 @@ export const layer = Layer.effectDiscard(
               .pipe(Effect.ignore);
             continue;
           }
-          const nextHash = sha256Hex(gateRun.stdout);
-          gateHash = nextHash;
+          if (gateRun.code !== 0) {
+            const tail = gateRun.stderr.trim().slice(-GATE_STDERR_TAIL_CHARS);
+            yield* bots
+              .recordRoutineGateOutcome({
+                routineId: routine.id,
+                expectedUpdatedAt,
+                nextRunAt: nextIso,
+                gateHash,
+                gateResult: "error",
+                gateError: `The gate command exited with code ${gateRun.code}.${tail === "" ? "" : `\n${tail}`}`,
+              })
+              .pipe(Effect.ignore);
+            continue;
+          }
+          const trimmedStdout = gateRun.stdout.trim();
+          const nextHash = trimmedStdout.length === 0 ? null : sha256Hex(trimmedStdout);
+          if (nextHash !== null && nextHash === row.last_gate_hash) {
+            yield* bots
+              .recordRoutineGateOutcome({
+                routineId: routine.id,
+                expectedUpdatedAt,
+                nextRunAt: nextIso,
+                gateHash: row.last_gate_hash,
+                gateResult: "unchanged",
+                gateError: null,
+              })
+              .pipe(Effect.ignore);
+            continue;
+          }
+          gateHash = nextHash ?? row.last_gate_hash;
           gateOutput = gateRun.stdout;
         }
 
-        yield* bots.executeScheduledRoutine(routine, { gateHash, gateOutput }).pipe(
-          Effect.catch((error) => {
-            const next = nextScheduledRunAt(routine.schedule, now);
-            return bots
-              .recordRoutineGateOutcome({
-                routineId: routine.id,
-                nextRunAt: next === null ? null : (DateTime.formatIso(next) as IsoDateTime),
-                gateHash,
-                gateResult: "error",
-                gateError: error.message,
-              })
-              .pipe(Effect.ignore);
-          }),
-        );
+        if (!(yield* isRoutineUnchanged(routine.id, expectedUpdatedAt))) continue;
+
+        yield* bots
+          .executeScheduledRoutine(routine, {
+            dueAt: dueIso,
+            expectedUpdatedAt,
+            gateHash,
+            gateOutput,
+          })
+          .pipe(
+            Effect.catch((error) => {
+              const next = nextScheduledRunAt(routine.schedule, now);
+              return bots
+                .recordRoutineGateOutcome({
+                  routineId: routine.id,
+                  expectedUpdatedAt,
+                  nextRunAt: next === null ? null : (DateTime.formatIso(next) as IsoDateTime),
+                  gateHash,
+                  gateResult: "error",
+                  gateError: error.message,
+                })
+                .pipe(Effect.ignore);
+            }),
+          );
       }
     });
 
     yield* Effect.forkScoped(
       tick().pipe(
-        Effect.repeat(Schedule.spaced(SCHEDULER_POLL_INTERVAL)),
         Effect.catchCause((cause) =>
-          Effect.logWarning("BotRoutineScheduler tick stopped unexpectedly", { cause }),
+          Effect.logWarning("BotRoutineScheduler tick failed", { cause }),
         ),
+        Effect.repeat(Schedule.spaced(SCHEDULER_POLL_INTERVAL)),
       ),
     );
   }),

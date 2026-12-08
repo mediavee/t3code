@@ -205,3 +205,35 @@ it.effect("agent context matches the committed budget", () =>
     ).toEqual(budget);
   }).pipe(Effect.provide(layerAdvertisedTools)),
 );
+
+it.effect("ordinary threads with default settings see zero bot or computer-use MCP tools", () =>
+  Effect.gen(function* () {
+    const mcp = yield* McpServer.McpServer;
+    const visible = mcp.tools
+      .filter(({ annotations }) => {
+        const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
+        return enabledWhen === undefined ? true : enabledWhen(undefined as never);
+      })
+      .map(({ tool }) => tool.name);
+
+    expect(visible.filter((name) => name.startsWith("bot_"))).toEqual([]);
+    expect(visible.filter((name) => name.startsWith("computer_"))).toEqual([]);
+    expect(visible.filter((name) => name === "t3_thread_group")).toEqual([]);
+  }).pipe(
+    Effect.provideService(McpInvocationContext.McpInvocationContext, {
+      environmentId: "env-ordinary" as never,
+      issuedAt: "2026-12-08T00:00:00.000Z" as never,
+      requestNamespace: "ordinary-test",
+      client: undefined,
+      capabilities: new Set<McpInvocationContext.McpCapability>(),
+      thread: {
+        threadId: "thread-ordinary" as never,
+        providerSessionId: "session-ordinary",
+        providerInstanceId: "codex" as never,
+      },
+      threadGroups: false,
+      computerUse: false,
+    }),
+    Effect.provide(layerAdvertisedTools),
+  ),
+);
