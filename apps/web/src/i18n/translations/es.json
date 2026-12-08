@@ -23585,6 +23585,21 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Otra máquina",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado desde ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarea"],
+        "other": [["count"], " tareas"]
+      }
+    ]
+  ],
   "b4ed5e8267765416": [
     [
       "count",

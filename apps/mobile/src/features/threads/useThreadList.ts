@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   buildBoringProjectFolderScopes,
   resolveProjectFolderNewThreadProject,
@@ -19,6 +20,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
+import { steadyDelegatedTaskGroupsAtom } from "../../state/threads";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   buildThreadListItems,
@@ -300,6 +302,16 @@ export function useThreadList(input: {
     visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
+  const delegatedTaskGroups = useAtomValue(steadyDelegatedTaskGroupsAtom);
+  const [expandedDelegatedGroupKeys, setExpandedDelegatedGroupKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const toggleDelegatedGroup = (groupKey: string) =>
+    setExpandedDelegatedGroupKeys((keys) => {
+      const next = new Set(keys);
+      if (!next.delete(groupKey)) next.add(groupKey);
+      return next;
+    });
   const layout = useMemo(
     () =>
       buildThreadListItems({
@@ -330,6 +342,8 @@ export function useThreadList(input: {
         selectedThreadKey: input.selectedThreadKey,
         toggledGroupKeys: input.toggledGroupKeys,
         isListedSettled: isListed,
+        delegatedTaskGroups,
+        expandedDelegatedGroupKeys,
         unloadedSettledCount: unloadedCount(
           threads.filter(
             (thread) =>
@@ -368,6 +382,8 @@ export function useThreadList(input: {
       isListed,
       unloadedCount,
       scopes,
+      delegatedTaskGroups,
+      expandedDelegatedGroupKeys,
     ],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
@@ -443,7 +459,14 @@ export function useThreadList(input: {
     input.shelfPreferencesLoaded,
     messages,
   ]);
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf, olderSettledFailed };
+  return {
+    layout,
+    items,
+    contentOnlyThreadKeys,
+    olderSettledShelf,
+    olderSettledFailed,
+    toggleDelegatedGroup,
+  };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();
