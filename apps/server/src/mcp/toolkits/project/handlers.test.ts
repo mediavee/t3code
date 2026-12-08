@@ -610,7 +610,9 @@ it.effect("a launch with a model its provider does not advertise creates no thre
                 name: "Opus",
                 aliases: ["opus"],
                 isCustom: false,
-                capabilities: null,
+                capabilities: {
+                  optionDescriptors: [{ id: "fastMode", label: "Fast", type: "boolean" }],
+                },
               }
             : { slug: "gpt-5.4", name: "GPT", isCustom: false, capabilities: configuredFast },
         ],
@@ -645,11 +647,11 @@ it.effect("a launch with a model its provider does not advertise creates no thre
         linked: true,
         overrideModel: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
       });
-      const launchWith = (instanceId: string, model: string) =>
+      const launchWith = (instanceId: string, model: string, extra: object = {}) =>
         call("t3_thread_launch", {
           title: "Fix",
           projectId,
-          modelSelection: { instanceId: ProviderInstanceId.make(instanceId), model },
+          modelSelection: { instanceId: ProviderInstanceId.make(instanceId), model, ...extra },
         }).pipe(Effect.map((result) => result.at(-1)?.result));
 
       for (const [instanceId, model] of [
@@ -663,6 +665,17 @@ it.effect("a launch with a model its provider does not advertise creates no thre
           ),
         });
       }
+      expect(
+        yield* launchWith("claudeAgent", "claude-opus", {
+          options: [{ id: "effort", value: "max" }],
+        }),
+      ).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("Unknown option effort; supported options: fastMode."),
+      });
+      expect(String(yield* launchWith("claudeAgent", "claude-opus", { effort: "max" }))).toContain(
+        'Unknown key "effort" in modelSelection.',
+      );
       expect(launched).toHaveLength(0);
 
       expect(yield* launchWith("claudeAgent", "Opus")).toMatchObject({
@@ -768,6 +781,53 @@ it.effect("a launch takes saved effort, but the agent's own mode only by a full-
 
       const fullAccess = yield* launchAs("full-access", [yolo]);
       expect(fullAccess.launched.map((launch) => launch.modelSelection.options)).toEqual([[yolo]]);
+    }),
+  ),
+);
+
+it.effect("a launch whose message still holds a placeholder creates no thread", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launchWith = Effect.fn("test.launchWith")(function* (
+        params: { readonly message: string; readonly allowLiteralTemplates?: true },
+        linked?: true,
+      ) {
+        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          ...(linked === undefined ? {} : { linked }),
+        });
+        const result = yield* call("t3_thread_launch", {
+          title: "Review",
+          projectId,
+          ...params,
+          ...(linked === undefined
+            ? {}
+            : {
+                delegatedFrom: {
+                  environmentId: EnvironmentId.make("environment-origin"),
+                  threadId: ThreadId.make("thread-origin"),
+                  title: "Origin",
+                },
+              }),
+        });
+        return { result: result.at(-1)?.result, launched };
+      });
+
+      for (const message of ["Review.\n\n<<BRIEF>>", "$(cat x)"]) {
+        const refused = yield* launchWith({ message });
+        expect(refused.result).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("pass allowLiteralTemplates: true"),
+        });
+        expect(refused.launched).toHaveLength(0);
+      }
+      const literal = yield* launchWith({ message: "$(cat x)", allowLiteralTemplates: true });
+      expect(literal.launched[0]?.initialMessage?.text).toBe("$(cat x)");
+      // The origin's delegate_task already checked a linked environment's delegated brief.
+      const delegated = yield* launchWith({ message: "<<BRIEF>>" }, true);
+      expect(delegated.launched).toHaveLength(1);
     }),
   ),
 );

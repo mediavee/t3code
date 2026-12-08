@@ -71,6 +71,7 @@ import {
   type OrchestratorMcpThreadWaitInput,
   type OrchestratorMcpThreadWaitResult,
   orchestratorMcpQueueSendNext,
+  literalTemplateRefusal,
 } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
@@ -3707,6 +3708,11 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
+      const templateRefusal =
+        input.allowLiteralTemplates === true
+          ? undefined
+          : literalTemplateRefusal("task", input.task);
+      if (templateRefusal !== undefined) return yield* failure("invalid_request", templateRefusal);
       const title = firstLineTitle(input.title);
       const environmentId =
         input.target === undefined

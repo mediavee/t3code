@@ -10,7 +10,7 @@ import {
   linkOriginIsFenced,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
 } from "@t3tools/contracts/orchestrationV2";
-import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { OrchestratorMcpFailure, literalTemplateRefusal } from "@t3tools/contracts/orchestratorMcp";
 import type { Project as ProjectRecord } from "@t3tools/contracts/project";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
@@ -284,6 +284,18 @@ const launchesThread = McpToolAccess.startsThreads(
                   }),
               ),
             );
+      // A linked environment's delegated task was checked by its delegate_task there.
+      const templateRefusal =
+        input.allowLiteralTemplates === true ||
+        input.message === undefined ||
+        (linkOrigin !== undefined && input.delegatedFrom !== undefined)
+          ? undefined
+          : literalTemplateRefusal("message", input.message);
+      if (templateRefusal !== undefined)
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: templateRefusal,
+        });
       // A retry with the same key replays the first launch: the ids derive
       // from the caller and the key, and the launch service replays a
       // command it already accepted.
