@@ -22272,6 +22272,13 @@
   "f18d845916365680": "無効なゲート",
   "59b791df7e6b9722": "Webhook タスクにはゲートコマンドを設定できません。",
   "9e10b1a25bb734ec": ["1 から ", ["max"], " までの整数秒を入力するか、空欄のままにしてください。"],
-  "f7b3543609c65620": "アーカイブから14日後に詳細を削除しました。",
-  "7d592f3346a6ad61": "アーカイブから14日後に詳細を削除しました。"
+  "f92f5fb746710158": "Details removed after 7 days in the archive.",
+  "cd8c7500b99e5b9f": "Open schedules",
+  "9ab3ca8065e7c860": "CPU usage history",
+  "b851ffd1620b4f16": "Memory usage history",
+  "3d7223e3760de8a7": "Details removed after 7 days in the archive.",
+  "89257a5d2d21ec89": "Schedules",
+  "650f79d2ed2d4b82": "Schedules",
+  "51a50d1bf91f5be2": "完了したスレッドをアーカイブ",
+  "bfcc8d5f019542e6": "この日数の間非アクティブな完了済みスレッドを自動的にアーカイブします。アーカイブされたスレッドは7日後に詳細なツール出力を削減し、メッセージは保持されます。"
 }

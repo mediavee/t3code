@@ -23423,6 +23423,13 @@
     ["max"],
     ", ou laissez vide."
   ],
-  "f7b3543609c65620": "Détails supprimés après 14 jours dans les archives.",
-  "7d592f3346a6ad61": "Détails supprimés après 14 jours dans les archives."
+  "f92f5fb746710158": "Détails supprimés après 7 jours dans l’archive.",
+  "cd8c7500b99e5b9f": "Ouvrir les planifications",
+  "9ab3ca8065e7c860": "Historique d’utilisation du processeur",
+  "b851ffd1620b4f16": "Historique d’utilisation de la mémoire",
+  "3d7223e3760de8a7": "Détails supprimés après 7 jours dans l’archive.",
+  "89257a5d2d21ec89": "Planifications",
+  "650f79d2ed2d4b82": "Planifications",
+  "51a50d1bf91f5be2": "Archiver les fils terminés",
+  "bfcc8d5f019542e6": "Archiver automatiquement les fils terminés après ce nombre de jours d’inactivité. Les fils archivés suppriment les détails volumineux des outils après 7 jours tout en conservant les messages."
 }

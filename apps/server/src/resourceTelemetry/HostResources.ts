@@ -7,6 +7,7 @@ import type {
   HostPressureAgent,
   HostPressureLevel,
   HostPressureSevereSince,
+  HostResourcesHistorySample,
   HostResourcesSnapshot,
 } from "@t3tools/contracts";
 import { CALM_HOST_PRESSURE, HOST_PRESSURE_KINDS, ThreadId } from "@t3tools/contracts";
@@ -34,6 +35,7 @@ export class HostResources extends Context.Service<
   HostResources,
   {
     readonly read: Effect.Effect<HostResourcesSnapshot>;
+    readonly readWithHistory: Effect.Effect<HostResourcesSnapshot>;
     /** Changes only; samples while someone listens. */
     readonly pressure: Stream.Stream<HostPressure>;
     /** The latest pressure, sampling once when nobody listens. */
@@ -1182,10 +1184,36 @@ const make = Effect.fn("makeHostResources")(function* () {
     };
   });
 
+  const MAX_HISTORY_SAMPLES = 30;
+  const HISTORY_MAX_AGE_MS = 30 * 60 * 1000;
+  const historyRef = yield* Ref.make<ReadonlyArray<HostResourcesHistorySample>>([]);
+  const recordSample = (snapshot: HostResourcesSnapshot) =>
+    Ref.update(historyRef, (existing) => {
+      if (existing.at(-1)?.sampledAt === snapshot.sampledAt) return existing;
+      const cutoff = snapshot.sampledAt - HISTORY_MAX_AGE_MS;
+      const fresh = existing.filter((item) => item.sampledAt >= cutoff);
+      const point: HostResourcesHistorySample = {
+        sampledAt: snapshot.sampledAt,
+        cpuUtilization: snapshot.cpuUtilization,
+        memoryUsedBytes: Math.max(0, snapshot.totalMemoryBytes - snapshot.availableMemoryBytes),
+        memoryTotalBytes: snapshot.totalMemoryBytes,
+      };
+      const next = [...fresh, point];
+      return next.length > MAX_HISTORY_SAMPLES
+        ? next.slice(next.length - MAX_HISTORY_SAMPLES)
+        : next;
+    });
+
   const cache = yield* Cache.make({
     capacity: 1,
-    lookup: (_key: "host") => sample(),
+    lookup: (_key: "host") => sample().pipe(Effect.tap(recordSample)),
     timeToLive: "5 seconds",
+  });
+  const read = Cache.get(cache, "host");
+  const readWithHistory = Effect.gen(function* () {
+    const snapshot = yield* read;
+    const history = yield* Ref.get(historyRef);
+    return { ...snapshot, history };
   });
   const pressure = yield* Stream.fromEffectSchedule(
     samplePressure(),
@@ -1197,7 +1225,7 @@ const make = Effect.fn("makeHostResources")(function* () {
   const readPressure = Stream.runHead(pressure).pipe(
     Effect.map((latest) => (latest._tag === "Some" ? latest.value : CALM_HOST_PRESSURE)),
   );
-  return HostResources.of({ read: Cache.get(cache, "host"), pressure, readPressure });
+  return HostResources.of({ read, readWithHistory, pressure, readPressure });
 });
 
 export const layer = Layer.effect(HostResources, make());
