@@ -30,6 +30,27 @@ const coreFields = {
   },
 };
 
+it.effect("reads a repository's viewer with the credential chosen for that repository", () =>
+  Effect.gen(function* () {
+    const asked: Array<unknown> = [];
+    const provider = yield* make.pipe(
+      Effect.provide(
+        Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)({
+          getViewerLogin: (input) =>
+            Effect.sync(() => {
+              asked.push(input);
+              return "alice";
+            }),
+        }),
+      ),
+    );
+
+    yield* provider.getViewer({ cwd: "/w", host: "github.com", repository: "work-org/x" });
+
+    expect(asked).toEqual([{ cwd: "/w", host: "github.com", repository: "work-org/x" }]);
+  }),
+);
+
 it.effect("maps credential verification failures without relabeling operation failures", () =>
   Effect.gen(function* () {
     let verificationFails = true;
@@ -824,6 +845,16 @@ describe("listChangeRequestsAcross", () => {
         covered: (repository) => repository !== "acme/docs",
       });
       expect((yield* read(across)).unresolved).toEqual(["acme/docs"]);
+    }),
+  );
+
+  it.effect("spends no search on an app installation's own involvement", () =>
+    Effect.gen(function* () {
+      const checks: Array<string> = [];
+      const read = yield* providerAnswering({ pages: [], covered: () => false, checks });
+      const page = yield* read({ ...across, involvement: "authored", viewer: "app[bot]" });
+      expect(page).toEqual({ items: [], truncated: false, unresolved: [] });
+      expect(checks).toEqual([]);
     }),
   );
 
