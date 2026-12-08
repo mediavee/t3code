@@ -1,6 +1,8 @@
 import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
+  AuthDesktopOperateScope,
+  AuthDesktopViewScope,
   AuthDiagnosticsReadScope,
   AuthEnvironmentMaintainScope,
   AuthFilesystemReadScope,
@@ -70,6 +72,16 @@ export const AUTH_SCOPE_OPTIONS: ReadonlyArray<{
     scope: AuthTerminalOperateScope,
     title: msg("Use terminals"),
     description: msg("Create terminals and send input to running shells."),
+  },
+  {
+    scope: AuthDesktopViewScope,
+    title: msg("View desktop screen"),
+    description: msg("Watch live desktop screen streams from this machine."),
+  },
+  {
+    scope: AuthDesktopOperateScope,
+    title: msg("Control desktop screen"),
+    description: msg("Send mouse and keyboard input to this machine's desktop."),
   },
   {
     scope: AuthSourceControlWriteScope,

@@ -14248,5 +14248,11 @@
   "f9b575deb23fa4d1": "Ersetzt Geheimnisse, die T3 kennt, private Schlüssel und Passwörter in URLs in der gespeicherten und angezeigten Befehls- und Werkzeugausgabe durch [redacted].",
   "5df30bd321698c5f": "Geheimnisse",
   "48322eba90d3a030": "maskieren",
-  "c481aa84ba4d7bc6": "schwärzen"
+  "c481aa84ba4d7bc6": "schwärzen",
+  "e3e89bbf88228a9e": "Remote-Bildschirm",
+  "152975b7c99b8214": "Streame den Desktop eines Geräts mit Live-Übernahme und stelle Agenten im Vollzugriff computer_*-Tools bereit. Beim Ausschalten werden aktive Streams sofort geschlossen.",
+  "b729c96a2b57f763": "Desktop-Bildschirm ansehen",
+  "c901fa456844ed61": "Live-Streams des Desktop-Bildschirms dieses Rechners ansehen.",
+  "adbdf21193f4e11e": "Desktop-Bildschirm steuern",
+  "6b731f5be0204496": "Maus- und Tastatureingaben an den Desktop dieses Rechners senden."
 }

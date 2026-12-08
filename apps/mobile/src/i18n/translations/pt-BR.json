@@ -14194,5 +14194,11 @@
   "f9b575deb23fa4d1": "Substitui por [redacted] os segredos que o T3 conhece, chaves privadas e senhas em URLs na saída de comandos e ferramentas que ele armazena e mostra.",
   "5df30bd321698c5f": "segredos",
   "48322eba90d3a030": "ocultar",
-  "c481aa84ba4d7bc6": "censurar"
+  "c481aa84ba4d7bc6": "censurar",
+  "e3e89bbf88228a9e": "Tela remota",
+  "152975b7c99b8214": "Transmite a área de trabalho de uma máquina com tomada de controle ao vivo e expõe ferramentas computer_* para agentes em modo de acesso total. Desativar encerra as transmissões ativas imediatamente.",
+  "b729c96a2b57f763": "Ver tela da área de trabalho",
+  "c901fa456844ed61": "Assistir a transmissões ao vivo da tela da área de trabalho desta máquina.",
+  "adbdf21193f4e11e": "Controlar tela da área de trabalho",
+  "6b731f5be0204496": "Enviar entradas de mouse e teclado para a área de trabalho desta máquina."
 }

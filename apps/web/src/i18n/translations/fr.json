@@ -23375,17 +23375,34 @@
   "7a0226b342756348": "Plafond mémoire des agents",
   "13f557014dd39a19": "mémoire limite ram oom manque de mémoire cgroup systemd memorymax tmpdir temporaire",
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " terminé"], "other": [["count"], " terminés"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " terminé"],
+        "other": [["count"], " terminés"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " PR ouverte"], "other": [["count"], " PR ouvertes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " PR ouverte"],
+        "other": [["count"], " PR ouvertes"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Fils enfants",
   "88b97ddb88ae5054": [
     [
       "count",
       "plural",
-      { "one": [["count"], " attend une réponse"], "other": [["count"], " attendent une réponse"] }
+      {
+        "one": [["count"], " attend une réponse"],
+        "other": [["count"], " attendent une réponse"]
+      }
     ]
   ],
   "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
@@ -23411,10 +23428,16 @@
   "dc181d0fc51292a4": "secondes, 30 par défaut",
   "f9f74e7b9f1090fd": [
     "Dernier contrôle : ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ",",
     " ",
-    { "t": "ScheduledRelativeLabel", "i": 2 }
+    {
+      "t": "ScheduledRelativeLabel",
+      "i": 2
+    }
   ],
   "f18d845916365680": "Contrôle invalide",
   "59b791df7e6b9722": "Une tâche webhook ne peut pas avoir de commande de contrôle.",
@@ -23431,5 +23454,41 @@
   "89257a5d2d21ec89": "Planifications",
   "650f79d2ed2d4b82": "Planifications",
   "51a50d1bf91f5be2": "Archiver les fils terminés",
-  "bfcc8d5f019542e6": "Archiver automatiquement les fils terminés après ce nombre de jours d’inactivité. Les fils archivés suppriment les détails volumineux des outils après 7 jours tout en conservant les messages."
+  "bfcc8d5f019542e6": "Archiver automatiquement les fils terminés après ce nombre de jours d’inactivité. Les fils archivés suppriment les détails volumineux des outils après 7 jours tout en conservant les messages.",
+  "51b382f42ca3ca0f": "Ouvrir l’écran",
+  "7364eba75f19e628": "L’écran distant n’est disponible que depuis un fil.",
+  "36903c8bbdcccf72": "Écran",
+  "7d2cf0d6ad7f66af": "Observer et contrôler l’écran de bureau de cette machine.",
+  "ba957a19e78fed31": "Reconnecter le flux d’écran",
+  "8663a891f69309ba": "L’écran distant n’est pas disponible",
+  "ccc7959b9c38e82f": "Mettez à jour le serveur T3 Code de cet environnement pour afficher et contrôler son écran.",
+  "f6760dd3b748b536": "L’écran distant est désactivé",
+  "b206dae23131c4dc": [
+    "Activez l’écran distant pour ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " afin de voir son bureau en direct, reprendre la main à tout moment et autoriser les agents en accès complet à piloter des applications de bureau."
+  ],
+  "6eb2fde3456ff0ff": "Activez l’écran distant pour cette machine afin de voir son bureau en direct, reprendre la main à tout moment et autoriser les agents en accès complet à piloter des applications de bureau.",
+  "db09a347a1e04ece": "Activer l’écran distant",
+  "2aa7f1d1f235d11e": "Ouvrir les réglages Labs",
+  "b34dbaf6dcca8cba": "Rendre la main",
+  "4ed8f1dc99b37b8f": "L’autorisation Accessibilité n’est pas accordée sur ce Mac. Vous pouvez observer, mais le contrôle souris et clavier nécessite Réglages Système → Confidentialité et sécurité → Accessibilité.",
+  "98e2f80609de294d": "Accès au flux d’écran refusé",
+  "7a6fe15d3be94ab2": "Autorisation d’enregistrement d’écran requise",
+  "f4a06168eb63e992": "Accordez l’enregistrement d’écran (et l’accessibilité pour le contrôle) à T3 Code dans Réglages Système de macOS → Confidentialité et sécurité, puis reconnectez-vous.",
+  "eee51c2e7cbc80ec": "Vérifier les autorisations à nouveau",
+  "d985f6f9c1eb4b35": "Pilote d’écran distant indisponible",
+  "874c5d63fba5600d": "Démarrage du flux d’écran en direct…",
+  "7f17d2cf84e7acdc": "Diffuse le bureau de cette machine dans le panneau droit avec reprise en main en direct, et expose les outils computer_* aux agents en mode accès complet. La désactivation ferme immédiatement les flux actifs et arrête le pilote natif.",
+  "e3e89bbf88228a9e": "Écran distant",
+  "21fc2e611c0043df": "beta ecran distant bureau computer use capture screencapturekit xvfb vnc controle",
+  "f57a712006d129a6": "Accès refusé",
+  "023e15e42057458e": "Autorisation requise",
+  "b729c96a2b57f763": "Voir l'écran du bureau",
+  "c901fa456844ed61": "Regarder le flux en direct de l'écran du bureau de cette machine.",
+  "adbdf21193f4e11e": "Contrôler l'écran du bureau",
+  "6b731f5be0204496": "Envoyer des entrées souris et clavier au bureau de cette machine."
 }

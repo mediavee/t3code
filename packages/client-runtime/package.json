@@ -108,6 +108,10 @@
       "types": "./src/preview/serverBrowserStream.ts",
       "default": "./src/preview/serverBrowserStream.ts"
     },
+    "./desktop-screen/stream": {
+      "types": "./src/desktopScreen/desktopScreenStream.ts",
+      "default": "./src/desktopScreen/desktopScreenStream.ts"
+    },
     "./worktree-setup": {
       "types": "./src/worktreeSetup.ts",
       "default": "./src/worktreeSetup.ts"

@@ -23339,10 +23339,24 @@
   "7a0226b342756348": "Speicherobergrenze für Agenten",
   "13f557014dd39a19": "Speicher Limit RAM OOM Speichermangel cgroup systemd memorymax tmpdir temporär",
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " fertig"], "other": [["count"], " fertig"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fertig"],
+        "other": [["count"], " fertig"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " offener PR"], "other": [["count"], " offene PRs"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offener PR"],
+        "other": [["count"], " offene PRs"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Untergeordnete Threads",
   "88b97ddb88ae5054": [
@@ -23378,10 +23392,16 @@
   "dc181d0fc51292a4": "Sekunden, Standard 30",
   "f9f74e7b9f1090fd": [
     "Letzte Prüfung: ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ",",
     " ",
-    { "t": "ScheduledRelativeLabel", "i": 2 }
+    {
+      "t": "ScheduledRelativeLabel",
+      "i": 2
+    }
   ],
   "f18d845916365680": "Ungültige Prüfung",
   "59b791df7e6b9722": "Eine Webhook-Aufgabe kann keinen Prüfbefehl haben.",
@@ -23394,5 +23414,41 @@
   "89257a5d2d21ec89": "Schedules",
   "650f79d2ed2d4b82": "Schedules",
   "51a50d1bf91f5be2": "Erledigte Threads archivieren",
-  "bfcc8d5f019542e6": "Erledigte Threads nach so vielen Tagen Inaktivität automatisch archivieren. Archivierte Threads kürzen ausführliche Tool-Details nach 7 Tagen, während Nachrichten erhalten bleiben."
+  "bfcc8d5f019542e6": "Erledigte Threads nach so vielen Tagen Inaktivität automatisch archivieren. Archivierte Threads kürzen ausführliche Tool-Details nach 7 Tagen, während Nachrichten erhalten bleiben.",
+  "51b382f42ca3ca0f": "Bildschirm öffnen",
+  "7364eba75f19e628": "Remote-Bildschirm ist nur aus einem Thread verfügbar.",
+  "36903c8bbdcccf72": "Bildschirm",
+  "7d2cf0d6ad7f66af": "Den Desktop-Bildschirm dieses Geräts ansehen und steuern.",
+  "ba957a19e78fed31": "Bildschirmstream neu verbinden",
+  "8663a891f69309ba": "Remote-Bildschirm ist nicht verfügbar",
+  "ccc7959b9c38e82f": "Aktualisiere den T3 Code-Server dieser Umgebung, um den Bildschirm anzuzeigen und zu steuern.",
+  "f6760dd3b748b536": "Remote-Bildschirm ist deaktiviert",
+  "b206dae23131c4dc": [
+    "Aktiviere Remote-Bildschirm für ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", um den Desktop live zu sehen, jederzeit die Steuerung zu übernehmen und Agenten im Vollzugriff Desktop-Apps bedienen zu lassen."
+  ],
+  "6eb2fde3456ff0ff": "Aktiviere Remote-Bildschirm für dieses Gerät, um den Desktop live zu sehen, jederzeit die Steuerung zu übernehmen und Agenten im Vollzugriff Desktop-Apps bedienen zu lassen.",
+  "db09a347a1e04ece": "Remote-Bildschirm aktivieren",
+  "2aa7f1d1f235d11e": "Labs-Einstellungen öffnen",
+  "b34dbaf6dcca8cba": "Zurückgeben",
+  "4ed8f1dc99b37b8f": "Die Bedienungshilfen-Berechtigung ist auf diesem Mac nicht erteilt. Du kannst zusehen, aber Maus- und Tastatursteuerung erfordern Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen.",
+  "98e2f80609de294d": "Zugriff auf Bildschirmstream verweigert",
+  "7a6fe15d3be94ab2": "Bildschirmaufnahme-Berechtigung erforderlich",
+  "f4a06168eb63e992": "Erteile T3 Code in den macOS-Systemeinstellungen → Datenschutz & Sicherheit die Berechtigung für Bildschirmaufnahme (und Bedienungshilfen für die Steuerung) und verbinde dich erneut.",
+  "eee51c2e7cbc80ec": "Berechtigungen erneut prüfen",
+  "d985f6f9c1eb4b35": "Remote-Bildschirmtreiber nicht verfügbar",
+  "874c5d63fba5600d": "Live-Bildschirmstream wird gestartet…",
+  "7f17d2cf84e7acdc": "Streame den Desktop dieses Geräts mit Live-Übernahme in das rechte Panel und stelle Agenten im Vollzugriff computer_*-Tools bereit. Beim Ausschalten werden aktive Streams sofort geschlossen und der native Treiber gestoppt.",
+  "e3e89bbf88228a9e": "Remote-Bildschirm",
+  "21fc2e611c0043df": "beta remote bildschirm desktop computer use capture screencapturekit xvfb vnc steuerung übernahme",
+  "f57a712006d129a6": "Zugriff verweigert",
+  "023e15e42057458e": "Berechtigung erforderlich",
+  "b729c96a2b57f763": "Desktop-Bildschirm ansehen",
+  "c901fa456844ed61": "Live-Streams des Desktop-Bildschirms dieses Rechners ansehen.",
+  "adbdf21193f4e11e": "Desktop-Bildschirm steuern",
+  "6b731f5be0204496": "Maus- und Tastatureingaben an den Desktop dieses Rechners senden."
 }

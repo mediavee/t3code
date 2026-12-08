@@ -22968,10 +22968,24 @@
   "7a0226b342756348": "Agent memory ceiling",
   "13f557014dd39a19": "memory limit ram oom out of memory cgroup systemd memorymax tmpdir temp",
   "ecd4742fd5bd945b": [
-    ["count", "plural", { "one": [["count"], " done"], "other": [["count"], " done"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " done"],
+        "other": [["count"], " done"]
+      }
+    ]
   ],
   "77b072c232cf7402": [
-    ["count", "plural", { "one": [["count"], " open PR"], "other": [["count"], " open PRs"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open PR"],
+        "other": [["count"], " open PRs"]
+      }
+    ]
   ],
   "96988fc7ca9833e8": "Child threads",
   "88b97ddb88ae5054": [
@@ -23007,10 +23021,16 @@
   "dc181d0fc51292a4": "seconds, default 30",
   "f9f74e7b9f1090fd": [
     "Last gate: ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ",",
     " ",
-    { "t": "ScheduledRelativeLabel", "i": 2 }
+    {
+      "t": "ScheduledRelativeLabel",
+      "i": 2
+    }
   ],
   "f18d845916365680": "Invalid gate",
   "59b791df7e6b9722": "A webhook task cannot have a gate command.",
@@ -23023,5 +23043,41 @@
   "89257a5d2d21ec89": "Schedules",
   "650f79d2ed2d4b82": "Schedules",
   "51a50d1bf91f5be2": "Archive settled threads",
-  "bfcc8d5f019542e6": "Automatically archive settled threads after this many days of inactivity. Archived threads trim verbose tool details after 7 days while keeping messages."
+  "bfcc8d5f019542e6": "Automatically archive settled threads after this many days of inactivity. Archived threads trim verbose tool details after 7 days while keeping messages.",
+  "51b382f42ca3ca0f": "Open screen",
+  "7364eba75f19e628": "Remote screen is only available from a thread.",
+  "36903c8bbdcccf72": "Screen",
+  "7d2cf0d6ad7f66af": "Watch and control this machine's desktop screen.",
+  "ba957a19e78fed31": "Reconnect screen stream",
+  "8663a891f69309ba": "Remote screen is not available",
+  "ccc7959b9c38e82f": "Update this environment's T3 Code server to view and control its screen.",
+  "f6760dd3b748b536": "Remote screen is turned off",
+  "b206dae23131c4dc": [
+    "Enable Remote screen for ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " to watch its desktop live, take control at any time, and allow full-access agents to operate desktop apps."
+  ],
+  "6eb2fde3456ff0ff": "Enable Remote screen for this machine to watch its desktop live, take control at any time, and allow full-access agents to operate desktop apps.",
+  "db09a347a1e04ece": "Enable Remote screen",
+  "2aa7f1d1f235d11e": "Open Labs settings",
+  "b34dbaf6dcca8cba": "Hand back",
+  "4ed8f1dc99b37b8f": "Accessibility permission is not granted on this Mac. You can watch, but mouse and keyboard control require System Settings → Privacy & Security → Accessibility.",
+  "98e2f80609de294d": "Screen stream access was refused",
+  "7a6fe15d3be94ab2": "Screen Recording permission required",
+  "f4a06168eb63e992": "Grant Screen Recording (and Accessibility for control) to T3 Code in macOS System Settings → Privacy & Security, then reconnect.",
+  "eee51c2e7cbc80ec": "Check permissions again",
+  "d985f6f9c1eb4b35": "Remote screen driver unavailable",
+  "874c5d63fba5600d": "Starting live screen stream…",
+  "7f17d2cf84e7acdc": "Stream this machine's desktop into the right panel with live control takeover, and expose computer_* tools to agents running in full-access mode. Turning it off closes active screen streams and stops the native driver immediately.",
+  "e3e89bbf88228a9e": "Remote screen",
+  "21fc2e611c0043df": "beta remote screen desktop computer use capture screencapturekit xvfb vnc takeover",
+  "f57a712006d129a6": "Access refused",
+  "023e15e42057458e": "Permission required",
+  "b729c96a2b57f763": "View desktop screen",
+  "c901fa456844ed61": "Watch live desktop screen streams from this machine.",
+  "adbdf21193f4e11e": "Control desktop screen",
+  "6b731f5be0204496": "Send mouse and keyboard input to this machine's desktop."
 }
