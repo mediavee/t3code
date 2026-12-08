@@ -201,6 +201,7 @@ import {
   taskPrompt,
   withoutAgentModePicks,
   runtimeModeSteppedDown,
+  providerOptionDescriptors,
 } from "./delegatedTaskModes.ts";
 import {
   assertSendableThread,
@@ -218,6 +219,7 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { projectWorktreePath } from "./projectWorktree.ts";
 
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
@@ -3118,6 +3120,59 @@ const make = Effect.gen(function* () {
     };
   });
 
+  // As t3_thread_launch checks a named model, except an unknown provider instance is refused here:
+  // nothing would report it until the first run fails.
+  const requireScheduledModel = Effect.fn("OrchestratorMcpService.requireScheduledModel")(
+    function* (
+      selection: ModelSelection,
+      cwd: string,
+      caller: {
+        readonly runtimeMode: RuntimeMode;
+        readonly held: ReadonlyArray<ModelSelection | undefined>;
+      },
+    ) {
+      const provider = withWorkspaceModels(yield* loadProviders, cwd).find(
+        (candidate) => candidate.instanceId === selection.instanceId,
+      );
+      if (provider === undefined)
+        return yield* failure(
+          "invalid_request",
+          `Provider instance ${selection.instanceId} is not configured here. orchestrator_capabilities lists providers and models.`,
+        );
+      yield* requireAdvertisedModel(provider, selection.model);
+      const options = yield* validateModelOptions(provider, selection.model, selection.options);
+      yield* refuseAgentModePick({
+        callerRuntimeMode: caller.runtimeMode,
+        picked: options,
+        descriptors: providerOptionDescriptors(provider),
+        held: caller.held.flatMap((held) =>
+          held?.instanceId === selection.instanceId ? (held.options ?? []) : [],
+        ),
+      });
+      return options === undefined || options === selection.options
+        ? selection
+        : { ...selection, options };
+    },
+  );
+
+  // Runs launch in this checkout with no further check, so it must be one of the project's own,
+  // stored as the path Git registered.
+  const requireScheduledWorkspace = (
+    strategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
+    workspaceRoot: string,
+  ) =>
+    strategy?.type === "existing_worktree"
+      ? projectWorktreePath(workspaceRoot, strategy.worktreePath).pipe(
+          Effect.provideService(GitVcsDriver.GitVcsDriver, gitDriver),
+          Effect.map((worktreePath) => ({ ...strategy, worktreePath })),
+        )
+      : Effect.succeed(strategy);
+
+  const scheduledModelCwd = (
+    strategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined,
+    workspaceRoot: string,
+  ) => (strategy?.type === "existing_worktree" ? strategy.worktreePath : workspaceRoot);
+
   const scheduledTaskRunModes = Effect.fn("OrchestratorMcpService.scheduledTaskRunModes")(
     function* (task: ScheduledTask) {
       const modes = [{ runtimeMode: task.runtimeMode, interactionMode: task.interactionMode }];
@@ -3228,7 +3283,18 @@ const make = Effect.gen(function* () {
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
-      let modelSelection = parent?.thread.modelSelection;
+      const requestedStrategy = yield* requireScheduledWorkspace(
+        input.workspaceStrategy,
+        project.workspaceRoot,
+      );
+      let modelSelection =
+        input.modelSelection === undefined
+          ? parent?.thread.modelSelection
+          : yield* requireScheduledModel(
+              input.modelSelection,
+              scheduledModelCwd(requestedStrategy, project.workspaceRoot),
+              { runtimeMode: limits.runtimeMode, held: [parent?.thread.modelSelection] },
+            );
       if (modelSelection === undefined) {
         modelSelection = yield* projectDefaultModelSelection(project);
         if (isAgentCaller(scope)) {
@@ -3239,6 +3305,7 @@ const make = Effect.gen(function* () {
           );
         }
       }
+      const runtimeMode = yield* resolveRuntimeMode(limits.runtimeMode, input.runtimeMode);
       const derivedTitle = promptTitle(input.prompt);
       const title =
         firstLineTitle(input.title) ?? (derivedTitle.length > 0 ? derivedTitle : "Scheduled task");
@@ -3265,9 +3332,11 @@ const make = Effect.gen(function* () {
           : bindToCurrentThread
             ? "continue"
             : "new_thread",
-        workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
+        workspaceStrategy:
+          requestedStrategy ??
+          (yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId)),
         modelSelection,
-        runtimeMode: limits.runtimeMode,
+        runtimeMode,
         interactionMode: limits.interactionMode,
         ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
         createdBy: "agent",
@@ -3359,11 +3428,34 @@ const make = Effect.gen(function* () {
             : input.bindToCurrentThread && parent !== undefined
               ? parent.thread.id
               : null;
+        let requestedStrategy = input.workspaceStrategy;
+        let requestedModel: ModelSelection | undefined;
+        if (input.modelSelection !== undefined || input.workspaceStrategy !== undefined) {
+          const { workspaceRoot } = yield* requireProject(existing.projectId);
+          requestedStrategy = yield* requireScheduledWorkspace(
+            input.workspaceStrategy,
+            workspaceRoot,
+          );
+          if (input.modelSelection !== undefined)
+            requestedModel = yield* requireScheduledModel(
+              input.modelSelection,
+              scheduledModelCwd(requestedStrategy, workspaceRoot),
+              {
+                runtimeMode: limits.runtimeMode,
+                held: [parent?.thread.modelSelection, existing.modelSelection],
+              },
+            );
+        }
         // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
         const workspaceStrategy =
-          (threadId === null) === (existing.threadId === null)
+          requestedStrategy ??
+          ((threadId === null) === (existing.threadId === null)
             ? existing.workspaceStrategy
-            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
+            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId));
+        const runtimeMode =
+          input.runtimeMode === undefined
+            ? existing.runtimeMode
+            : yield* resolveRuntimeMode(limits.runtimeMode, input.runtimeMode);
         const upsertInput: ScheduledTaskUpsertInput = {
           id: existing.id,
           requireExisting: true,
@@ -3388,8 +3480,8 @@ const make = Effect.gen(function* () {
           workspaceStrategy,
           // Omitted keeps the stored mode, which may be one only Settings offers.
           ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
-          modelSelection: existing.modelSelection,
-          runtimeMode: existing.runtimeMode,
+          modelSelection: requestedModel ?? existing.modelSelection,
+          runtimeMode,
           interactionMode: existing.interactionMode,
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,

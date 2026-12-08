@@ -19,6 +19,7 @@ import {
   rebaseTaskDraft,
   scheduleFromDraft,
   taskToDraft,
+  pickScheduledTaskModel,
 } from "./scheduledTasksSettings.logic";
 
 const laptopId = EnvironmentId.make("laptop");
@@ -291,5 +292,44 @@ describe("webhook scheduled tasks", () => {
       }),
     ).toBeNull();
     expect(scheduleFromDraft({ ...draft, filters: [] })).toMatchObject({ filters: [] });
+  });
+});
+
+describe("scheduled task model defaults", () => {
+  const instanceId = ProviderInstanceId.make("codex");
+
+  it("keeps on a model change only the options the new model accepts", () => {
+    const current = {
+      instanceId,
+      model: "first-model",
+      options: [
+        { id: "reasoning", value: "high" },
+        { id: "fastMode", value: true },
+        { id: "contextWindow", value: "1m" },
+      ],
+    };
+    const descriptors = [
+      {
+        id: "reasoning",
+        label: "Reasoning",
+        type: "select",
+        options: [
+          { id: "low", label: "Low" },
+          { id: "high", label: "High" },
+        ],
+      },
+      {
+        id: "contextWindow",
+        label: "Context",
+        type: "select",
+        options: [{ id: "200k", label: "200k" }],
+      },
+    ] as const;
+    expect(pickScheduledTaskModel(current, instanceId, "project-model", descriptors)).toEqual({
+      instanceId,
+      model: "project-model",
+      options: [{ id: "reasoning", value: "high" }],
+    });
+    expect(pickScheduledTaskModel(current, instanceId, "first-model", [])).toBe(current);
   });
 });

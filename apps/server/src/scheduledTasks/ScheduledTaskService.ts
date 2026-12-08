@@ -391,6 +391,8 @@ const PREPARATION_RETRY_MAX_MS = 60 * 60 * 1_000;
 const PREPARATION_RETRY_WINDOW_MS = RUN_OUTCOME_WAIT_MS;
 const HELD_OCCURRENCE_ERROR =
   "A previous occurrence is held in the thread queue. Resume or remove it to run this task again.";
+const ACTIVE_RUN_SKIP_ERROR =
+  "Skipped: the previous run is still active. The task runs again once it ends.";
 const UNSUCCESSFUL_RUN_ERRORS = {
   failed: "The run failed.",
   interrupted: "The run was stopped.",
@@ -976,6 +978,7 @@ export const layer = Layer.effect(
         readonly threadId: ThreadId;
         readonly messageId: MessageId;
       } | null;
+      readonly threadId: ThreadId | null;
     }) =>
       sql`
         UPDATE scheduled_tasks
@@ -987,6 +990,7 @@ export const layer = Layer.effect(
             last_run_queued = ${input.queued ? 1 : 0},
             pending_outcome_thread_id = ${input.pendingOutcome?.threadId ?? null},
             pending_outcome_message_id = ${input.pendingOutcome?.messageId ?? null},
+            last_run_thread_id = COALESCE(${input.threadId}, last_run_thread_id),
             run_count = run_count + 1
         WHERE task_id = ${input.id}
           AND last_run_status = 'running'
@@ -1136,6 +1140,22 @@ export const layer = Layer.effect(
           : awaiting.some((run) => taskMessages.has(run.userMessageId))
             ? { state: "awaiting" as const }
             : null;
+    });
+
+    // The thread of the last dispatch still holds work, including a queued or waiting run.
+    // A bound thread stands in for tasks whose last dispatch predates the column.
+    const lastRunStillActive = Effect.fn("ScheduledTaskService.lastRunStillActive")(function* (
+      task: ScheduledTask,
+    ) {
+      const [row] = yield* sql<{ readonly last_run_thread_id: string | null }>`
+        SELECT last_run_thread_id FROM scheduled_tasks WHERE task_id = ${task.id}
+      `.pipe(NodeSqliteClient.readOnly);
+      const threadId = row?.last_run_thread_id ?? task.threadId;
+      if (threadId == null) return false;
+      const { runs } = yield* threadManagement.getThreadRecords(ThreadId.make(threadId), ["runs"], {
+        runStatuses: ["queued", ...ThreadManagementService.ACTIVE_RUN_STATUSES],
+      });
+      return runs.length > 0;
     });
 
     // The run already started the thread, so a failed write only costs the binding.
@@ -1430,7 +1450,8 @@ export const layer = Layer.effect(
           WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
             AND pending_outcome_message_id = ${messageId}
             AND (last_run_status = 'succeeded'
-              OR (last_run_status = 'failed' AND last_run_error = ${HELD_OCCURRENCE_ERROR})
+              OR (last_run_status = 'failed'
+                AND last_run_error IN (${HELD_OCCURRENCE_ERROR}, ${ACTIVE_RUN_SKIP_ERROR}))
               ${isContinuation || run.id !== messageRunId ? sql`OR (last_run_status = 'failed' AND last_run_error IS NOT ${error})` : sql``})
           RETURNING ${awaitsPreparationRetry} AS retrying
         `;
@@ -1774,10 +1795,32 @@ export const layer = Layer.effect(
                 : occurrence.state === "awaiting"
                   ? "previous occurrence still awaiting background work"
                   : "previous occurrence still queued",
-              occurrence.state === "held" ? HELD_OCCURRENCE_ERROR : undefined,
+              occurrence.state === "held"
+                ? HELD_OCCURRENCE_ERROR
+                : scheduledTaskThreadMode(active) === "continue"
+                  ? undefined
+                  : ACTIVE_RUN_SKIP_ERROR,
             );
             return { task: active, threadId: null, dispatchFailed: false };
           }
+        }
+        // `continue` queues behind a busy thread under the rule above; other modes never overlap.
+        // A failed read falls through to the normal send.
+        const checksActiveRun =
+          trigger === "scheduled" &&
+          active.schedule.type !== "once" &&
+          scheduledTaskThreadMode(active) !== "continue";
+        if (
+          checksActiveRun &&
+          (yield* lastRunStillActive(active).pipe(Effect.orElseSucceed(() => false)))
+        ) {
+          yield* rescheduleMissedRun(
+            active,
+            startedAt,
+            "previous run still active",
+            ACTIVE_RUN_SKIP_ERROR,
+          );
+          return { task: active, threadId: null, dispatchFailed: false };
         }
         // Run now and webhook deliveries are explicit requests, so only timed runs check first.
         if (trigger === "scheduled" && active.gateScript !== undefined) {
@@ -1795,7 +1838,9 @@ export const layer = Layer.effect(
         }
         // A pause or edit while the checks above awaited wins; the next poll reads the saved task.
         if (
-          (checksQueuedRun || (trigger === "scheduled" && active.gateScript !== undefined)) &&
+          (checksQueuedRun ||
+            checksActiveRun ||
+            (trigger === "scheduled" && active.gateScript !== undefined)) &&
           (yield* findTask(active.id))?.updatedAt !== active.updatedAt
         ) {
           return { task: active, threadId: null, dispatchFailed: false };
@@ -2006,6 +2051,7 @@ export const layer = Layer.effect(
             startedAtIso,
             disable: movedOff,
             pendingOutcome: threadId === null ? null : { threadId, messageId },
+            threadId,
           });
           let written = false;
           if (webhook === undefined) written = yield* completion;

@@ -69,6 +69,7 @@ import {
 } from "../../threadAccess.ts";
 import { ThreadToolkit } from "../thread/tools.ts";
 import { type ProjectListRow, ProjectToolkit } from "./tools.ts";
+import { projectWorktreePath } from "../../projectWorktree.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
 const isMissingFolderError = Schema.is(WorkspacePaths.WorkspaceRootNotExistsError);
@@ -120,26 +121,6 @@ function worktreeCheckHint(
       : ", or set startFromOrigin:true if it exists only on a remote."
   }`;
 }
-
-/**
- * Require project worktrees so launches cannot target arbitrary host directories. Returns the
- * path Git registered, so the thread stays bound to that worktree.
- */
-const projectWorktreePath = Effect.fn("mcp.assertProjectWorktree")(function* (
-  workspaceRoot: string,
-  worktreePath: string,
-) {
-  const git = yield* GitVcsDriver.GitVcsDriver;
-  const registered = yield* git
-    .findWorktreePath(workspaceRoot, worktreePath)
-    .pipe(Effect.orElseSucceed(() => null));
-  if (registered !== null) return registered;
-  return yield* new OrchestratorMcpFailure({
-    code: "invalid_request",
-    message:
-      "worktreePath must be one of the project's git worktrees. t3_worktree_list shows them.",
-  });
-});
 
 /** The composer falls back to the project's t3.json when no setting picks the mode. */
 const projectFileThreadEnvMode = Effect.fn("mcp.projectFileThreadEnvMode")(function* (

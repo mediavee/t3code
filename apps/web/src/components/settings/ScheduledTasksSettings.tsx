@@ -1,5 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import {
+  managedCapabilityDenial,
+  managedRuntimeModeDenial,
+} from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import { isServerConfigPending } from "@t3tools/client-runtime/state/shared-settings";
@@ -115,6 +118,7 @@ import {
   useProjects,
   useQuietThreadShellSelector,
   useThreadModelSelection,
+  useThreadModes,
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
@@ -157,6 +161,7 @@ import {
   type DraftState,
   type ScheduleMode,
   type WorkspaceMode,
+  pickScheduledTaskModel,
 } from "./scheduledTasksSettings.logic";
 import { Label } from "../ui/label";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
@@ -200,6 +205,8 @@ import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
 } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
+import { getProviderModelCapabilities } from "../../providerModels";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const WEEKDAY_SHORT = [
@@ -436,6 +443,7 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
 export function ScheduledTasksSettings(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
+  readonly returnTo?: "/settings/scheduled-tasks" | "/schedules" | undefined;
 }) {
   const setting = useSearchableSetting();
   const section = setting("scheduled-tasks");
@@ -496,12 +504,16 @@ export function ScheduledTasksSettings(target: {
       });
     }
   }
-  const navigate = useNavigate({ from: "/settings/scheduled-tasks" });
+  const navigate = useNavigate();
+  const returnTo = target.returnTo ?? "/settings/scheduled-tasks";
   const closeEditor = async () => {
     if (target.taskId !== undefined) {
       await navigate({
-        to: "/settings/scheduled-tasks",
-        search: ({ taskId: _closed, ...rest }) => rest,
+        to: returnTo,
+        search: (current) => {
+          const { taskId: _closed, ...rest } = current as Record<string, unknown>;
+          return rest;
+        },
         replace: true,
       });
     }
@@ -1808,10 +1820,19 @@ function ScheduledTaskEditorForm({
   const boundModelSelection = useThreadModelSelection(
     draft.threadId ? scopeThreadRef(environmentId, draft.threadId as ThreadId) : null,
   );
+  const boundModes = useThreadModes(
+    draft.threadId ? scopeThreadRef(environmentId, draft.threadId as ThreadId) : null,
+  );
   // Bound runs use the thread's current model, so the locked picker shows that one.
   const shownSelection = draft.threadId
     ? boundModelSelection
     : { instanceId: activeInstanceId, model: activeModel };
+  const shownRuntimeMode = draft.threadId
+    ? (boundModes?.runtimeMode ?? draft.runtimeMode)
+    : draft.runtimeMode;
+  const shownInteractionMode = draft.threadId
+    ? (boundModes?.interactionMode ?? draft.interactionMode)
+    : draft.interactionMode;
   const shownInstanceId = shownSelection?.instanceId ?? activeInstanceId;
   const shownModel = shownSelection?.model ?? "";
   const activeEntry = instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
@@ -1930,7 +1951,7 @@ function ScheduledTaskEditorForm({
       ...(draft.sendMode === (liveTask?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
       workspaceStrategy,
       modelSelection: selection,
-      // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
+      // A mode saved before the administrator's ceiling would fail every run.
       runtimeMode:
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
         draft.runtimeMode,
@@ -2247,9 +2268,22 @@ function ScheduledTaskEditorForm({
                 onInstanceModelChange={(instanceId, model) => {
                   if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
                     return;
+                  const entry = instanceEntries.find(
+                    (candidate) => candidate.instanceId === instanceId,
+                  );
+                  const descriptors =
+                    entry === undefined
+                      ? []
+                      : (getProviderModelCapabilities(entry.models, model, entry.driverKind)
+                          .optionDescriptors ?? []);
                   setDraft((current) => ({
                     ...current,
-                    modelSelection: createModelSelection(instanceId, model),
+                    modelSelection: pickScheduledTaskModel(
+                      activeSelection,
+                      instanceId,
+                      model,
+                      descriptors,
+                    ),
                   }));
                 }}
               />
@@ -2273,6 +2307,59 @@ function ScheduledTaskEditorForm({
               ) : null}
             </div>
           </Field>
+
+          {/* Bound runs keep their thread's modes, like its model. */}
+          <Field label={gt`Permissions`}>
+            <Select
+              value={shownRuntimeMode}
+              disabled={saving || !connected || draft.threadId !== ""}
+              onValueChange={(value) => {
+                if (value) setDraft((current) => ({ ...current, runtimeMode: value }));
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`Permissions`}>
+                <SelectValue>{messages(runtimeModeConfig[shownRuntimeMode].label)}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {runtimeModeOptions.map((mode) => {
+                  const managedReason = managedRuntimeModeDenial(
+                    environment?.serverConfig?.managedPolicy,
+                    mode,
+                    messages,
+                  );
+                  return (
+                    <SelectItem key={mode} value={mode} disabled={managedReason !== undefined}>
+                      <div className="grid gap-0.5">
+                        <span className="font-medium">
+                          {messages(runtimeModeConfig[mode].label)}
+                        </span>
+                        <span className="text-xs leading-4 text-muted-foreground">
+                          {managedReason ?? messages(runtimeModeConfig[mode].description)}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  );
+                })}
+              </SelectPopup>
+            </Select>
+          </Field>
+
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="scheduled-task-plan-mode">
+              <T>Plan mode</T>
+            </Label>
+            <Switch
+              id="scheduled-task-plan-mode"
+              checked={shownInteractionMode === "plan"}
+              disabled={saving || !connected || draft.threadId !== ""}
+              onCheckedChange={(checked) =>
+                setDraft((current) => ({
+                  ...current,
+                  interactionMode: checked ? "plan" : "default",
+                }))
+              }
+            />
+          </div>
 
           <div className="space-y-3">
             {session.task?.schedule.type === "interval" &&

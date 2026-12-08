@@ -266,6 +266,26 @@ export function useThreadModelSelection(
   return family.data?.threads.find((row) => row.id === ref?.threadId)?.modelSelection ?? null;
 }
 
+const selectShellRuntimeMode = (shell: EnvironmentThreadShell | null) =>
+  shell === null ? null : shell.runtimeMode;
+const selectShellInteractionMode = (shell: EnvironmentThreadShell | null) =>
+  shell === null ? null : shell.interactionMode;
+
+/** A thread's modes, read like its model above. */
+export function useThreadModes(
+  ref: ScopedThreadRef | null,
+): Pick<EnvironmentThreadShell, "runtimeMode" | "interactionMode"> | null {
+  const runtimeMode = useQuietThreadShellSelector(ref, selectShellRuntimeMode);
+  const interactionMode = useQuietThreadShellSelector(ref, selectShellInteractionMode);
+  const family = useEnvironmentQuery(
+    ref !== null && runtimeMode === null
+      ? threadFamilies.familyAtom(ref.environmentId, ref.threadId)
+      : null,
+  );
+  if (runtimeMode !== null && interactionMode !== null) return { runtimeMode, interactionMode };
+  return family.data?.threads.find((row) => row.id === ref?.threadId) ?? null;
+}
+
 /** The thread's `{ projectId, worktreePath }`, holding through non-workspace shell changes. */
 export function useThreadWorkspace(ref: ScopedThreadRef | null) {
   return useAtomValue(

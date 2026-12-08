@@ -1,7 +1,8 @@
 import { expect, it } from "@effect/vitest";
-import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EventId, ProjectId, ThreadId, RunId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import { ScheduledTaskUpsertInput, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -24,6 +25,8 @@ import {
   makeStubLaunchResult,
 } from "../../testkit/ScheduledTaskHarness.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { makeRun } from "../../testkit/PersistenceFixtures.ts";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -507,4 +510,119 @@ it.effect("a gate that fails after the clock steps back does not reopen its slot
       );
     }).pipe(Effect.provide(gatedLayer));
   }),
+);
+
+it.effect("an interval run waits while its last new-thread run is active, across a restart", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
+    const launched = yield* Queue.unbounded<ThreadId>();
+    const launches = yield* Ref.make(0);
+    const busyThreads = yield* Ref.make<ReadonlySet<ThreadId>>(new Set());
+    // Launch is stubbed, so the projection never stores these threads; their records live here.
+    const launchedThreads = yield* Ref.make<ReadonlyMap<ThreadId, OrchestrationV2ThreadProjection>>(
+      new Map(),
+    );
+    const sql = yield* SqlClient.SqlClient;
+    const withService = <A, E>(
+      program: (
+        service: ScheduledTaskService.ScheduledTaskService["Service"],
+      ) => Effect.Effect<A, E>,
+    ) =>
+      Effect.flatMap(ScheduledTaskService.ScheduledTaskService, program).pipe(
+        Effect.provide(
+          Layer.fresh(
+            makeScheduledTaskServiceLayer({
+              sql,
+              decorateLaunch: (real) => ({
+                ...real,
+                isNonGitProject: () => Effect.succeed(false),
+                launch: (request) =>
+                  Ref.updateAndGet(launches, (n) => n + 1).pipe(
+                    Effect.map((n) =>
+                      makeStubLaunchResult(ThreadId.make(`thread:run-${n}`), request),
+                    ),
+                    Effect.tap(({ threadId, projection }) =>
+                      Effect.all([
+                        Ref.update(launchedThreads, (all) =>
+                          new Map(all).set(threadId, projection),
+                        ),
+                        Ref.update(busyThreads, (all) => new Set(all).add(threadId)),
+                        Queue.offer(launched, threadId),
+                      ]),
+                    ),
+                  ),
+              }),
+              decorateThreadManagement: (real) => ({
+                ...real,
+                getThreadRecords: (threadId, fields, filter) =>
+                  Effect.all([Ref.get(launchedThreads), Ref.get(busyThreads)]).pipe(
+                    Effect.flatMap(([threads, busy]) => {
+                      const projection = threads.get(threadId);
+                      if (projection === undefined) {
+                        return real.getThreadRecords(threadId, fields, filter);
+                      }
+                      const active =
+                        busy.has(threadId) && filter?.runStatuses?.includes("running") === true;
+                      return Effect.succeed({
+                        ...projection,
+                        runs: active
+                          ? [
+                              makeRun(threadId, RunId.make("run:active"), projection.updatedAt, {
+                                status: "running",
+                              }),
+                            ]
+                          : [],
+                      });
+                    }),
+                  ),
+              }),
+            }),
+          ),
+        ),
+      );
+    const until = (
+      service: ScheduledTaskService.ScheduledTaskService["Service"],
+      predicate: (task: ScheduledTask | undefined) => boolean,
+    ) =>
+      service.subscribeList().pipe(
+        Stream.filter(({ tasks }) => predicate(tasks[0])),
+        Stream.runHead,
+      );
+
+    const firstNextRunAt = yield* withService((service) =>
+      Effect.gen(function* () {
+        const decoded = yield* decodeInput({
+          ...input,
+          commandId: "no-overlap",
+          schedule: { type: "interval", everyMs: 60_000 },
+        });
+        yield* service.upsert(decoded);
+        yield* TestClock.adjust("65 seconds");
+        expect(yield* Queue.take(launched)).toBe("thread:run-1");
+        yield* until(service, (task) => task?.runCount === 1);
+        return (yield* service.list()).tasks[0]?.nextRunAt;
+      }),
+    );
+
+    // A restart forgets in-memory state; the stored thread still holds the next tick.
+    yield* withService((service) =>
+      Effect.gen(function* () {
+        yield* TestClock.adjust("65 seconds");
+        // Settled either way: skipped, or dispatched and recorded.
+        yield* until(
+          service,
+          (task) => task?.nextRunAt !== firstNextRunAt && task?.lastRunStatus !== "running",
+        );
+        const [skipped] = (yield* service.list()).tasks;
+        expect(skipped?.lastRunError).toMatch(/^Skipped: the previous run is still active/);
+        expect(skipped?.lastRunStatus).toBe("failed");
+        expect(skipped?.runCount).toBe(1);
+        expect(yield* Ref.get(launches)).toBe(1);
+
+        yield* Ref.set(busyThreads, new Set());
+        yield* TestClock.adjust("65 seconds");
+        expect(yield* Queue.take(launched)).toBe("thread:run-2");
+      }),
+    );
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

@@ -3545,6 +3545,7 @@
   "62b66356b58cb841": "Otwórz pull requesty",
   "6e63446be265174c": "Otwórz zgłoszenia",
   "c239ef746faef305": "Użyj T3 Code w innej aplikacji (MCP)",
+  "cd8c7500b99e5b9f": "Open schedules",
   "c4a57796810f295b": "Otwórz przepływy pracy",
   "cb786d50180baabf": "Otwórz użycie",
   "f870e34a14ad3a3c": "Otwórz Wrapped 2026",
@@ -8447,6 +8448,8 @@
   "f52752fa2ecef485": "Bieżący",
   "1def7da6605df6de": "Ostatnie wątki",
   "8e36744e6d4d7f62": "Puść, aby otworzyć",
+  "89257a5d2d21ec89": "Schedules",
+  "650f79d2ed2d4b82": "Schedules",
   "8ea93270a64cab1d": "Szukaj w zawartości projektu…",
   "3a69e037cacc240b": ["Szukaj w zawartości plików w ", ["project"]],
   "add8167a1410648f": "Rozróżniaj wielkość liter",
@@ -13676,7 +13679,7 @@
   "0f50fb9f56cfb67d": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
   "2dda864ac26b7a41": ["Utwórz link parowania na ", { "i": 1, "v": "v" }, ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod."],
   "906ff163a619191c": "Użyj zamiast tego kodu parowania",
-  "fd57ce952a2aa416": "opcjonalnie",
+  "fd57ce952a2aa416": "opcjonalne",
   "22061727f95c9104": "Skrypt warunku",
   "b751a2090c6d9411": "Uruchamia się przed każdym zaplanowanym uruchomieniem. Agent startuje tylko, gdy skrypt zakończy się kodem 0.",
   "f80e32a081fb3147": "Cofnij dokończenie",
@@ -13791,6 +13794,7 @@
   "f9b575deb23fa4d1": "Zastępuje znane T3 sekrety, klucze prywatne i hasła w adresach URL tekstem [redacted] w poleceniach i wynikach narzędzi, które zapisuje i pokazuje.",
   "9782a145ba2ac2c1": "Przywróć domyślne maskowanie sekretów w wynikach narzędzi",
   "a3a46b1834d20799": "ukryj zamaskuj sekrety hasła tokeny klucze wynik polecenia wyciek redact hide secrets passwords tokens keys command output leak",
+  "5f2880bcab957d87": "Tryb planowania",
   "b4ed5e8267765416": [
     ["count", "plural", { "few": ["Ustawiono widżety ekranu początkowego ", ["count"], " razy"], "many": ["Ustawiono widżety ekranu początkowego ", ["count"], " razy"], "one": ["Ustawiono widżet ekranu początkowego ", ["count"], " raz"], "other": ["Ustawiono widżety ekranu początkowego ", ["count"], " razy"] }]
   ],

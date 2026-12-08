@@ -52,6 +52,7 @@ import {
   OrchestrationV2TurnItemStatus,
   type OrchestrationV2ThreadHandoff,
   isProviderNativeSubagentThread,
+  OrchestrationV2ThreadLaunchWorkspaceStrategy,
 } from "./orchestrationV2.ts";
 import {
   ProviderOptionSelection,
@@ -1266,6 +1267,19 @@ export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
       description: "Use `auto` when the bound thread's agent waits in one long turn.",
     }),
   ),
+  modelSelection: Schema.optional(
+    OrchestratorMcpLaunchModelSelection.annotate({
+      description: "Model for new run threads. Default: yours. From `orchestrator_capabilities`.",
+    }),
+  ),
+  workspaceStrategy: Schema.optional(
+    OrchestrationV2ThreadLaunchWorkspaceStrategy.annotate({
+      description: "Checkout for new run threads, as in `t3_thread_launch`.",
+    }),
+  ),
+  runtimeMode: Schema.optional(
+    RuntimeMode.annotate({ description: "Default: yours. Above yours is rejected." }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpScheduleTaskInput = typeof OrchestratorMcpScheduleTaskInput.Type;
@@ -1337,6 +1351,9 @@ export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   bindToCurrentThread: Schema.optional(Schema.Boolean),
   freshSession: Schema.optional(Schema.Boolean),
   sendMode: OrchestratorMcpScheduleTaskInput.fields.sendMode,
+  modelSelection: OrchestratorMcpScheduleTaskInput.fields.modelSelection,
+  workspaceStrategy: OrchestratorMcpScheduleTaskInput.fields.workspaceStrategy,
+  runtimeMode: OrchestratorMcpScheduleTaskInput.fields.runtimeMode,
 });
 export type OrchestratorMcpUpdateScheduledTaskInput =
   typeof OrchestratorMcpUpdateScheduledTaskInput.Type;
