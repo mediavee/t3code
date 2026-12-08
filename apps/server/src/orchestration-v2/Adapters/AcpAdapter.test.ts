@@ -449,6 +449,70 @@ const openAcpHarness = Effect.fn("openAcpHarness")(function* (options: OpenAcpOp
   };
 });
 
+type ProviderThreadUpdated = Extract<
+  ProviderAdapter.ProviderAdapterEvent,
+  { readonly type: "provider_thread.updated" }
+>;
+
+/** An ACP session with client terminals whose prompt starts a command that runs until stopped. */
+const openTerminalRosterHarness = Effect.fn("openTerminalRosterHarness")(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-acp-roster-" });
+  // The command exits once its stop file exists, as a killed server would.
+  const commandArgs = (label: string) => [
+    "-e",
+    "setInterval(() => require('node:fs').existsSync(process.argv[1]) && process.exit(0), 10)",
+    path.join(directory, label),
+  ];
+  let sessionId = SESSION_ID;
+  const createCommand = (ctrl: FakeAcpRuntimeController, label: string) =>
+    ctrl.createTerminal({ sessionId, command: process.execPath, args: commandArgs(label) });
+  const acp = yield* openAcpHarness({
+    clientTerminals: {},
+    runtime: {
+      onPrompt: (_p, _o, ctrl) => createCommand(ctrl, "prompt").pipe(Effect.as(END_TURN)),
+    },
+  });
+  const startCommand = (label: string) => createCommand(acp.controller(), label);
+  let cursor = 0;
+  const providerThreadId = acp.thread.currentProviderThread().id;
+  const isUpdate = (event: ProviderAdapter.ProviderAdapterEvent): event is ProviderThreadUpdated =>
+    event.type === "provider_thread.updated" && event.providerThread.id === providerThreadId;
+  return {
+    acp,
+    setSessionId: (id: string) => void (sessionId = id),
+    commandLine: (label: string) => [process.execPath, ...commandArgs(label)].join(" "),
+    startCommand,
+    stopCommand: (label: string) => fileSystem.writeFileString(path.join(directory, label), ""),
+    /** The next roster after the last one read that `matches` accepts. */
+    nextRoster: Effect.fn("nextRoster")(function* (
+      matches: (
+        tasks: NonNullable<ProviderThreadUpdated["providerThread"]["pendingBackgroundTasks"]>,
+      ) => boolean,
+    ) {
+      const event = yield* acp.harness.awaitEvent(
+        (candidate): candidate is ProviderThreadUpdated =>
+          isUpdate(candidate) &&
+          candidate.providerThread.pendingBackgroundTasks !== undefined &&
+          acp.harness.events().indexOf(candidate) >= cursor &&
+          matches(candidate.providerThread.pendingBackgroundTasks),
+        "provider_thread.updated roster",
+      );
+      cursor = acp.harness.events().indexOf(event) + 1;
+      return event;
+    }),
+    /** The thread's updates sent since the last roster read, through `until`. */
+    rostersThrough: (until: ProviderAdapter.ProviderAdapterEvent) => {
+      const events = acp.harness.events();
+      const end = events.indexOf(until);
+      const updates = events.slice(cursor, end).filter(isUpdate);
+      cursor = end + 1;
+      return updates;
+    },
+  };
+});
+
 describe("acpPerTurnPromptUsage", () => {
   it("maps a per-turn sample straight onto TurnTokenUsage", () => {
     assert.deepEqual(
@@ -4917,6 +4981,42 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  // regression: a delegated-task notification steered into a turn blocked on ask_question
+  // made agy reject the prompt and left its conversation stuck on the unanswered question.
+  it.effect("declines a prompt steer while the agent waits on an elicitation", () =>
+    Effect.gen(function* () {
+      let response: EffectAcpSchema.CreateElicitationResponse | undefined;
+      const acp = yield* openAcpHarness({
+        runtimeMode: "approval-required",
+        flavor: { steersWithPrompt: () => true },
+        runtime: {
+          onPrompt: Effect.fn("steerDuringElicitation.onPrompt")(function* (_p, _o, ctrl) {
+            response = yield* ctrl.requestElicitation({
+              sessionId: SESSION_ID,
+              mode: "form",
+              message: "Where does it go?",
+              requestedSchema: { type: "object", properties: { name: { type: "string" } } },
+            });
+            return END_TURN;
+          }),
+        },
+      });
+      const t1 = yield* acp.thread.startTurn("go");
+      const asked = yield* acp.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "user_input_request",
+      );
+      if (asked.turnItem.type !== "user_input_request") return assert.fail("expected a question");
+      const steer = yield* t1.steer('Delegated task "fix" finished').pipe(Effect.flip);
+      assert.equal(steer._tag, "ProviderAdapterSteerDeclinedError");
+      // The steer never reached the agent while it asked.
+      assert.lengthOf(acp.controller().prompts(), 1);
+      yield* t1.respond({ requestId: asked.turnItem.requestId, answers: { name: "Skyblock" } });
+      assert.equal((yield* t1.awaitTerminal()).status, "completed");
+      assert.deepEqual(response, { action: "accept", content: { name: "Skyblock" } });
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect.each(["refused", "stopped", "superseded"] as const)(
     "marks a prompt steer with the flavor's _meta and handles %s outcome",
     (outcome) =>
@@ -5118,5 +5218,127 @@ describe("AcpAdapter", () => {
         yield* acp.thread.turn("Start native turn 4", { appContext: ctx("Note D") });
         assert.notInclude(prompts.at(-1) ?? "", "external_mcp_app_item-1");
       }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("lists the client terminals T3 runs as the thread's background commands", () =>
+    Effect.gen(function* () {
+      const roster = yield* openTerminalRosterHarness();
+      const { acp, nextRoster } = roster;
+      const session = acp.harness.session;
+      const providerThread = acp.thread.currentProviderThread();
+
+      // Between turns no run reads the stream, so the session stores the roster itself.
+      const first = yield* roster.startCommand("first");
+      const listed = yield* nextRoster((tasks) => tasks.length === 1);
+      assert.deepEqual(listed.providerThread.pendingBackgroundTasks, [
+        { taskId: first.terminalId, kind: "command", description: roster.commandLine("first") },
+      ]);
+      assert.isTrue(listed.sessionScoped);
+      // Releasing or replacing the session would kill it.
+      assert.isTrue(yield* session.hasPendingBackgroundWork!);
+      const replaced = yield* session
+        .ensureThread({
+          threadId: acp.threadId,
+          modelSelection: acp.modelSelection,
+          runtimePolicy: acp.runtimePolicy,
+          existingProviderThread: providerThread,
+          forceNewNativeThread: true,
+        })
+        .pipe(Effect.exit);
+      assert.isTrue(Exit.isFailure(replaced));
+
+      // `t3_background_wait` without ids marks every command the roster lists.
+      const listedIds = listed.providerThread.pendingBackgroundTasks!.map((task) => task.taskId);
+      const waited = yield* session.awaitBackgroundTasks!({
+        providerThread: { ...providerThread, ...listed.providerThread },
+        taskIds: listedIds,
+        awaited: true,
+      });
+      assert.deepEqual(waited.matched, [first.terminalId]);
+      const awaited = yield* nextRoster((tasks) => tasks.length === 1);
+      assert.deepEqual(awaited.providerThread.pendingBackgroundTasks, [
+        {
+          taskId: first.terminalId,
+          kind: "command",
+          description: roster.commandLine("first"),
+          awaited: true,
+        },
+      ]);
+
+      yield* roster.stopCommand("first");
+      const exited = yield* nextRoster((tasks) => tasks.length === 0);
+      assert.isTrue(exited.sessionScoped);
+      assert.isFalse(yield* session.hasPendingBackgroundWork!);
+
+      // A completed turn that leaves one running keeps its run reading, so its exit goes there.
+      const turn = yield* acp.thread.startTurn("start the server");
+      const terminal = yield* turn.awaitTerminal();
+      assert.equal(terminal.status, "completed");
+      const leftRunning = roster.rostersThrough(terminal).at(-1)
+        ?.providerThread.pendingBackgroundTasks;
+      assert.lengthOf(leftRunning ?? [], 1);
+      yield* roster.stopCommand("prompt");
+      const afterTurn = yield* nextRoster((tasks) => tasks.length === 0);
+      assert.isUndefined(afterTurn.sessionScoped);
+
+      // A dead agent's terminals end with it.
+      const orphan = yield* roster.startCommand("orphan");
+      yield* nextRoster((tasks) => tasks.length === 1);
+      yield* acp.controller().terminate(acpTransportError("Injected agent exit"));
+      yield* nextRoster((tasks) => tasks.length === 0);
+      assert.notEqual(orphan.terminalId, first.terminalId);
+      assert.isFalse(yield* session.hasPendingBackgroundWork!);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("a replacement session clears the commands its provider thread listed", () =>
+    Effect.gen(function* () {
+      const roster = yield* openTerminalRosterHarness();
+      const { acp } = roster;
+      const providerThread = acp.thread.currentProviderThread();
+      // The store still lists a command the last session ran, as when its clear never landed.
+      const stale = {
+        ...providerThread,
+        pendingBackgroundTasks: [{ taskId: "t3-term-99", kind: "command" as const }],
+      };
+      const replacement = yield* acp.harness.session.ensureThread({
+        threadId: acp.threadId,
+        modelSelection: acp.modelSelection,
+        runtimePolicy: acp.runtimePolicy,
+        existingProviderThread: stale,
+        forceNewNativeThread: true,
+      });
+      assert.equal(replacement.id, providerThread.id);
+      roster.setSessionId(replacement.nativeThreadRef!.nativeId!);
+      yield* acp.harness.session.startTurn(
+        yield* acp.turnInputFor(
+          { ...replacement, pendingBackgroundTasks: stale.pendingBackgroundTasks },
+          "start the server",
+          2,
+        ),
+      );
+      const terminal = yield* acp.harness.awaitEventOf("turn.terminal", (e) => e.runOrdinal === 2);
+      const rosters = roster
+        .rostersThrough(terminal)
+        .map((event) => event.providerThread.pendingBackgroundTasks);
+      // No snapshot the turn sends carries the stored command back.
+      assert.isNotEmpty(rosters);
+      for (const tasks of rosters) {
+        assert.isDefined(tasks);
+        assert.notInclude(
+          tasks!.map((task) => task.taskId),
+          "t3-term-99",
+        );
+      }
+
+      // Stop on the settled turn ends the terminal it left, though nothing else is pending.
+      yield* acp.harness.session.interruptTurn({
+        providerThread: replacement,
+        providerTurnId: terminal.providerTurnId,
+        requestRuntimeRestart: true,
+      });
+      yield* roster.nextRoster((tasks) => tasks.length === 0);
+      assert.isFalse(yield* acp.harness.session.hasPendingBackgroundWork!);
+    }).pipe(Effect.provide(layerTest)),
   );
 });
