@@ -53,6 +53,7 @@ import { syncBrowserChromeTheme } from "./hooks/useTheme";
 import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
 import { syncDocumentPinchZoomAttribute } from "./lib/pinchZoom";
+import { startBatteryPowerTracking, startWindowBlurTracking } from "./lib/visibleAnimation";
 import {
   syncDocumentElectronPlatformClasses,
   syncDocumentWindowControlsOverlayClass,
@@ -108,9 +109,11 @@ function startClientAppearance(): void {
       if (settings.glassOpacity === 100) {
         root.style.setProperty("--glass-blur", "0px");
         root.style.setProperty("--glass-backdrop-filter", "none");
+        root.dataset.glassOpaque = "true";
       } else {
         root.style.removeProperty("--glass-blur");
         root.style.removeProperty("--glass-backdrop-filter");
+        delete root.dataset.glassOpaque;
       }
     }
     if (
@@ -292,6 +295,8 @@ export function startAppServices(): AppRouter {
 
   syncDocumentPinchZoomAttribute();
   installDesktopPasteAsText(window.desktopBridge, window);
+  startWindowBlurTracking();
+  startBatteryPowerTracking();
   guardDomAgainstPageTranslation();
 
   startClientAppearance();
