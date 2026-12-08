@@ -43,6 +43,7 @@ import {
   Files,
   Globe2,
   MessagesSquare,
+  Monitor,
   Plus,
   TerminalSquare,
   Volume2Icon,
@@ -175,6 +176,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
+  /** Absent where remote screen is not offered. */
+  onAddScreen?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -186,6 +189,7 @@ export interface RightPanelTabsProps {
   deviceAvailable: boolean;
   subagentsAvailable?: boolean;
   subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
+  screenAvailable?: boolean;
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
@@ -216,6 +220,7 @@ const SURFACE_DISABLED_REASONS = {
   pullRequests: msg("This thread has no linked items."),
   device: msg("Devices are only available from a thread."),
   subagents: msg("This thread has no subagents yet."),
+  screen: msg("Remote screen is only available from a thread."),
   sideChat: msg("Side chats start after the first message."),
 } as const;
 
@@ -244,6 +249,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   pullRequests: msg("No linked items available."),
   device: msg("Available from a thread."),
   subagents: msg("No subagents in this thread yet."),
+  screen: msg("Available from a thread."),
   sideChat: msg("Available after the first message."),
 } as const;
 
@@ -370,6 +376,8 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
+  /** Absent where remote screen is not offered. */
+  onAddScreen?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -380,6 +388,7 @@ function RightPanelEmptyState(props: {
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
   subagentsAvailable: boolean;
+  screenAvailable?: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
 }) {
@@ -457,6 +466,19 @@ function RightPanelEmptyState(props: {
             available: props.subagentsAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
             onClick: props.onAddSubagents,
+          },
+        ]
+      : []),
+    ...(props.onAddScreen
+      ? [
+          {
+            label: msg("Screen"),
+            description: msg("Watch and control this machine's desktop screen."),
+            icon: Monitor,
+            shortcut: "R",
+            available: props.screenAvailable === true,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.screen),
+            onClick: props.onAddScreen,
           },
         ]
       : []),
@@ -679,6 +701,8 @@ function surfaceTitle(
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
     case "device":
       return surface.title ?? surface.target?.name ?? resolve(msg("Device"));
+    case "screen":
+      return resolve(msg("Screen"));
     case "thread":
       // Until the thread's own title loads.
       return resolve(msg("Thread"));
@@ -807,6 +831,8 @@ function SurfaceIcon({
       ) : (
         <Smartphone className="size-3 shrink-0" />
       );
+    case "screen":
+      return <Monitor className="size-3 shrink-0" />;
   }
 }
 
@@ -1442,6 +1468,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddScreen
+      ? [
+          {
+            label: msg("Screen"),
+            icon: Monitor,
+            shortcut: "R",
+            available: props.screenAvailable === true,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.screen),
+            onClick: props.onAddScreen,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -2001,6 +2039,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
+            onAddScreen={props.onAddScreen}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
@@ -2010,6 +2049,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             pullRequestsAvailable={props.pullRequestsAvailable}
             deviceAvailable={props.deviceAvailable}
             subagentsAvailable={props.subagentsAvailable === true}
+            screenAvailable={props.screenAvailable === true}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
           />

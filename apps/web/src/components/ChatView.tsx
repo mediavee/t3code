@@ -87,6 +87,7 @@ import {
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
+  AuthDesktopViewScope,
 } from "@t3tools/contracts/auth";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
@@ -2358,6 +2359,10 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef?.environmentId ?? null,
     AuthPreviewOperateScope,
   );
+  const canViewDesktopScreen = useEnvironmentScope(
+    activeThreadRef?.environmentId ?? null,
+    AuthDesktopViewScope,
+  );
   const shownPreviewMiniPlayer =
     activeThreadRef &&
     activePreviewMiniPlayer &&
@@ -2906,6 +2911,7 @@ export default function ChatView(props: ChatViewProps) {
   const {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
+    addScreenSurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
@@ -5019,6 +5025,11 @@ export default function ChatView(props: ChatViewProps) {
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
+          onAddScreen={
+            serverConfig?.environment.capabilities.desktopScreen === true
+              ? addScreenSurfaceStable
+              : undefined
+          }
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
@@ -5029,6 +5040,11 @@ export default function ChatView(props: ChatViewProps) {
           deviceAvailable={activeThreadRef !== null}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}
+          screenAvailable={
+            activeThreadRef !== null &&
+            canViewDesktopScreen &&
+            serverConfig?.environment.capabilities.desktopScreen === true
+          }
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
         >

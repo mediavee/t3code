@@ -78,6 +78,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly deleteOldToolCallsOnly?: boolean;
+  readonly desktopScreenOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
@@ -96,6 +97,7 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
+  readonly hasDesktopScreenEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
@@ -691,6 +693,16 @@ const SETTINGS_ROWS = [
     scope: "environment-defaults",
     searchTerms: [
       msg("beta compact compaction context window summarize pause codex claude pi opencode"),
+    ],
+  },
+  {
+    id: "desktop-screen",
+    title: msg("Remote screen"),
+    to: "/settings/labs",
+    scope: "environment",
+    desktopScreenOnly: true,
+    searchTerms: [
+      msg("beta remote screen desktop computer use capture screencapturekit xvfb vnc takeover"),
     ],
   },
   {
@@ -2255,6 +2267,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
+      (!item.desktopScreenOnly || availability.hasDesktopScreenEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),

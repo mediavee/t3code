@@ -200,14 +200,12 @@ jobs:
       # Runs in the background while the job sets up and builds the CLI archive. This is
       # the job's only apt process; "Finish installing Linux build packages" waits for it.
       - name: Start installing Linux build packages
-        id: apt
         if: inputs.platform == 'linux'
         shell: bash
         run: |
-          packages=(libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1 imagemagick ${{ inputs.launch_check && 'xvfb' || '' }})
+          packages=(libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libx11-dev libxtst-dev libjpeg-dev imagemagick ${{ inputs.launch_check && 'xvfb' || '' }})
           if ! command -v patchelf; then
             packages+=(patchelf)
-            echo "installs_patchelf=true" >> "$GITHUB_OUTPUT"
           fi
           # Fetch only the indexes these main and universe packages need, half of the full ~46 MB.
           sudo find /etc/apt/sources.list.d -name ubuntu.sources \
@@ -567,11 +565,10 @@ jobs:
           mkdir -p "$target_dir"
           cp "native/resource-monitor/target/${{ inputs.rust_target }}/release/${binary_name}" "$target_dir/$binary_name"
 
-      # The Linux archive ships libatomic.so.1 and points t3's RUNPATH at it. Runner
-      # images that carry patchelf skip this wait, so slow apt mirrors cannot delay the
-      # archive the Windows builds wait for.
-      - name: Wait for patchelf
-        if: inputs.cli_archive && steps.apt.outputs.installs_patchelf == 'true'
+      # The Linux archive ships libatomic.so.1 (patchelf points t3's RUNPATH at it) and the
+      # native X11 desktop screen driver, which needs the X11 and JPEG headers.
+      - name: Wait for the Linux CLI native build libraries
+        if: inputs.cli_archive && inputs.platform == 'linux'
         timeout-minutes: 5
         shell: bash
         run: &wait_for_apt |
