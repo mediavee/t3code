@@ -494,11 +494,18 @@ export const make = Effect.gen(function* () {
         )
         .pipe(Effect.mapError(fail("routeIdentity")), Effect.flatMap(Effect.fromResult)),
 
+    // `gh` may hold a different account per repository owner.
+    viewerScope: GitHubCredentials.repositoryOwner,
+    isAppViewer: GitHubPullRequestApi.isGitHubAppLogin,
     getViewer: (input) =>
       policy
         .withRepositoryAccount(
           asRepository({ host: input.host ?? "github.com", repository: input.repository }),
-          cli.getViewerLogin({ cwd: input.cwd, host: input.host ?? "github.com" }),
+          cli.getViewerLogin({
+            cwd: input.cwd,
+            host: input.host ?? "github.com",
+            ...(input.repository === undefined ? {} : { repository: input.repository }),
+          }),
         )
         .pipe(Effect.mapError(fail("getViewer"))),
 
@@ -536,43 +543,46 @@ export const make = Effect.gen(function* () {
         ),
 
     listChangeRequestsAcross: (input) =>
-      cli
-        .searchPullRequests({
-          cwd: input.cwd,
-          host: input.host,
-          repositories: input.repositories,
-          state: input.state,
-          involvement: input.involvement,
-          viewer: input.viewer,
-          limit: input.limit,
-          query: input.query,
-          cursor: input.cursor,
-          filters: input.filters,
-          brief: input.brief,
-        })
-        .pipe(
-          Effect.mapError(fail("listChangeRequestsAcross")),
-          Effect.flatMap((batch) =>
-            Effect.all(
-              [
-                unresolvedBySearch(input, batch),
-                input.brief === true
-                  ? Effect.succeed(batch.items)
-                  : resolveMergeability(input, batch.items),
-              ],
-              { concurrency: 2 },
-            ).pipe(
-              Effect.map(([unresolved, items]) => ({
-                truncated: batch.truncated,
-                items: items.map((item) => ({
-                  ...withViewerRequested(item, input),
-                  author: withAvatar(item.author, new Map<string, string>(), input.host),
-                })),
-                unresolved,
-              })),
+      // Nothing to search, and no coverage check either: each would spend a search request.
+      GitHubPullRequestApi.readsInvolvementAsApp(input)
+        ? Effect.succeed({ items: [], truncated: false, unresolved: [] })
+        : cli
+            .searchPullRequests({
+              cwd: input.cwd,
+              host: input.host,
+              repositories: input.repositories,
+              state: input.state,
+              involvement: input.involvement,
+              viewer: input.viewer,
+              limit: input.limit,
+              query: input.query,
+              cursor: input.cursor,
+              filters: input.filters,
+              brief: input.brief,
+            })
+            .pipe(
+              Effect.mapError(fail("listChangeRequestsAcross")),
+              Effect.flatMap((batch) =>
+                Effect.all(
+                  [
+                    unresolvedBySearch(input, batch),
+                    input.brief === true
+                      ? Effect.succeed(batch.items)
+                      : resolveMergeability(input, batch.items),
+                  ],
+                  { concurrency: 2 },
+                ).pipe(
+                  Effect.map(([unresolved, items]) => ({
+                    truncated: batch.truncated,
+                    items: items.map((item) => ({
+                      ...withViewerRequested(item, input),
+                      author: withAvatar(item.author, new Map<string, string>(), input.host),
+                    })),
+                    unresolved,
+                  })),
+                ),
+              ),
             ),
-          ),
-        ),
 
     forgetListedChangeRequests: cli.forgetPullRequestLists,
 

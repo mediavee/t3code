@@ -1931,14 +1931,37 @@ const make = Effect.gen(function* () {
       credentialKey(project.host, project.credentialScope);
     // A batch must release its permit before its fallback repositories can acquire theirs.
     const requests = yield* Semaphore.make(REPOSITORY_CONCURRENCY);
+    const readsWholeHost = input.projectId === undefined && input.projectIds === undefined;
     const accounts = new Map<string, Effect.Effect<ResolvedViewer>>();
-    for (const [key, group] of Map.groupBy(projects, accountOf)) {
-      accounts.set(
-        key,
-        yield* Effect.cached(
-          resolveViewers(group, viewerRoots, { requests }).pipe(Effect.map(([viewer]) => viewer!)),
+    for (const [host, onHost] of Map.groupBy(projects, (project) => project.host)) {
+      const { api } = onHost[0]!;
+      const signedIn = new Map<string, Effect.Effect<ResolvedViewer>>();
+      for (const [key, group] of Map.groupBy(onHost, accountOf)) {
+        signedIn.set(
+          key,
+          yield* Effect.cached(
+            resolveViewers(group, viewerRoots, { requests }).pipe(
+              Effect.map(([viewer]) => viewer!),
+            ),
+          ),
+        );
+      }
+      const person = yield* Effect.cached(
+        Effect.all([...signedIn.values()], { concurrency: REPOSITORY_CONCURRENCY }).pipe(
+          Effect.flatMap((known) => personOnHost(host, api, known, readsWholeHost)),
         ),
       );
+      for (const [key, account] of signedIn) {
+        accounts.set(
+          key,
+          account.pipe(
+            Effect.filterOrElse(
+              ({ viewer }) => viewer === null || !api.isAppViewer?.(viewer),
+              (app) => Effect.map(person, (viewer) => ({ ...app, viewer: viewer ?? app.viewer })),
+            ),
+          ),
+        );
+      }
     }
     const limit = input.limit ?? DEFAULT_REPOSITORY_LIST_LIMIT;
     const cursorOf = (project: SupportedProject): ListCursor | undefined =>
@@ -2195,24 +2218,13 @@ const make = Effect.gen(function* () {
     }
     const viewerByAccount = new Map<string, string>();
     const viewers: Record<string, string> = {};
-    const readsWholeHost = input.projectId === undefined && input.projectIds === undefined;
-    const people = new Map<string, string | undefined>();
-    for (const result of viewerResults) {
-      if (result.viewer === null) continue;
-      const api = projects.find(({ host }) => host === result.host)!.api;
-      if (api.isAppViewer?.(result.viewer) && !people.has(result.host)) {
-        people.set(
-          result.host,
-          yield* personOnHost(result.host, api, viewerResults, readsWholeHost),
-        );
-      }
-      const viewer = api.isAppViewer?.(result.viewer)
-        ? (people.get(result.host) ?? result.viewer)
-        : result.viewer;
-      viewerByAccount.set(credentialKey(result.host, result.scope), viewer);
+    for (const { host, scope, viewer } of viewerResults) {
+      if (viewer === null) continue;
+      const { api } = projects.find((project) => project.host === host)!;
+      viewerByAccount.set(credentialKey(host, scope), viewer);
       // Clients that predate per-row viewers read only this one; a person serves them best.
-      if (viewers[result.host] === undefined || api.isAppViewer?.(viewers[result.host]!)) {
-        viewers[result.host] = viewer;
+      if (viewers[host] === undefined || api.isAppViewer?.(viewers[host])) {
+        viewers[host] = viewer;
       }
     }
     const viewerFor = (project: SupportedProject): string | undefined =>
