@@ -226,7 +226,7 @@ function WorkingDuration(props: { environmentId: EnvironmentId; startedAt: strin
   return <WorkingDurationLabel environmentId={props.environmentId} startedMs={startedMs} />;
 }
 
-// Self-ticking on the shared clock, keeping the snapshot stable until the displayed duration changes.
+// Self-ticking so only this span re-renders when the displayed duration changes, not the whole row.
 function WorkingDurationLabel(props: { environmentId: EnvironmentId; startedMs: number }) {
   const readShownMs = () =>
     workingDurationShownMs(
