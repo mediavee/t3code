@@ -22968,5 +22968,10 @@
     ]
   ],
   "dac4ef5e7f25fa57": "Ta bort igenkända agentrader för medförfattare från beskrivningar av pull requests som T3 skriver eller länkar och från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
-  "816e849866a6ba68": "Ta bort agentmedförfattare från pull requests"
+  "816e849866a6ba68": "Ta bort agentmedförfattare från pull requests",
+  "457aae52546ea010": "Maskera hemligheter i verktygsutdata",
+  "8c3bf46c20fd8bba": "Hemligheter i verktygsutdata",
+  "f9b575deb23fa4d1": "Ersätter hemligheter som T3 känner till, privata nycklar och lösenord i URL:er med [redacted] i kommando- och verktygsutdata som sparas och visas.",
+  "9782a145ba2ac2c1": "Återställ maskering av hemligheter i verktygsutdata till standard",
+  "a3a46b1834d20799": "maskera dölj hemligheter lösenord token nycklar kommandoutdata läcka"
 }
