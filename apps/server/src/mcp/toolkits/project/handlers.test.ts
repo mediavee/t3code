@@ -468,6 +468,9 @@ it.effect("a launch steps an inherited mode down to the provider's, and refuses 
 
       const inherited = yield* launchPi();
       expect(inherited.launched[0]?.runtimeMode).toBe("auto-accept-edits");
+      expect(inherited.result).toMatchObject({
+        runtimeModeSteppedDown: { asked: "auto", applied: "auto-accept-edits" },
+      });
 
       const requested = yield* launchPi("auto");
       expect(requested.result).toMatchObject({ code: "invalid_request" });
@@ -475,6 +478,7 @@ it.effect("a launch steps an inherited mode down to the provider's, and refuses 
 
       const offered = yield* launchPi("approval-required");
       expect(offered.launched[0]?.runtimeMode).toBe("approval-required");
+      expect(offered.result).not.toHaveProperty("runtimeModeSteppedDown");
     }),
   ),
 );
@@ -626,6 +630,12 @@ it.effect("a launch with a model its provider does not advertise creates no thre
       expect(String(yield* launchWith("claudeAgent", "claude-opus", { effort: "max" }))).toContain(
         'Unknown key "effort" in modelSelection.',
       );
+      // A record-form value the coercion would drop is refused before the advertised-options check.
+      for (const effort of [3, ""]) {
+        expect(
+          String(yield* launchWith("claudeAgent", "claude-opus", { options: { effort } })),
+        ).toContain('Option "effort" in modelSelection.options needs');
+      }
       expect(launched).toHaveLength(0);
 
       expect(yield* launchWith("claudeAgent", "Opus")).toMatchObject({
@@ -1139,6 +1149,43 @@ it.effect("a project read reports the automatic pull that Settings applies", () 
       const result = yield* call("t3_project_read", { projectId });
 
       expect(result.at(-1)?.result).toMatchObject({ id: projectId, autoPull: true });
+    }),
+  ),
+);
+
+it.effect("a project's default model refuses a setting it would drop", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { projectId, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched: [],
+      });
+      const update = (
+        defaultModelSelection: Record<string, string | Record<string, string | number>>,
+      ) =>
+        call("t3_project_update", { projectId, defaultModelSelection }).pipe(
+          Effect.map((result) => String(result.at(-1)?.result)),
+        );
+      const savedModel = call("t3_project_read", { projectId }).pipe(
+        Effect.map((result) => result.at(-1)?.result as { defaultModelSelection?: unknown }),
+        Effect.map((project) => project.defaultModelSelection),
+      );
+      const before = yield* savedModel;
+
+      expect(yield* update({ instanceId: "codex", model: "gpt-5.4", effort: "max" })).toContain(
+        'Unknown key "effort" in modelSelection. Accepted keys: provider, instanceId, model, options.',
+      );
+      expect(
+        yield* update({ instanceId: "codex", model: "gpt-5.4", options: { effort: 3 } }),
+      ).toContain('Option "effort" in modelSelection.options needs');
+      expect(yield* savedModel).toEqual(before);
+
+      yield* update({ instanceId: "codex", model: "gpt-5.4", options: { effort: "max" } });
+      expect(yield* savedModel).toEqual({
+        instanceId: "codex",
+        model: "gpt-5.4",
+        options: [{ id: "effort", value: "max" }],
+      });
     }),
   ),
 );
