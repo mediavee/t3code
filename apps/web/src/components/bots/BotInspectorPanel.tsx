@@ -765,7 +765,9 @@ function BotPlaybooksTab({
               }}
             >
               <SelectTrigger size="sm" aria-label={gt`Schedule type`}>
-                <SelectValue />
+                <SelectValue>
+                  {() => (scheduleKind === "fixed_time" ? gt`Daily time` : gt`Interval (min)`)}
+                </SelectValue>
               </SelectTrigger>
               <SelectPopup>
                 <SelectItem value="fixed_time">{gt`Daily time`}</SelectItem>
@@ -884,9 +886,11 @@ function BotPlaybooksTab({
                       size="xs"
                       variant="ghost"
                       onClick={() => {
-                        void requestConfirmDialog(gt`Delete routine "${{ name: routine.name }}"?`, {
-                          variant: "destructive",
-                        }).then(async (confirmed) => {
+                        void (async () => {
+                          const confirmed = await requestConfirmDialog(
+                            gt`Delete routine "${{ name: routine.name }}"?`,
+                            { variant: "destructive" },
+                          );
                           if (!confirmed) return;
                           const res = await deleteRoutine({
                             environmentId,
@@ -899,7 +903,7 @@ function BotPlaybooksTab({
                               description: failureMessage(res),
                             });
                           }
-                        });
+                        })();
                       }}
                     >
                       <Trash2Icon className="size-3" />
@@ -1067,7 +1071,17 @@ function BotSettingsTab({
             }}
           >
             <SelectTrigger size="sm" aria-label={gt`Runtime mode`}>
-              <SelectValue />
+              <SelectValue>
+                {() =>
+                  runtimeMode === "full-access"
+                    ? gt`Full access`
+                    : runtimeMode === "auto"
+                      ? gt`Auto`
+                      : runtimeMode === "auto-accept-edits"
+                        ? gt`Auto-accept edits`
+                        : gt`Supervised`
+                }
+              </SelectValue>
             </SelectTrigger>
             <SelectPopup>
               <SelectItem value="full-access">{gt`Full access`}</SelectItem>
@@ -1103,7 +1117,13 @@ function BotSettingsTab({
           }}
         >
           <SelectTrigger size="sm" aria-label={gt`Memory backend`}>
-            <SelectValue />
+            <SelectValue>
+              {() =>
+                memoryKind === "hindsight"
+                  ? gt`Hindsight (HTTP + fallback)`
+                  : gt`Built-in (SQLite + FTS5)`
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectPopup>
             <SelectItem value="builtin">{gt`Built-in (SQLite + FTS5)`}</SelectItem>

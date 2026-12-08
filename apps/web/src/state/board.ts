@@ -141,10 +141,7 @@ export function useCommandBoardData(options?: { readonly includeWorkflows?: bool
       continue;
     }
     let fleetParentKey: string | null = null;
-    if (
-      shell.lineage.relationshipToParent === "subagent" &&
-      shell.lineage.parentThreadId !== undefined
-    ) {
+    if (shell.lineage.relationshipToParent === "subagent" && shell.lineage.parentThreadId != null) {
       fleetParentKey = threadKey(scopeThreadRef(shell.environmentId, shell.lineage.parentThreadId));
     } else if (shell.delegatedFrom != null) {
       fleetParentKey = threadKey(

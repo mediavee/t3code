@@ -98,6 +98,7 @@ export function botMonogram(name: string, handle: string): string {
   const words = name
     .trim()
     .split(/\s+/)
+    .map((word) => word.replace(/^[^a-zA-Z0-9]+/, ""))
     .filter((word) => word.length > 0);
   if (words.length >= 2) {
     return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase();

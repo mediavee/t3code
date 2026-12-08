@@ -843,7 +843,6 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
           .launch({
             commandId,
             threadId: reservedThreadId,
-            reuseExistingThread: true,
             projectId: bot.homeProjectId,
             title: `${bot.name} (@${bot.handle})`,
             titleRenamed: true,
@@ -1216,7 +1215,6 @@ export const make = Effect.fn("BotService.make")(function* (options?: {
       .launch({
         commandId: CommandId.make(`bot:playbook:${bot.id}:${deterministicKey}`),
         threadId,
-        reuseExistingThread: true,
         projectId: targetProjectId,
         title: `${bot.name} · ${playbook.title}`,
         titleRenamed: true,

@@ -19,13 +19,15 @@ export function SchedulesPage(target: {
   const gt = useGT();
   const mainArea = workspaceAreaProps("main", 1, gt`Schedules`);
   const { environments } = useEnvironments();
-  const [selectedMachine, setSelectedMachine] = useState<string>(target.environmentId ?? "all");
+  const [selectedMachine, setSelectedMachine] = useState<EnvironmentId | null>(
+    target.environmentId ?? null,
+  );
+  const effectiveMachine =
+    (selectedMachine !== null && environments.some((env) => env.environmentId === selectedMachine)
+      ? selectedMachine
+      : environments[0]?.environmentId) ?? undefined;
 
-  const search = {
-    machine: selectedMachine === "all" ? ("all" as const) : (selectedMachine as EnvironmentId),
-    project: "all" as const,
-    checkout: "all" as const,
-  };
+  const search = effectiveMachine !== undefined ? { machine: effectiveMachine } : {};
 
   return (
     <SidebarInset {...mainArea} className="flex h-dvh min-h-0 flex-col">
@@ -37,19 +39,23 @@ export function SchedulesPage(target: {
           </h1>
         </div>
 
-        {environments.length > 1 ? (
+        {environments.length > 1 && effectiveMachine !== undefined ? (
           <div className="ms-auto flex items-center gap-2 [-webkit-app-region:no-drag]">
             <Select
-              value={selectedMachine}
+              value={effectiveMachine}
               onValueChange={(value) => {
-                if (value) setSelectedMachine(value);
+                if (value) setSelectedMachine(value as EnvironmentId);
               }}
             >
               <SelectTrigger size="sm" className="w-44" aria-label={gt`Environment`}>
-                <SelectValue />
+                <SelectValue>
+                  {() =>
+                    environments.find((env) => env.environmentId === effectiveMachine)?.label ??
+                    effectiveMachine
+                  }
+                </SelectValue>
               </SelectTrigger>
               <SelectPopup>
-                <SelectItem value="all">{gt`All machines`}</SelectItem>
                 {environments.map((env) => (
                   <SelectItem key={env.environmentId} value={env.environmentId}>
                     {env.label}
@@ -64,11 +70,11 @@ export function SchedulesPage(target: {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SettingsScopeProvider
           search={search}
-          singleEnvironment={false}
+          singleEnvironment
           deviceOnly={false}
           onChange={(next) => {
-            if (next.machine !== undefined) {
-              setSelectedMachine(next.machine);
+            if (next.machine !== undefined && next.machine !== "all") {
+              setSelectedMachine(next.machine as EnvironmentId);
             }
           }}
         >

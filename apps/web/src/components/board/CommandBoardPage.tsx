@@ -409,7 +409,18 @@ export function CommandBoardPage() {
             }}
           >
             <SelectTrigger size="sm" className="w-40" aria-label={gt`Scope`}>
-              <SelectValue />
+              <SelectValue>
+                {() => {
+                  if (scopeFilter === "all") return gt`All projects`;
+                  if (scopeFilter.startsWith("env:")) {
+                    const envId = scopeFilter.slice(4);
+                    const env = environmentById.get(envId as EnvironmentId);
+                    return env ? gt`All on ${{ label: env.label }}` : gt`All projects`;
+                  }
+                  const project = projectByKey.get(scopeFilter);
+                  return project ? project.title : gt`All projects`;
+                }}
+              </SelectValue>
             </SelectTrigger>
             <SelectPopup>
               <SelectItem value="all">{gt`All projects`}</SelectItem>

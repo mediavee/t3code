@@ -304,7 +304,12 @@ export function BotCreateDialog() {
                     }}
                   >
                     <SelectTrigger size="sm" aria-label={gt`Machine`}>
-                      <SelectValue />
+                      <SelectValue>
+                        {() =>
+                          environments.find((item) => item.environmentId === effectiveEnvId)
+                            ?.label ?? effectiveEnvId
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectPopup>
                       {supportedEnvIds.map((envId) => {
@@ -337,7 +342,12 @@ export function BotCreateDialog() {
                     }}
                   >
                     <SelectTrigger size="sm" aria-label={gt`Home project`}>
-                      <SelectValue placeholder={gt`Select a project`} />
+                      <SelectValue placeholder={gt`Select a project`}>
+                        {() =>
+                          envProjects.find((project) => project.id === effectiveProjectId)?.title ??
+                          gt`Select a project`
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectPopup>
                       {envProjects.map((project) => (
@@ -362,7 +372,15 @@ export function BotCreateDialog() {
                 }}
               >
                 <SelectTrigger size="sm" aria-label={gt`Runtime mode`}>
-                  <SelectValue />
+                  <SelectValue>
+                    {() =>
+                      runtimeMode === "full-access"
+                        ? gt`Full access`
+                        : runtimeMode === "auto-accept-edits"
+                          ? gt`Auto-accept edits`
+                          : gt`Supervised (ask first)`
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
                   <SelectItem value="full-access">{gt`Full access`}</SelectItem>
@@ -383,7 +401,13 @@ export function BotCreateDialog() {
                 }}
               >
                 <SelectTrigger size="sm" aria-label={gt`Memory backend`}>
-                  <SelectValue />
+                  <SelectValue>
+                    {() =>
+                      memoryKind === "hindsight"
+                        ? gt`Hindsight (HTTP + local fallback)`
+                        : gt`Built-in (SQLite + FTS5)`
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
                   <SelectItem value="builtin">{gt`Built-in (SQLite + FTS5)`}</SelectItem>

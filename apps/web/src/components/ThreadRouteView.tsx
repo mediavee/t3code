@@ -78,9 +78,11 @@ export function useThreadLoadFailure(
 export function ThreadRouteView({
   target,
   background = false,
+  embedded = false,
 }: {
   target: ThreadRouteTarget;
   background?: boolean;
+  embedded?: boolean;
 }) {
   const navigate = useNavigate();
   // Matches still name the thread being left while a navigation away from it loads.
@@ -256,6 +258,21 @@ export function ThreadRouteView({
         threadId={target.threadRef.threadId}
         routeKind="server"
       />
+    );
+  }
+
+  if (embedded) {
+    return (
+      <div
+        className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden overscroll-y-none"
+        style={{ transform: "translateZ(0)" }}
+        inert={background}
+      >
+        <BackgroundThreadContext value={background}>
+          <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+        </BackgroundThreadContext>
+        {background ? null : redirect}
+      </div>
     );
   }
 
