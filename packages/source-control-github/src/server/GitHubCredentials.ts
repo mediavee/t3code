@@ -3,6 +3,8 @@ import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Duration from "effect/Duration";
+import * as Equal from "effect/Equal";
+import * as Hash from "effect/Hash";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Exit from "effect/Exit";
@@ -166,6 +168,94 @@ export class GitHubCredentials extends Context.Service<
   }
 >()("@t3tools/source-control-github/server/GitHubCredentials") {}
 
+/**
+ * The `owner/name` the current request targets, when known. `gh` can hold a different login per
+ * repository owner (a wrapper that reads `GH_REPO`), so its token is asked and cached per owner.
+ */
+export const TargetRepository = Context.Reference<string | null>(
+  "@t3tools/source-control-github/server/GitHubCredentials/TargetRepository",
+  { defaultValue: () => null },
+);
+
+const REPOSITORY_SEGMENT = /^(?!\.{1,2}$)[\w.-]+$/;
+
+const SCP_REMOTE = /^[^@/:\s]+@[^/:\s]+:([^:]+)$/;
+
+/**
+ * The `owner/name` of `owner/name`, `host/owner/name`, an https or ssh URL or `git@host:owner/name`
+ * (each with an optional `.git`); null for anything else, a path past the repository included.
+ */
+export function repositorySlug(repository: string | null | undefined): string | null {
+  const trimmed = (repository ?? "").trim();
+  const url = /^(?:https?|ssh):\/\//i.test(trimmed) ? URL.parse(trimmed) : null;
+  const scp = url === null ? SCP_REMOTE.exec(trimmed)?.[1] : undefined;
+  const path = url?.pathname ?? scp ?? trimmed;
+  const segments = path
+    .replace(/\.git\/?$/i, "")
+    .split("/")
+    .filter(Boolean);
+  const named =
+    url !== null || scp !== undefined
+      ? segments.length === 2
+        ? segments
+        : null
+      : segments.length === 2 ||
+          (segments.length === 3 &&
+            segments[0]!.includes(".") &&
+            isGitHubHost(segments[0]!.toLowerCase()))
+        ? segments.slice(-2)
+        : null;
+  const [owner = "", name = ""] = named ?? [];
+  return REPOSITORY_SEGMENT.test(owner) && REPOSITORY_SEGMENT.test(name)
+    ? `${owner}/${name}`
+    : null;
+}
+
+/** The lowercased owner of what `repositorySlug` accepts; null otherwise. */
+export function repositoryOwner(repository: string | null | undefined): string | null {
+  return repositorySlug(repository)?.split("/")[0]?.toLowerCase() ?? null;
+}
+
+/** Runs `effect` for `repository`; leaves the enclosing target in place when it names none. */
+export const forRepository =
+  (repository: string | null | undefined) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => {
+    const slug = repositorySlug(repository);
+    return slug === null ? effect : Effect.provideService(effect, TargetRepository, slug);
+  };
+
+/**
+ * One cached token per host, account and repository owner. Equality ignores the repository: the
+ * first one seen stands in for its owner in `GH_REPO`, and any of them selects the same login.
+ */
+class CredentialKey {
+  readonly host: string;
+  readonly accounts: ReadonlyArray<string>;
+  readonly repository: string | null;
+  readonly owner: string | null;
+
+  constructor(host: string, accounts: ReadonlyArray<string>, repository: string | null) {
+    this.host = host;
+    this.accounts = accounts;
+    this.repository = repositorySlug(repository);
+    this.owner = repositoryOwner(this.repository);
+  }
+
+  [Equal.symbol](that: unknown): boolean {
+    return (
+      that instanceof CredentialKey &&
+      that.host === this.host &&
+      Equal.equals(that.accounts, this.accounts) &&
+      that.owner === this.owner
+    );
+  }
+  [Hash.symbol](): number {
+    return Hash.string(
+      `${this.host}\u0000${this.accounts.join("\u0000")}\u0000${this.owner ?? ""}`,
+    );
+  }
+}
+
 const HOSTNAME =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::\d{1,5})?$/;
 
@@ -211,7 +301,7 @@ export const make = Effect.gen(function* () {
       Effect.orDie,
     );
 
-  const fromGh = (host: string, account: string | undefined) =>
+  const fromGh = (host: string, account: string | undefined, repository: string | null) =>
     process
       .run({
         operation: "GitHubCredentials.get",
@@ -231,6 +321,8 @@ export const make = Effect.gen(function* () {
           GH_PROMPT_DISABLED: "1",
           GH_ENTERPRISE_TOKEN: "",
           GITHUB_ENTERPRISE_TOKEN: "",
+          // Always set, so a GH_REPO the server inherited never picks the login.
+          GH_REPO: repository ?? "",
         },
         timeoutMs: 10_000,
         concurrency: GH_PROCESS_CONCURRENCY,
@@ -273,8 +365,8 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => ""),
       );
 
-  const unnamed = (host: string) =>
-    fromGh(host, undefined).pipe(
+  const unnamed = (host: string, repository: string | null) =>
+    fromGh(host, undefined, repository).pipe(
       Effect.map((token) => ({ token, account: undefined as string | undefined })),
     );
 
@@ -282,17 +374,20 @@ export const make = Effect.gen(function* () {
    * The active login, then that login's token by name, so the name in an error is the token's
    * own. Nothing that is the token or does not read as a login is kept as a name.
    */
-  const fromActive = (host: string) =>
-    activeAccount(host).pipe(
-      Effect.flatMap((login) =>
-        LOGIN.test(login)
-          ? fromGh(host, login).pipe(
-              Effect.map((token) => ({ token, account: login === token ? undefined : login })),
-              Effect.catchTags({ GitHubNotSignedInError: () => unnamed(host) }),
-            )
-          : unnamed(host),
-      ),
-    );
+  const fromActive = (host: string, repository: string | null) =>
+    // A gh wrapper may pick its login from GH_REPO, so the active login need not own that token.
+    repository !== null
+      ? unnamed(host, repository)
+      : activeAccount(host).pipe(
+          Effect.flatMap((login) =>
+            LOGIN.test(login)
+              ? fromGh(host, login, null).pipe(
+                  Effect.map((token) => ({ token, account: login === token ? undefined : login })),
+                  Effect.catchTags({ GitHubNotSignedInError: () => unnamed(host, null) }),
+                )
+              : unnamed(host, null),
+          ),
+        );
 
   const readSettings = (settings: ServerSettings) =>
     readSourceControlHostSettings(
@@ -319,22 +414,19 @@ export const make = Effect.gen(function* () {
       Effect.map((token) => token.trim() || null),
     );
 
-  const cacheKey = (host: string, accounts: ReadonlyArray<string>) =>
-    [host, ...accounts].join("\u0000");
-
-  const lookup = Effect.fn("GitHubCredentials.lookup")(function* (key: string) {
-    const [host = key, ...accounts] = key.split("\u0000");
+  const lookup = Effect.fn("GitHubCredentials.lookup")(function* (key: CredentialKey) {
+    const { host, accounts, repository } = key;
     const fromEnv = environmentToken(host, environment);
     let selected: { readonly token: string; readonly account: string | undefined } | null =
       fromEnv === null ? null : { token: fromEnv, account: undefined };
     for (const choice of accounts) {
       if (selected !== null) break;
-      selected = yield* fromGh(host, choice).pipe(
+      selected = yield* fromGh(host, choice, repository).pipe(
         Effect.map((token) => ({ token, account: choice as string | undefined })),
         Effect.catchTags({ GitHubNotSignedInError: () => Effect.succeed(null) }),
       );
     }
-    const { token, account } = selected ?? (yield* fromActive(host));
+    const { token, account } = selected ?? (yield* fromActive(host, repository));
     return {
       host,
       token: Redacted.make(token),
@@ -375,14 +467,20 @@ export const make = Effect.gen(function* () {
   });
 
   return GitHubCredentials.of({
-    get: Effect.fn("GitHubCredentials.get")(function* (rawHost, repository) {
+    get: Effect.fn("GitHubCredentials.get")(function* (rawHost, requested) {
+      const target = yield* TargetRepository;
+      const repository = requested ?? target;
       const host = normalizeHost(rawHost);
       const fromSettings = yield* saved(host);
       if (Option.isSome(fromSettings)) return fromSettings.value;
       const choice = yield* hostChoice(host);
       const credential = yield* Cache.get(
         cache,
-        cacheKey(host, hostAccountsFor(choice, repository)),
+        new CredentialKey(
+          host,
+          hostAccountsFor(choice, repository),
+          repositorySlug(repository) ?? target,
+        ),
       );
       const { account: _hostAccount, ...rules } = choice ?? {};
       return credential.source === "gh" &&
@@ -393,12 +491,13 @@ export const make = Effect.gen(function* () {
     }),
     saved,
     fingerprint: fingerprintOf,
-    invalidate: Effect.fn("GitHubCredentials.invalidate")(function (rawHost) {
+    invalidate: Effect.fn("GitHubCredentials.invalidate")(function* (rawHost) {
       const host = normalizeHost(rawHost);
-      return Cache.keys(cache).pipe(
+      const owner = repositoryOwner(yield* TargetRepository);
+      yield* Cache.keys(cache).pipe(
         Effect.flatMap((keys) =>
           Effect.forEach(
-            [...keys].filter((key) => key === host || key.startsWith(`${host}\u0000`)),
+            [...keys].filter((key) => key.host === host && (owner === null || key.owner === owner)),
             (key) => Cache.invalidate(cache, key),
             { discard: true },
           ),

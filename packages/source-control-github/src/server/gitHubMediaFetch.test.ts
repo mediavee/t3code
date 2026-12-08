@@ -86,6 +86,37 @@ const makeSsoFixture = (uploadUrl: string) => {
 };
 
 describe("GitHubMediaFetch", () => {
+  it.effect("reads media with the login of the repository its URL names", () => {
+    const scopes: Array<string | null | undefined> = [];
+    return Effect.gen(function* () {
+      const fetchMedia = yield* GitHubMediaFetch.make;
+      yield* fetchMedia({
+        url: "https://raw.githubusercontent.com/org-b/repo-b/main/shot.png",
+        headers: {},
+        repository: "org-a/repo-a",
+      });
+      expect(scopes).toEqual(["org-b/repo-b"]);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          Layer.mock(GitHubRest.GitHubRest)({}),
+          Layer.mock(GitHubCredentials.GitHubCredentials)({
+            get: (host, repository) => (
+              scopes.push(repository),
+              Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host }))
+            ),
+          }),
+        ),
+      ),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 404 }))),
+        ),
+      ),
+    );
+  });
+
   it.effect("loads private media immediately after login with the GitHub credential", () => {
     let lookups = 0;
     const authorizations: Array<string | undefined> = [];

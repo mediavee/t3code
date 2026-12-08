@@ -423,6 +423,16 @@ export interface PullRequestProviderApi {
    * cannot be browsed here, and nothing is sent for it.
    */
   readonly servesHost?: (host: string) => boolean;
+  /**
+   * Names the repositories that share one signed-in account on a host, when the account depends
+   * on the repository. Absent means one viewer per host.
+   */
+  readonly viewerScope?: (repository: string) => string | null;
+  /**
+   * True for a login that acts for an app installation rather than a person. Lists read such a
+   * scope's involvement as the host's one personal login when they know it, else as nothing.
+   */
+  readonly isAppViewer?: (viewer: string) => boolean;
 
   /**
    * Which credential a repository is read with, for a host whose settings choose one per
