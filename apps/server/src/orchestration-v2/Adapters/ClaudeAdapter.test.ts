@@ -5600,6 +5600,29 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       expected: "Claude API rate limit reached. Try again later.",
       expectedClass: "usage_limit" as const,
       expectedCode: "api_error_429",
+      expectedRetryable: true,
+    },
+    {
+      name: "HTTP 502 from a gateway",
+      isError: true,
+      result: "API Error: 502 status code (no body). This is a server-side issue.",
+      apiErrorStatus: 502,
+      terminalReason: "api_error" as const,
+      expected: "API Error: 502 status code (no body). This is a server-side issue.",
+      expectedClass: "provider_error" as const,
+      expectedCode: "api_error_502",
+      expectedRetryable: true,
+    },
+    {
+      name: "HTTP 500 server error",
+      isError: true,
+      result: "API Error: 500 Internal server error.",
+      apiErrorStatus: 500,
+      terminalReason: "api_error" as const,
+      expected: "API Error: 500 Internal server error.",
+      expectedClass: "provider_error" as const,
+      expectedCode: "api_error_500",
+      expectedRetryable: true,
     },
     {
       name: "prompt_too_long",
@@ -5674,6 +5697,8 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       assert.equal(terminal.failure.code, row.expectedCode);
       if (row.expected !== undefined) assert.equal(terminal.failure.message, row.expected);
       else assert.isNotEmpty(terminal.failure.message);
+      if ("expectedRetryable" in row)
+        assert.equal(terminal.failure.retryable, row.expectedRetryable);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
@@ -6705,6 +6730,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         assert.equal(terminal.status, "failed");
         if (terminal.status !== "failed") return;
         assert.equal(terminal.failure.code, "api_error_503");
+        assert.isTrue(terminal.failure.retryable);
         assert.equal(terminal.retry?.attempt, response === "late-retry" ? 2 : 1);
         assert.isTrue(yield* Deferred.isDone(closeRequested));
       }).pipe(Effect.provide(layerAdapterTest)),
@@ -7944,7 +7970,10 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
             yield* h.claude.emitAndWait(wakeTaskStarted);
             assert.isTrue(yield* h.hasPendingBackgroundWork);
             yield* h.claude.endStream;
-            assert.equal((yield* h.awaitTerminal(1)).status, "failed");
+            const exited = yield* h.awaitTerminal(1);
+            assert.equal(exited.status, "failed");
+            // A process lost mid-turn is a transport failure the turn can be resumed from.
+            if (exited.status === "failed") assert.isTrue(exited.failure.retryable);
             assert.deepStrictEqual(h.publishedRoster(), []);
             assert.isFalse(yield* h.hasPendingBackgroundWork);
           }),

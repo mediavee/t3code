@@ -1462,6 +1462,31 @@ function codexTerminalFailureClass(
   return "provider_error";
 }
 
+// Codex's names for upstream failures that a later try can get past.
+const CODEX_TRANSIENT_ERROR_CODES = new Set([
+  "serverOverloaded",
+  "internalServerError",
+  "responseStreamDisconnected",
+  "responseStreamConnectionFailed",
+  "httpConnectionFailed",
+  "responseTooManyFailedAttempts",
+]);
+
+/** A 4xx, a policy refusal or a limit fails the same way again; a 5xx or a dropped stream may not. */
+function codexFailureRetryable(
+  failure: OrchestrationV2ProviderFailure,
+  errorInfos: ReadonlyArray<CodexErrorInfo | null | undefined>,
+): boolean | null {
+  if (failure.class === "usage_limit") return failure.retryable;
+  if (failure.code === "cyberPolicy") return false;
+  // The turn, its error notification and the retry notice each may or may not carry the status.
+  const status = errorInfos.map(codexErrorHttpStatus).find((value) => value !== null);
+  if (status !== undefined) return status >= 500;
+  return failure.class === "transport_error" || CODEX_TRANSIENT_ERROR_CODES.has(failure.code ?? "")
+    ? true
+    : failure.retryable;
+}
+
 function codexTerminalErrorNeedsEvidence(
   errorInfo: CodexErrorInfo | null | undefined,
   code: string | null,
@@ -7671,6 +7696,15 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               const httpStatus =
                 codexErrorHttpStatus(input.failureErrorInfo) ??
                 (matchesNotification ? codexErrorHttpStatus(previousFailure.errorInfo) : null);
+              // After the identity check above, which this copy would break.
+              failure = {
+                ...failure,
+                retryable: codexFailureRetryable(failure, [
+                  input.failureErrorInfo,
+                  notification?.errorInfo,
+                  retry?.errorInfo,
+                ]),
+              };
               return {
                 type: "turn.terminal",
                 driver: CODEX_PROVIDER,
@@ -8486,7 +8520,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   needsQuotaCheck: generic429 && !quotaMessage,
                   failure: {
                     ...state.failure,
-                    retryable: false,
                     ...(quotaMessage ? { class: "usage_limit" } : {}),
                   },
                 },
