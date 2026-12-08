@@ -2301,10 +2301,15 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef?.environmentId ?? null,
     AuthPreviewOperateScope,
   );
-  const canViewDesktopScreen = useEnvironmentScope(
+  const hasDesktopViewScope = useEnvironmentScope(
     activeThreadRef?.environmentId ?? null,
     AuthDesktopViewScope,
   );
+  const hasDesktopLegacyScope = useEnvironmentScope(
+    activeThreadRef?.environmentId ?? null,
+    AuthTerminalOperateScope,
+  );
+  const canViewDesktopScreen = hasDesktopViewScope || hasDesktopLegacyScope;
   const shownPreviewMiniPlayer =
     activeThreadRef &&
     activePreviewMiniPlayer &&
