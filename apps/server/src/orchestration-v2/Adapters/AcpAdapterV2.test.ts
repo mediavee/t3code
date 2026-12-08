@@ -32,6 +32,7 @@ import {
   RunId,
   ThreadId,
   type OrchestrationV2ProviderThread,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
   type ProviderUserInputAnswers,
@@ -72,6 +73,13 @@ import {
 } from "@t3tools/provider-acp/server/sessionConfig";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as CommandReceiptStore from "../CommandReceiptStore.ts";
+import * as Orchestrator from "../Orchestrator.ts";
+import * as ProviderSessionManager from "../ProviderSessionManager.ts";
+import * as ThreadCommandExecutor from "../ThreadCommandExecutor.ts";
+import * as ThreadManagementService from "../ThreadManagementService.ts";
+import * as ServerSettings from "../../serverSettings.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import { standingInstructionsBlock } from "@t3tools/provider-core/server/runtimeInstructions";
 import { makeTurnInput } from "./AcpAdapterV2.testkit.ts";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -1026,6 +1034,143 @@ const runFormElicitation = (input: {
     return { questions, response: responses[0] };
   });
 
+/** An ACP session with client terminals whose prompt starts a long-running one. */
+const makeTerminalRosterHarness = (name: string) =>
+  Effect.gen(function* () {
+    type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+    let createTerminal: Parameters<RuntimeService["handleCreateTerminal"]>[0] | undefined;
+    let killTerminal: Parameters<RuntimeService["handleTerminalKill"]>[0] | undefined;
+    const runtimeInputs: Array<AcpAdapterV2RuntimeInput> = [];
+    let sessionId = "";
+    const serverArgs = ["-e", "setInterval(() => {}, 1000)"];
+    const startServer = (requestId: string) =>
+      Effect.suspend(() =>
+        createTerminal!(
+          { sessionId, command: process.execPath, args: serverArgs },
+          { requestId, method: "terminal/create" },
+        ),
+      );
+    const instanceId = ProviderInstanceId.make(`acp-test-terminal-${name}`);
+    const baseMakeRuntime = makeMockRuntime({
+      childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+      mockAgentPath: yield* bundledMockAgentPath,
+      wrapRuntime: (runtime, ordinal) => ({
+        ...runtime,
+        start: () =>
+          runtime.start().pipe(
+            Effect.map((started) => ({
+              ...started,
+              sessionId: `mock-${name}-session-${ordinal}`,
+            })),
+          ),
+        handleCreateTerminal: (handler) =>
+          Effect.sync(() => {
+            createTerminal = handler;
+          }).pipe(Effect.andThen(runtime.handleCreateTerminal(handler))),
+        handleTerminalKill: (handler) =>
+          Effect.sync(() => {
+            killTerminal = handler;
+          }).pipe(Effect.andThen(runtime.handleTerminalKill(handler))),
+        prompt: () =>
+          startServer(`${name}-prompt`).pipe(Effect.as({ stopReason: "end_turn" as const })),
+      }),
+    });
+    const adapter = yield* makeAcpAdapterV2({
+      instanceId,
+      flavor: {
+        driver: ACP_TEST_DRIVER,
+        capabilities: AcpProviderCapabilitiesV2,
+        makeRuntime: (runtimeInput) =>
+          Effect.sync(() => {
+            runtimeInputs.push(runtimeInput);
+          }).pipe(Effect.andThen(baseMakeRuntime(runtimeInput))),
+      },
+      selfInvocation: yield* resolveSelfInvocation(),
+      clientTerminals: {},
+    });
+    const threadId = ThreadId.make(`thread-acp-terminal-${name}`);
+    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      cwd: process.cwd(),
+    });
+    const modelSelection = { instanceId, model: "default" } as const;
+    const runtime = yield* adapter.openSession({
+      threadId,
+      providerSessionId: ProviderSessionId.make(`provider-session-acp-terminal-${name}`),
+      modelSelection,
+      runtimePolicy,
+    });
+    const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+    sessionId = providerThread.nativeThreadRef!.nativeId!;
+    return {
+      instanceId,
+      threadId,
+      runtimePolicy,
+      modelSelection,
+      runtime,
+      providerThread,
+      commandLine: [process.execPath, ...serverArgs].join(" "),
+      startServer,
+      kill: (terminalId: string) =>
+        Effect.suspend(() =>
+          killTerminal!(
+            { sessionId, terminalId },
+            { requestId: `${name}-kill-${terminalId}`, method: "terminal/kill" },
+          ),
+        ),
+      terminateRuntime: Effect.suspend(() =>
+        runtimeInputs.at(-1)!.onTermination!(
+          new EffectAcpErrors.AcpTransportError({ detail: "Injected agent exit", cause: "test" }),
+        ),
+      ),
+      /** The next roster for the thread `matches` accepts, skipping every other event. */
+      nextRoster: (matches: (tasks: ReadonlyArray<unknown>) => boolean) =>
+        runtime.events.pipe(
+          Stream.filter(
+            (event): event is Extract<typeof event, { readonly type: "provider_thread.updated" }> =>
+              event.type === "provider_thread.updated" &&
+              event.providerThread.id === providerThread.id &&
+              event.providerThread.pendingBackgroundTasks !== undefined &&
+              matches(event.providerThread.pendingBackgroundTasks),
+          ),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        ),
+    };
+  });
+
+/** ThreadManagementService over one live session runtime and its thread's provider thread. */
+const threadManagementOver = (
+  runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+  providerThread: OrchestrationV2ProviderThread,
+) =>
+  Layer.merge(
+    ThreadManagementService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(Orchestrator.OrchestratorV2)({
+            getThreadRecords: () =>
+              Effect.succeed({
+                thread: {
+                  id: providerThread.appThreadId,
+                  deletedAt: null,
+                  activeProviderThreadId: providerThread.id,
+                },
+                providerThreads: [providerThread],
+              } as unknown as OrchestrationV2ThreadProjection),
+          }),
+          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+            get: () => Effect.succeedSome(runtime),
+          }),
+        ),
+      ),
+      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+    ),
+    ThreadCommandExecutor.layer,
+  );
+
 /** Submits like the web and mobile clients: an option's `value`, else its label. */
 const optionValues = (question: OrchestrationV2UserInputQuestion | undefined) =>
   question?.options.map((option) => option.value ?? option.label);
@@ -1631,6 +1776,185 @@ describe("AcpAdapterV2", () => {
         ),
         "the continued turn's output lands before the steer response settles it",
       );
+    }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
+  // regression: a delegated-task notification steered into a turn blocked on ask_question
+  // made agy reject the prompt and left its conversation stuck on the unanswered question.
+  it.live("declines a prompt steer while the agent waits on an elicitation", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-acp-steer-elicitation-",
+      });
+      const statusPath = path.join(directory, "status.json");
+      const instanceId = ProviderInstanceId.make("acp-test-steer-elicitation");
+      const threadId = ThreadId.make("thread-acp-steer-elicitation");
+      const sessionId = "steer-elicitation-session";
+      const transcript = yield* decodeAcpReplayTranscript(
+        {
+          provider: ACP_TEST_DRIVER,
+          protocol: "acp.ndjson-jsonrpc",
+          version: "1",
+          scenario: "steer-during-elicitation",
+          entries: [
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "initialize", params: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: {
+                kind: "response",
+                method: "initialize",
+                result: {
+                  protocolVersion: 1,
+                  agentCapabilities: { sessionCapabilities: { close: {} } },
+                  authMethods: [],
+                },
+              },
+            },
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "session/new", params: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: { kind: "response", method: "session/new", result: { sessionId } },
+            },
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "session/prompt", params: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: {
+                kind: "request",
+                method: "elicitation/create",
+                params: {
+                  mode: "form",
+                  sessionId,
+                  message: "Where does it go?",
+                  requestedSchema: { type: "object", properties: { name: { type: "string" } } },
+                },
+              },
+            },
+            // No second session/prompt: the steer must not reach the agent while it asks.
+            {
+              type: "expect_outbound",
+              frame: { kind: "response", method: "elicitation/create", result: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: {
+                kind: "response",
+                method: "session/prompt",
+                result: { stopReason: "end_turn" },
+              },
+            },
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "session/close", params: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: { kind: "response", method: "session/close", result: {} },
+            },
+          ],
+        } as never,
+        ACP_TEST_DRIVER,
+      );
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          steersWithPrompt: () => true,
+          makeRuntime: makeAcpReplayRuntime({
+            transcript,
+            statusPath,
+            scriptPath: yield* bundledReplayAgentPath,
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            fileSystem,
+          }),
+          assertComplete: makeAcpReplayCompletenessAssertion(fileSystem, statusPath, transcript),
+        },
+      });
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: directory,
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-steer-elicitation"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      yield* runtime.events.pipe(
+        Stream.runForEach((event) => Queue.offer(events, event)),
+        Effect.forkScoped,
+      );
+      const until = (predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
+        Effect.gen(function* () {
+          const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+          while (true) {
+            const event = yield* Queue.take(events);
+            seen.push(event);
+            if (predicate(event)) return seen;
+          }
+        });
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          instanceId,
+          runtimePolicy,
+          now: yield* DateTime.now,
+          ordinal: 1,
+        }),
+      );
+      const asked = yield* until(
+        (event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "user_input_request",
+      );
+      const question = asked.at(-1);
+      if (question?.type !== "turn_item.updated" || question.turnItem.type !== "user_input_request")
+        return yield* Effect.die("Expected a user input question");
+      const running = asked.findLast((event) => event.type === "provider_turn.updated");
+      if (running?.type !== "provider_turn.updated")
+        return yield* Effect.die("Missing active turn");
+      const steer = yield* runtime
+        .steerTurn({
+          threadId,
+          runId: RunId.make(`run:${threadId}:1`),
+          providerThread,
+          providerTurnId: running.providerTurn.id,
+          message: {
+            createdBy: "agent",
+            creationSource: "mcp",
+            messageId: MessageId.make("steer-during-elicitation"),
+            text: 'Delegated task "fix" finished',
+            attachments: [],
+          },
+        })
+        .pipe(Effect.flip);
+      assert.equal(steer._tag, "ProviderAdapterSteerDeclinedError");
+      yield* runtime.respondToRuntimeRequest({
+        requestId: question.turnItem.requestId,
+        answers: { name: "Skyblock" },
+      });
+      const terminal = (yield* until((event) => event.type === "turn.terminal")).at(-1);
+      assert.equal(terminal?.type === "turn.terminal" ? terminal.status : null, "completed");
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 
@@ -5728,6 +6052,146 @@ describe("AcpAdapterV2", () => {
         terminalOutput.output,
         "thread-acp-native-fork-target\nBearer target-thread-token",
       );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("lists the client terminals T3 runs as the thread's background commands", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeTerminalRosterHarness("roster");
+      const { runtime, providerThread, startServer, kill, nextRoster } = harness;
+
+      // Between turns no run reads the stream, so the session stores the roster itself.
+      const first = yield* startServer("first");
+      const listed = yield* nextRoster((tasks) => tasks.length === 1);
+      assert.deepEqual(listed.providerThread.pendingBackgroundTasks, [
+        { taskId: first.terminalId, kind: "command", description: harness.commandLine },
+      ]);
+      assert.isTrue(listed.sessionScoped);
+      // Releasing or replacing the session would kill it.
+      assert.isTrue(yield* runtime.hasPendingBackgroundWork!);
+      const replaced = yield* runtime
+        .ensureThread({
+          threadId: harness.threadId,
+          modelSelection: harness.modelSelection,
+          runtimePolicy: harness.runtimePolicy,
+          existingProviderThread: providerThread,
+          forceNewNativeThread: true,
+        })
+        .pipe(Effect.exit);
+      assert.isTrue(Exit.isFailure(replaced));
+
+      // `t3_background_wait` without ids, through the service that serves it.
+      const service = yield* ThreadManagementService.ThreadManagementService.pipe(
+        Effect.provide(
+          threadManagementOver(runtime, { ...providerThread, ...listed.providerThread }),
+        ),
+      );
+      const waited = yield* service.awaitBackgroundTasks({
+        threadId: harness.threadId,
+        awaited: true,
+      });
+      assert.deepEqual(waited, { matched: [first.terminalId], unmatched: [] });
+      const awaited = yield* nextRoster((tasks) => tasks.length === 1);
+      assert.deepEqual(awaited.providerThread.pendingBackgroundTasks, [
+        {
+          taskId: first.terminalId,
+          kind: "command",
+          description: harness.commandLine,
+          awaited: true,
+        },
+      ]);
+
+      yield* kill(first.terminalId);
+      const exited = yield* nextRoster((tasks) => tasks.length === 0);
+      assert.isTrue(exited.sessionScoped);
+      assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+
+      // A completed turn that leaves one running keeps its run reading, so its exit goes there.
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId: harness.threadId,
+          providerThread,
+          instanceId: harness.instanceId,
+          runtimePolicy: harness.runtimePolicy,
+          now: yield* DateTime.now,
+        }),
+      );
+      const ended = Array.from(
+        yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        ),
+      ).findLast(
+        (event) =>
+          event.type === "provider_thread.updated" && event.providerThread.id === providerThread.id,
+      );
+      const leftRunning =
+        ended?.type === "provider_thread.updated"
+          ? (ended.providerThread.pendingBackgroundTasks ?? [])
+          : [];
+      assert.lengthOf(leftRunning, 1);
+      yield* kill(leftRunning[0]!.taskId);
+      const afterTurn = yield* nextRoster((tasks) => tasks.length === 0);
+      assert.isUndefined(afterTurn.sessionScoped);
+
+      // A dead agent's terminals end with it.
+      const orphan = yield* startServer("orphan");
+      yield* nextRoster((tasks) => tasks.length === 1);
+      yield* harness.terminateRuntime;
+      yield* nextRoster((tasks) => tasks.length === 0);
+      assert.notEqual(orphan.terminalId, first.terminalId);
+      assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("a replacement session clears the commands its provider thread listed", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeTerminalRosterHarness("replacement");
+      const { runtime, providerThread } = harness;
+      // The store still lists a command the last session ran, as when its clear never landed.
+      const stale = {
+        ...providerThread,
+        pendingBackgroundTasks: [{ taskId: "t3-term-99", kind: "command" as const }],
+      };
+      const replace = (existing: typeof providerThread) =>
+        runtime.ensureThread({
+          threadId: harness.threadId,
+          modelSelection: harness.modelSelection,
+          runtimePolicy: harness.runtimePolicy,
+          existingProviderThread: existing,
+          forceNewNativeThread: true,
+        });
+      const replacement = yield* replace(stale);
+      assert.equal(replacement.id, providerThread.id);
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId: harness.threadId,
+          providerThread: { ...replacement, pendingBackgroundTasks: stale.pendingBackgroundTasks },
+          instanceId: harness.instanceId,
+          runtimePolicy: harness.runtimePolicy,
+          now: yield* DateTime.now,
+          ordinal: 2,
+        }),
+      );
+      const rosters = Array.from(
+        yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        ),
+      ).flatMap((event) =>
+        event.type === "provider_thread.updated" && event.providerThread.id === providerThread.id
+          ? [event.providerThread.pendingBackgroundTasks]
+          : [],
+      );
+      // No snapshot the turn sends carries the stored command back.
+      assert.isNotEmpty(rosters);
+      for (const roster of rosters) {
+        assert.isDefined(roster);
+        assert.notInclude(
+          roster!.map((task) => task.taskId),
+          "t3-term-99",
+        );
+      }
     }).pipe(Effect.provide(layerTest)),
   );
 
