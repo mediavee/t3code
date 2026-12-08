@@ -317,6 +317,7 @@ export const make = Effect.gen(function* () {
       threadHandoffBlocked: true,
       threadGroups: true,
       machineLoadHistory: true,
+      ...(hostPlatform === "darwin" || hostPlatform === "linux" ? { desktopScreen: true } : {}),
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,
