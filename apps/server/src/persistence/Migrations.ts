@@ -165,6 +165,12 @@ import Migration0146 from "./Migrations/146_EffectOutboxPruneIndex.ts";
 import Migration0147 from "./Migrations/147_WorkflowStepThreadIndex.ts";
 import Migration0148 from "./Migrations/148_HomeWidgets.ts";
 import Migration0149 from "./Migrations/149_HomeWidgetInlineWorkOutput.ts";
+import {
+  applyForkIndexes,
+  forgetForkLedgerRows,
+  forkIndexesPending,
+  withoutForkLedgerRows,
+} from "./Migrations/ForkIndexes.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -385,9 +391,12 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
   if (tables.length === 0) return { latest: 0, preview: false };
-  const recorded = yield* sql<MigrationRow>`
-    SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
-  `;
+  // Startup removes the fork's old ledger rows, so they do not count as this database's history.
+  const recorded = withoutForkLedgerRows(
+    yield* sql<MigrationRow>`
+      SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
+    `,
+  );
   const result = checkMigrationHistory(recorded, throughId);
   if (result.reason !== undefined) {
     return yield* new Migrator.MigrationError({ kind: "BadState", message: result.reason });
@@ -439,10 +448,20 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
   const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
   // The desktop waits past its readiness budget until the finished line follows this one.
-  if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
+  const upstreamPending =
+    preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD);
+  // The fork's indexes stay out of the ledger, so they are checked on their own.
+  const hasPending = upstreamPending || (latestRecordedId > 0 && (yield* forkIndexesPending()));
+  if (hasPending) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   }
   const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];
+  // Before the migrator reads the highest recorded id, which must not count the fork's old rows.
+  const forgottenForkRows =
+    hasPending &&
+    (toMigrationInclusive === undefined || toMigrationInclusive >= FIRST_V2_MIGRATION_ID)
+      ? yield* forgetForkLedgerRows()
+      : [];
   const pending = migrationEntries.filter(
     ([id]) =>
       id > latestRecordedId && (toMigrationInclusive === undefined || id <= toMigrationInclusive),
@@ -473,7 +492,16 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   }).pipe(
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
-  const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
+  const forkIndexChanges =
+    hasPending &&
+    (toMigrationInclusive === undefined || toMigrationInclusive >= BUILD_MIGRATION_HEAD)
+      ? yield* applyForkIndexes()
+      : [];
+  const migrations = [
+    ...executedMigrations.map(([id, name]) => `${id}_${name}`),
+    ...forgottenForkRows,
+    ...forkIndexChanges,
+  ];
   yield* migrations.length === 0
     ? Effect.logDebug("Database schema is current")
     : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }));
