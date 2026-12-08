@@ -4738,6 +4738,23 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
         ["completed", "always"],
       ]);
       assert.lengthOf(continuationRequests, 1);
+      // The settled turn lists the command before its terminal, so the run stamps it, and keeps
+      // it listed once it ends until the wake's turn starts.
+      const events = harness.events();
+      const rosterUpdates = events.flatMap((event, index) =>
+        event.type === "provider_thread.updated" &&
+        event.providerThread.pendingBackgroundTasks !== undefined
+          ? [{ index, tasks: event.providerThread.pendingBackgroundTasks }]
+          : [],
+      );
+      assert.deepEqual(
+        rosterUpdates.map(({ tasks }) => tasks),
+        [[{ taskId: "bg-cmd", kind: "command", description: BG_COMMAND }]],
+      );
+      assert.isBelow(
+        rosterUpdates[0]!.index,
+        events.findIndex((event) => event.type === "turn.terminal"),
+      );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

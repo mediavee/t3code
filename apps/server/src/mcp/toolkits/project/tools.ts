@@ -22,7 +22,7 @@ import {
   OrchestratorMcpLaunchModelSelection,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  OrchestratorMcpModelSelection,
+  OrchestratorMcpRuntimeModeSteppedDown,
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
   OrchestratorMcpThreadImportInput,
@@ -105,7 +105,7 @@ const ProjectUpdateTool = Tool.make("t3_project_update", {
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: ProjectId,
     ...ProjectUpdatePayload.fields,
-    defaultModelSelection: Schema.optional(Schema.NullOr(OrchestratorMcpModelSelection)),
+    defaultModelSelection: Schema.optional(Schema.NullOr(OrchestratorMcpLaunchModelSelection)),
   }),
 }).annotate(Tool.Destructive, true);
 const ProjectDeleteTool = Tool.make("t3_project_delete", {
@@ -217,6 +217,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     modelSelection: ModelSelection,
     runId: Schema.NullOr(RunId),
     status: Schema.NullOr(OrchestrationV2RunStatus),
+    runtimeModeSteppedDown: OrchestratorMcpRuntimeModeSteppedDown,
   }),
   dependencies: [
     ...shared.dependencies,

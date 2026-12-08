@@ -1377,8 +1377,9 @@ describe("CursorAdapter", () => {
           return formatUpdate(next);
         });
 
+        // Shell 6 finished after the turn ended; it stays listed until its wake run starts.
         assert.deepStrictEqual(formatUpdate(harness.eventsOf("provider_thread.updated").at(-1)!), {
-          tasks: ["7", "8"],
+          tasks: ["7", "8", "6"],
           sessionScoped: false,
         });
         assert.isTrue(yield* harness.session.hasPendingBackgroundWork!);
@@ -1394,13 +1395,13 @@ describe("CursorAdapter", () => {
           { matched: ["70"] },
         );
         assert.deepStrictEqual(yield* nextThreadUpdate(), {
-          tasks: ["7 awaited", "8"],
+          tasks: ["7 awaited", "8", "6"],
           sessionScoped: true,
         });
 
         yield* endShell("8", { stopped: false, exitCode: 1, outputPath: "/terminals/8.txt" });
         assert.deepStrictEqual(yield* nextThreadUpdate(), {
-          tasks: ["7 awaited"],
+          tasks: ["7 awaited", "6", "8"],
           sessionScoped: true,
         });
 
