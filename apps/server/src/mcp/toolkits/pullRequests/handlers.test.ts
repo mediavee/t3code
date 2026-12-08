@@ -55,7 +55,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as PullRequestsHandlers from "./handlers.ts";
-import { PullRequestsToolkit } from "./tools.ts";
+import { CHILD_PULL_REQUEST_REPORT_NEXT, PullRequestsToolkit } from "./tools.ts";
 
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
@@ -407,6 +407,33 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
             { type: "thread.pull-request.link", host, repository: "team/project", url },
           ]);
         }),
+    );
+
+    it.effect("asks a subagent or delegated thread to end with its PR report after it links", () =>
+      Effect.gen(function* () {
+        for (const child of [
+          {
+            lineage: {
+              rootThreadId: ThreadId.make("parent"),
+              parentThreadId: ThreadId.make("parent"),
+              relationshipToParent: "subagent" as const,
+            },
+          },
+          {
+            delegatedFrom: {
+              environmentId: EnvironmentId.make("environment:lead"),
+              threadId: ThreadId.make("parent"),
+              title: "Lead",
+            },
+          },
+        ]) {
+          const harness = yield* makeHarness({ thread: { ...makeThread([]), ...child } });
+          const result = yield* harness.call("link_pull_request", {
+            url: "https://github.com/t3tools/t3code/pull/124",
+          });
+          expect(result).toMatchObject({ number: 124, next: CHILD_PULL_REQUEST_REPORT_NEXT });
+        }
+      }),
     );
 
     it.effect("keeps recognised URL fields authoritative over explicit target fields", () =>
