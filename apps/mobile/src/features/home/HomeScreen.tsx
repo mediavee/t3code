@@ -89,6 +89,7 @@ import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
   ThreadListPendingRow,
+  ThreadListDelegatedGroupRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
@@ -532,6 +533,7 @@ export function HomeScreen(props: HomeScreenProps) {
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
+    toggleDelegatedGroup,
   } = useThreadList({
     threads: props.threads,
     pendingTasks: props.pendingTasks,
@@ -782,11 +784,23 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
+    if (item.type === "list-delegated-group") {
+      const group = item.item.delegatedGroup.group;
+      return (
+        <ThreadListDelegatedGroupRow
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          delegatedGroup={item.item.delegatedGroup}
+          selected={selectedThreadKey !== null && group.taskKeys.includes(selectedThreadKey)}
+          showTrailingDivider={item.showTrailingDivider}
+          onToggle={toggleDelegatedGroup}
+        />
+      );
+    }
     const thread = item.item.thread;
     const threadKey = scopedThreadKey(thread.environmentId, thread.id);
     const rowPermissions =
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
-    return (
+    const row = (
       <ThreadListRow
         threadSwipes={threadSwipes}
         rowLayout={rowLayout}
@@ -874,6 +888,8 @@ export function HomeScreen(props: HomeScreenProps) {
         activationKey={item.key}
       />
     );
+    // A task under its open delegated task group sits one step in.
+    return item.item.nested ? <View className="pl-6">{row}</View> : row;
   };
   const keyExtractor = (item: HomeListItem) => item.key;
 

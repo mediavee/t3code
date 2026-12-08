@@ -23778,6 +23778,21 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Autre machine",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", délégué depuis ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche"],
+        "other": [["count"], " tâches"]
+      }
+    ]
+  ],
   "b4ed5e8267765416": [
     [
       "count",

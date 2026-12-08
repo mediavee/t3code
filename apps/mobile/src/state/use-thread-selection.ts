@@ -65,7 +65,7 @@ function latestUserMessageAt(
   return null;
 }
 
-function threadDetailToShell(
+export function threadDetailToShell(
   environmentId: EnvironmentId,
   projection: ThreadStructure,
 ): EnvironmentThreadShell {
@@ -91,6 +91,7 @@ function threadDetailToShell(
     activeProviderThreadId: thread.activeProviderThreadId,
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
+    delegatedFrom: thread.delegatedFrom,
     createdBy: thread.createdBy,
     creationSource: thread.creationSource,
     latestRunId: latestRun?.runId ?? null,

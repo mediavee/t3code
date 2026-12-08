@@ -8,7 +8,6 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
   CommandId,
-  isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   type RunId,
   type ThreadId,
@@ -335,6 +334,15 @@ function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerS
   );
 }
 
+/**
+ * A subagent (the store returns it once its parent is done or holds its result), or a task a
+ * linked environment's done parent delegated here: it settles with that parent.
+ */
+const settlesWithParent = (
+  thread: Pick<ProjectionStore.ProjectionSettlementCandidate, "lineage" | "delegatedFrom">,
+) =>
+  thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom?.parentDoneAt != null;
+
 function autoSettlementSettingsKey(settings: import("@t3tools/contracts").ServerSettings): string {
   return JSON.stringify([
     settings.sidebarAutoSettleOnMerge,
@@ -410,7 +418,7 @@ export const make = Effect.gen(function* () {
     const completedRunId = threadId === undefined ? undefined : completedRunIds.get(threadId);
     if (threadId !== undefined) completedRunIds.delete(threadId);
     const settlesWithoutTimer = (thread: ProjectionStore.ProjectionSettlementCandidate) =>
-      isDelegatedAppThread(thread) ||
+      settlesWithParent(thread) ||
       (thread.latestRunQuiet === true && thread.latestRunId === completedRunId);
     // A thread that is not a candidate now (still running) must not keep a merged PR's quiet entry.
     if (mergedPullRequest !== null) yield* pauseQuietReads();
@@ -437,8 +445,8 @@ export const make = Effect.gen(function* () {
           if (isSnoozed(thread, nowMs)) return null;
           if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
           // The store returns a subagent once its parent is done, or once its own run ended and
-          // the parent holds its result. A task delegated from a linked environment has no parent
-          // here, so it settles once its own work is done. Neither runs its own lookup.
+          // the parent holds its result. A delegated task is marked once its parent is, so it
+          // settles with it. Neither runs its own lookup.
           const uuid = yield* random.uuidV4();
           yield* orchestrator.dispatch({
             type: "thread.auto-settle",
@@ -1100,7 +1108,9 @@ export const make = Effect.gen(function* () {
       case "thread.deleted":
         return retryHeldSettleScripts.pipe(Effect.andThen(enqueueFullSweep()));
       case "thread.metadata-updated":
-        return retryHeldSettleScripts;
+        return event.payload.delegatedFrom?.parentDoneAt == null
+          ? retryHeldSettleScripts
+          : retryHeldSettleScripts.pipe(Effect.andThen(enqueueThread(event.threadId)));
       case "thread.pull-request-link-updated":
       case "thread.pull-request-synced":
       case "thread.issue-synced":

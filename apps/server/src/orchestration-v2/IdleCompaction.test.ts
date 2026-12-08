@@ -4,6 +4,7 @@ import {
   IDLE_COMPACTION_TEXT,
   CheckpointScopeId,
   CommandId,
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
@@ -334,6 +335,16 @@ describe("idleCompactionWindow", () => {
       lineage: { ...sideChat.thread.lineage, relationshipToParent: "fork", sideChat: true },
     };
     expect(idleCompactionWindow(sideChat, NOW_MS)).toBeNull();
+    const delegated = records(cache);
+    delegated.thread = {
+      ...delegated.thread,
+      delegatedFrom: {
+        environmentId: EnvironmentId.make("environment:lead"),
+        threadId: ThreadId.make("lead-thread"),
+        title: "Lead",
+      },
+    };
+    expect(idleCompactionWindow(delegated, NOW_MS)).toBeNull();
   });
 });
 

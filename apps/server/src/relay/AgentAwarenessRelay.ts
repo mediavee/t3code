@@ -431,10 +431,13 @@ export function resolveAgentAwarenessRelayActiveThreadIds(input: {
       if (!project) {
         return false;
       }
+      // A delegated task can own a waiting row; re-read it whenever a top-level thread
+      // would be, so a row whose clearing was forgotten across a restart or relink goes.
+      const { delegatedFrom: _delegatedFrom, ...ownWork } = thread;
       const state = projectThreadAwarenessV2({
         environmentId: input.environmentId,
         project,
-        thread,
+        thread: ownWork,
       });
       return (
         state !== null &&
