@@ -48,6 +48,7 @@ import {
 import { Button } from "./ui/button";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 import { preloadThreadTerminalDrawer } from "./PersistentThreadTerminals";
+import { observeVisibleAnimation } from "../lib/visibleAnimation";
 
 import { useEnvironmentQuery } from "../state/query";
 import {
@@ -960,12 +961,18 @@ export function terminalStatusFromRunningIds(
   };
 }
 
-function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
+const STATUS_PULSE_DURATION_MS = 2_000;
+
+export function synchronizeTerminalPulse(
+  event: Pick<AnimationEvent<SVGSVGElement>, "animationName" | "currentTarget">,
+) {
   if (event.animationName !== "status-pulse") return;
+  const phaseMs = Number(document.timeline.currentTime ?? 0) % STATUS_PULSE_DURATION_MS;
 
   for (const animation of event.currentTarget.getAnimations()) {
     if ("animationName" in animation && animation.animationName === "status-pulse") {
-      animation.startTime = 0;
+      // Setting currentTime instead of startTime preserves CSS animation-play-state: paused.
+      animation.currentTime = phaseMs;
     }
   }
 }
@@ -1017,8 +1024,10 @@ export function ThreadTerminalStatusButton({
       label={label}
     >
       <TerminalIcon
+        ref={observeVisibleAnimation}
         className="size-3.5 motion-safe:animate-status-pulse"
         onAnimationStart={synchronizeTerminalPulse}
+        onAnimationIteration={synchronizeTerminalPulse}
       />
     </SharedTooltipTrigger>
   );
@@ -1080,6 +1089,7 @@ function ThreadStatusLabel({
         label={label}
       >
         <span
+          ref={status.pulse ? observeVisibleAnimation : undefined}
           className={`size-[9px] rounded-full ${status.dotClass} ${
             status.pulse ? "motion-safe:animate-status-pulse" : ""
           }`}
@@ -1100,6 +1110,7 @@ function ThreadStatusLabel({
       label={label}
     >
       <span
+        ref={status.pulse ? observeVisibleAnimation : undefined}
         className={`h-1.5 w-1.5 rounded-full ${status.dotClass} ${
           status.pulse ? "motion-safe:animate-status-pulse" : ""
         }`}
@@ -1251,8 +1262,10 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
           label={terminalStatus.label}
         >
           <TerminalIcon
+            ref={terminalStatus.pulse ? observeVisibleAnimation : undefined}
             className={`size-3 ${terminalStatus.pulse ? "motion-safe:animate-status-pulse" : ""}`}
             onAnimationStart={synchronizeTerminalPulse}
+            onAnimationIteration={synchronizeTerminalPulse}
           />
         </SharedTooltipTrigger>
       ) : null}

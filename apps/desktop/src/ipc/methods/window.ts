@@ -24,8 +24,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 import * as DesktopState from "../../app/DesktopState.ts";
 
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
@@ -43,6 +45,7 @@ import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronAudio from "../../electron/ElectronAudio.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../../electron/ElectronMenu.ts";
+import * as ElectronPowerMonitor from "../../electron/ElectronPowerMonitor.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
@@ -159,6 +162,70 @@ export const getWindowFullscreenState = DesktopIpc.makeSyncIpcMethod({
     const window = yield* electronWindow.currentMainOrFirst;
     return Option.isSome(window) && window.value.isFullScreen();
   }),
+});
+
+export const getOnBatteryPower = DesktopIpc.makeSyncIpcMethod({
+  channel: IpcChannels.GET_ON_BATTERY_POWER_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.getOnBatteryPower")(function* () {
+    const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+    return yield* powerMonitor.isOnBatteryPower;
+  }),
+});
+
+export const installPowerStateChangedForwarding = Effect.fn(
+  "desktop.ipc.window.installPowerStateChangedForwarding",
+)(function* () {
+  const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+  const electronWindow = yield* ElectronWindow.ElectronWindow;
+  let lastSent = yield* powerMonitor.isOnBatteryPower;
+  const powerStateSignals = yield* Queue.sliding<boolean | "refresh">(1);
+
+  yield* powerMonitor.onSimpleEvent("on-battery", () => {
+    Queue.offerUnsafe(powerStateSignals, true);
+  });
+  yield* powerMonitor.onSimpleEvent("on-ac", () => {
+    Queue.offerUnsafe(powerStateSignals, false);
+  });
+  yield* powerMonitor.onSimpleEvent("resume", () => {
+    Queue.offerUnsafe(powerStateSignals, "refresh");
+  });
+  yield* Stream.fromQueue(powerStateSignals).pipe(
+    Stream.runForEach((signal) =>
+      Effect.gen(function* () {
+        const next = signal === "refresh" ? yield* powerMonitor.isOnBatteryPower : signal;
+        if (next === lastSent) return;
+        lastSent = next;
+        yield* electronWindow.sendAll(IpcChannels.POWER_STATE_CHANGED_CHANNEL, next);
+      }),
+    ),
+    Effect.forkScoped({ startImmediately: true }),
+  );
+});
+
+const localEnvironmentSettingsKey = (settings: DesktopAppSettings.DesktopSettings): string =>
+  `${settings.localEnvironmentEnabled ? "1" : "0"}|${settings.wslBackendEnabled ? "1" : "0"}|${settings.wslOnly ? "1" : "0"}|${settings.wslDistro ?? ""}`;
+
+export const installLocalEnvironmentsChangedForwarding = Effect.fn(
+  "desktop.ipc.window.installLocalEnvironmentsChangedForwarding",
+)(function* () {
+  const pool = yield* DesktopBackendPool.DesktopBackendPool;
+  const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
+  const electronWindow = yield* ElectronWindow.ElectronWindow;
+  const notifyChanged = electronWindow.sendAll(IpcChannels.LOCAL_ENVIRONMENTS_CHANGED_CHANNEL);
+  const initialSettingsKey = localEnvironmentSettingsKey(yield* appSettings.get);
+  const settingsChanges = Stream.concat(
+    Stream.make(initialSettingsKey),
+    appSettings.changes.pipe(Stream.map(localEnvironmentSettingsKey)),
+  ).pipe(Stream.changes, Stream.drop(1));
+  yield* pool.changes.pipe(
+    Stream.runForEach(() => notifyChanged),
+    Effect.forkScoped({ startImmediately: true }),
+  );
+  yield* settingsChanges.pipe(
+    Stream.runForEach(() => notifyChanged),
+    Effect.forkScoped({ startImmediately: true }),
+  );
 });
 
 export const getLocalEnvironmentBootstraps = DesktopIpc.makeSyncIpcMethod({
