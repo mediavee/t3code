@@ -23088,13 +23088,28 @@
   "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento.",
   "7fb949a3145125c8": "Pareando…",
   "a6accb76b7718260": "Outra máquina",
-  "8885c9d62a51634b": [["title"], ", delegado de ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tarefa"], "other": [["count"], " tarefas"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado de ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " tarefa"], "other": [["count"], " tarefas"] }]
+  ],
   "06e2de68da5e8b79": "Retomar após erros do provedor",
   "cf1ca506ff89250d": "Erros do provedor",
   "1a8546bc3686d227": "Retoma um turno que falhou por erro de servidor ou de conexão do provedor, até três vezes, após 15 segundos, 1 minuto e 3 minutos.",
   "6edd156bb4ae7389": "tentar novamente falha erro 502 503 gateway conexão recuperar continuar",
   "d4f2687eb4ebd9ee": "Não foi possível retomar as sessões com falha",
-  "6138dba25a998399": [["count", "plural", {"one": [["count"], " sessão falhou na última hora"], "other": [["count"], " sessões falharam na última hora"]}]],
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sessão falhou na última hora"],
+        "other": [["count"], " sessões falharam na última hora"]
+      }
+    ]
+  ],
   "3a1689835035219c": "Retomar todas",
   "4b155ec368397cd9": "Implementação",
   "80eea8bf570080ab": "Revisão",
@@ -23173,5 +23188,41 @@
   "89257a5d2d21ec89": "Schedules",
   "650f79d2ed2d4b82": "Schedules",
   "51a50d1bf91f5be2": "Arquivar threads concluídas",
-  "bfcc8d5f019542e6": "Arquivar automaticamente threads concluídas após este número de dias de inatividade. Threads arquivadas removem detalhes extensos de ferramentas após 7 dias, mantendo as mensagens."
+  "bfcc8d5f019542e6": "Arquivar automaticamente threads concluídas após este número de dias de inatividade. Threads arquivadas removem detalhes extensos de ferramentas após 7 dias, mantendo as mensagens.",
+  "51b382f42ca3ca0f": "Abrir tela",
+  "7364eba75f19e628": "A tela remota só está disponível a partir de uma conversa.",
+  "36903c8bbdcccf72": "Tela",
+  "7d2cf0d6ad7f66af": "Visualize e controle a tela da área de trabalho desta máquina.",
+  "ba957a19e78fed31": "Reconectar transmissão de tela",
+  "8663a891f69309ba": "A tela remota não está disponível",
+  "ccc7959b9c38e82f": "Atualize o servidor T3 Code deste ambiente para visualizar e controlar sua tela.",
+  "f6760dd3b748b536": "A tela remota está desativada",
+  "b206dae23131c4dc": [
+    "Ative a Tela remota para ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " para ver a área de trabalho ao vivo, assumir o controle a qualquer momento e permitir que agentes com acesso total operem apps desktop."
+  ],
+  "6eb2fde3456ff0ff": "Ative a Tela remota para esta máquina para ver a área de trabalho ao vivo, assumir o controle a qualquer momento e permitir que agentes com acesso total operem apps desktop.",
+  "db09a347a1e04ece": "Ativar Tela remota",
+  "2aa7f1d1f235d11e": "Abrir configurações de Labs",
+  "b34dbaf6dcca8cba": "Devolver controle",
+  "4ed8f1dc99b37b8f": "A permissão de Acessibilidade não está concedida neste Mac. Você pode assistir, mas o controle de mouse e teclado exige Ajustes do Sistema → Privacidade e Segurança → Acessibilidade.",
+  "98e2f80609de294d": "O acesso à transmissão de tela foi recusado",
+  "7a6fe15d3be94ab2": "Permissão de Gravação de Tela necessária",
+  "f4a06168eb63e992": "Conceda Gravação de Tela (e Acessibilidade para controle) ao T3 Code nos Ajustes do Sistema do macOS → Privacidade e Segurança e reconecte.",
+  "eee51c2e7cbc80ec": "Verificar permissões novamente",
+  "d985f6f9c1eb4b35": "Driver de tela remota indisponível",
+  "874c5d63fba5600d": "Iniciando transmissão de tela ao vivo…",
+  "7f17d2cf84e7acdc": "Transmite a área de trabalho desta máquina no painel direito com tomada de controle ao vivo e expõe ferramentas computer_* para agentes em modo de acesso total. Desativar encerra as transmissões ativas e para o driver nativo imediatamente.",
+  "e3e89bbf88228a9e": "Tela remota",
+  "21fc2e611c0043df": "beta tela remota desktop computer use captura screencapturekit xvfb vnc controle",
+  "f57a712006d129a6": "Acesso recusado",
+  "023e15e42057458e": "Permissão necessária",
+  "b729c96a2b57f763": "Ver tela da área de trabalho",
+  "c901fa456844ed61": "Assistir a transmissões ao vivo da tela da área de trabalho desta máquina.",
+  "adbdf21193f4e11e": "Controlar tela da área de trabalho",
+  "6b731f5be0204496": "Enviar entradas de mouse e teclado para a área de trabalho desta máquina."
 }

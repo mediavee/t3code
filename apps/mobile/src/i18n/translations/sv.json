@@ -13778,8 +13778,32 @@
   "d26940b4c84bc412": "Det gick inte att parkoppla direkt",
   "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen.",
   "a6accb76b7718260": "Annan dator",
-  "8885c9d62a51634b": [["title"], ", delegerad från ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " uppgift"], "other": [["count"], " uppgifter"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegerad från ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppgift"],
+        "other": [["count"], " uppgifter"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppgift"],
+        "other": [["count"], " uppgifter"]
+      }
+    ]
+  ],
   "cf1ca506ff89250d": "Leverantörsfel",
   "06e2de68da5e8b79": "Återuppta efter leverantörsfel",
   "1a8546bc3686d227": "Återupptar en tur som misslyckades på ett server- eller anslutningsfel hos leverantören, upp till tre gånger, efter 15 sekunder, 1 minut och 3 minuter.",
@@ -13857,5 +13881,11 @@
   "f9b575deb23fa4d1": "Ersätter hemligheter som T3 känner till, privata nycklar och lösenord i URL:er med [redacted] i kommando- och verktygsutdata som sparas och visas.",
   "5df30bd321698c5f": "hemligheter",
   "48322eba90d3a030": "maskera",
-  "c481aa84ba4d7bc6": "censurera"
+  "c481aa84ba4d7bc6": "censurera",
+  "e3e89bbf88228a9e": "Fjärrskärm",
+  "152975b7c99b8214": "Strömmar en dators skrivbord med live-övertagande och exponerar computer_*-verktyg för agenter i fullt åtkomstläge. Avstängning stänger aktiva skärmströmmar direkt.",
+  "b729c96a2b57f763": "Visa skrivbordsskärm",
+  "c901fa456844ed61": "Titta på liveströmmar från den här datorns skrivbordsskärm.",
+  "adbdf21193f4e11e": "Styr skrivbordsskärm",
+  "6b731f5be0204496": "Skicka mus- och tangentbordsinmatning till den här datorns skrivbord."
 }

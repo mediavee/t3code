@@ -24713,13 +24713,39 @@
   "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
   "7fb949a3145125c8": "Parowanie…",
   "a6accb76b7718260": "Inna maszyna",
-  "8885c9d62a51634b": [["title"], ", delegowane z ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " zadanie"], "few": [["count"], " zadania"], "many": [["count"], " zadań"], "other": [["count"], " zadania"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegowane z ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
+  ],
   "06e2de68da5e8b79": "Wznawiaj po błędach dostawcy",
   "cf1ca506ff89250d": "Błędy dostawcy",
   "1a8546bc3686d227": "Wznawia turę, która nie powiodła się z powodu błędu serwera lub połączenia dostawcy, maksymalnie trzy razy: po 15 sekundach, 1 minucie i 3 minutach.",
   "6edd156bb4ae7389": "ponów ponowienie nieudane błąd 502 503 brama połączenie odzyskaj kontynuuj retry failed error gateway connection recover continue",
   "d4f2687eb4ebd9ee": "Nie udało się wznowić nieudanych sesji",
-  "6138dba25a998399": [["count", "plural", {"one": [["count"], " sesja nie powiodła się w ostatniej godzinie"], "few": [["count"], " sesje nie powiodły się w ostatniej godzinie"], "many": [["count"], " sesji nie powiodło się w ostatniej godzinie"], "other": [["count"], " sesji nie powiodło się w ostatniej godzinie"]}]],
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sesja nie powiodła się w ostatniej godzinie"],
+        "few": [["count"], " sesje nie powiodły się w ostatniej godzinie"],
+        "many": [["count"], " sesji nie powiodło się w ostatniej godzinie"],
+        "other": [["count"], " sesji nie powiodło się w ostatniej godzinie"]
+      }
+    ]
+  ],
   "3a1689835035219c": "Wznów wszystkie",
   "4b155ec368397cd9": "Implementacja",
   "80eea8bf570080ab": "Przegląd",
@@ -24821,5 +24847,41 @@
   "89257a5d2d21ec89": "Schedules",
   "650f79d2ed2d4b82": "Schedules",
   "51a50d1bf91f5be2": "Archiwizuj zakończone wątki",
-  "bfcc8d5f019542e6": "Automatycznie archiwizuj zakończone wątki po tylu dniach bezczynności. Zarchiwizowane wątki usuwają obszerne szczegóły narzędzi po 7 dniach, zachowując wiadomości."
+  "bfcc8d5f019542e6": "Automatycznie archiwizuj zakończone wątki po tylu dniach bezczynności. Zarchiwizowane wątki usuwają obszerne szczegóły narzędzi po 7 dniach, zachowując wiadomości.",
+  "51b382f42ca3ca0f": "Otwórz ekran",
+  "7364eba75f19e628": "Zdalny ekran jest dostępny tylko w wątku.",
+  "36903c8bbdcccf72": "Ekran",
+  "7d2cf0d6ad7f66af": "Podglądaj i steruj ekranem pulpitu tej maszyny.",
+  "ba957a19e78fed31": "Połącz ponownie strumień ekranu",
+  "8663a891f69309ba": "Zdalny ekran jest niedostępny",
+  "ccc7959b9c38e82f": "Zaktualizuj serwer T3 Code w tym środowisku, aby podglądać i sterować jego ekranem.",
+  "f6760dd3b748b536": "Zdalny ekran jest wyłączony",
+  "b206dae23131c4dc": [
+    "Włącz zdalny ekran dla ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", aby oglądać jego pulpit na żywo, przejąć sterowanie w dowolnym momencie i pozwolić agentom w trybie pełnego dostępu obsługiwać aplikacje pulpitu."
+  ],
+  "6eb2fde3456ff0ff": "Włącz zdalny ekran dla tej maszyny, aby oglądać jej pulpit na żywo, przejąć sterowanie w dowolnym momencie i pozwolić agentom w trybie pełnego dostępu obsługiwać aplikacje pulpitu.",
+  "db09a347a1e04ece": "Włącz zdalny ekran",
+  "2aa7f1d1f235d11e": "Otwórz ustawienia Labs",
+  "b34dbaf6dcca8cba": "Oddaj sterowanie",
+  "4ed8f1dc99b37b8f": "Uprawnienie Dostępność nie jest przyznane na tym Macu. Możesz oglądać ekran, ale sterowanie myszą i klawiaturą wymaga Ustawienia systemowe → Prywatność i ochrona → Dostępność.",
+  "98e2f80609de294d": "Odmówiono dostępu do strumienia ekranu",
+  "7a6fe15d3be94ab2": "Wymagane uprawnienie Nagrywanie ekranu",
+  "f4a06168eb63e992": "Przyznaj aplikacji T3 Code uprawnienie Nagrywanie ekranu (oraz Dostępność do sterowania) w Ustawieniach systemowych macOS → Prywatność i ochrona, a następnie połącz ponownie.",
+  "eee51c2e7cbc80ec": "Sprawdź uprawnienia ponownie",
+  "d985f6f9c1eb4b35": "Sterownik zdalnego ekranu jest niedostępny",
+  "874c5d63fba5600d": "Uruchamianie strumienia ekranu na żywo…",
+  "7f17d2cf84e7acdc": "Strumieniuje pulpit tej maszyny w prawym panelu z przejmowaniem sterowania na żywo i udostępnia narzędzia computer_* agentom w trybie pełnego dostępu. Wyłączenie natychmiast zamyka aktywne strumienie i zatrzymuje natywny sterownik.",
+  "e3e89bbf88228a9e": "Zdalny ekran",
+  "21fc2e611c0043df": "beta zdalny ekran pulpit computer use screencapturekit xvfb vnc sterowanie",
+  "f57a712006d129a6": "Odmowa dostępu",
+  "023e15e42057458e": "Wymagane uprawnienie",
+  "b729c96a2b57f763": "Wyświetl ekran pulpitu",
+  "c901fa456844ed61": "Oglądaj transmisję na żywo z ekranu pulpitu tej maszyny.",
+  "adbdf21193f4e11e": "Steruj ekranem pulpitu",
+  "6b731f5be0204496": "Wysyłaj zdarzenia myszy i klawiatury na pulpit tej maszyny."
 }

@@ -82,6 +82,7 @@ import * as Schema from "effect/Schema";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
+  AuthDesktopViewScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
   missingWorkspacePath,
@@ -2265,6 +2266,10 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef?.environmentId ?? null,
     AuthPreviewOperateScope,
   );
+  const canViewDesktopScreen = useEnvironmentScope(
+    activeThreadRef?.environmentId ?? null,
+    AuthDesktopViewScope,
+  );
   const shownPreviewMiniPlayer =
     activeThreadRef &&
     activePreviewMiniPlayer &&
@@ -2711,6 +2716,7 @@ export default function ChatView(props: ChatViewProps) {
   const {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
+    addScreenSurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
@@ -4613,6 +4619,11 @@ export default function ChatView(props: ChatViewProps) {
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
+          onAddScreen={
+            serverConfig?.environment.capabilities.desktopScreen === true
+              ? addScreenSurfaceStable
+              : undefined
+          }
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
@@ -4621,6 +4632,11 @@ export default function ChatView(props: ChatViewProps) {
           pullRequestAvailable={pullRequestSurfaceAvailable}
           pullRequestsAvailable={linkedItemsSurfaceAvailable}
           deviceAvailable={activeThreadRef !== null}
+          screenAvailable={
+            activeThreadRef !== null &&
+            canViewDesktopScreen &&
+            serverConfig?.environment.capabilities.desktopScreen === true
+          }
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
         >

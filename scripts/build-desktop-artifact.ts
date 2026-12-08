@@ -1008,6 +1008,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/browser-secret/**/*",
   "!apps/desktop/prod-resources/apple-speech",
   "!apps/desktop/prod-resources/apple-speech/**/*",
+  "!apps/desktop/prod-resources/desktop-driver",
+  "!apps/desktop/prod-resources/desktop-driver/**/*",
   "!apps/desktop/prod-resources/windows-server",
   "!apps/desktop/prod-resources/windows-server/**/*",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
@@ -1138,6 +1140,9 @@ export const LINUX_REQUIRED_RESOURCE_EXECUTABLES = [
 ] as const;
 export const MAC_APPLE_SPEECH_EXTRA_RESOURCES = [
   { from: "apps/desktop/prod-resources/apple-speech", to: "apple-speech" },
+] as const;
+const DESKTOP_DRIVER_EXTRA_RESOURCES = [
+  { from: "apps/desktop/prod-resources/desktop-driver", to: "desktop-driver" },
 ] as const;
 
 export interface MacPasskeySigningConfiguration {
@@ -2518,6 +2523,76 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input: 
   );
 });
 
+export const stageDesktopDriver = Effect.fn("stageDesktopDriver")(function* (input: {
+  readonly repoRoot: string;
+  readonly stageResourcesDir: string;
+  readonly platform: typeof BuildPlatform.Type;
+  readonly arch: typeof BuildArch.Type;
+  readonly verbose: boolean;
+}) {
+  if (input.platform !== "mac" && input.platform !== "linux") return false;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const outputPath = path.join(input.stageResourcesDir, "desktop-driver", "t3-desktop-driver");
+  if (input.platform === "mac") {
+    yield* runCommand(
+      ChildProcess.make(
+        "bash",
+        [
+          path.join(input.repoRoot, "native/desktop-driver-macos/build.sh"),
+          "--arch",
+          input.arch,
+          "--output",
+          outputPath,
+        ],
+        { cwd: input.repoRoot },
+      ),
+      { label: "build macOS desktop screen driver", verbose: input.verbose },
+    );
+  } else {
+    const linuxPrebuilt = path.join(
+      input.repoRoot,
+      "native/desktop-driver-linux/.build/release/t3-desktop-driver",
+    );
+    const hasHeaders =
+      (yield* fs.exists("/usr/include/X11/Xlib.h")) &&
+      (yield* fs.exists("/usr/include/X11/extensions/XTest.h")) &&
+      (yield* fs.exists("/usr/include/jpeglib.h"));
+    if (yield* fs.exists(linuxPrebuilt)) {
+      yield* fs.makeDirectory(path.dirname(outputPath), { recursive: true });
+      yield* fs.copyFile(linuxPrebuilt, outputPath);
+      yield* fs.chmod(outputPath, 0o755);
+    } else if (hasHeaders) {
+      yield* runCommand(
+        ChildProcess.make(
+          "bash",
+          [
+            path.join(input.repoRoot, "native/desktop-driver-linux/build.sh"),
+            "--output",
+            outputPath,
+          ],
+          { cwd: input.repoRoot },
+        ),
+        { label: "build Linux desktop screen driver", verbose: input.verbose },
+      );
+    } else {
+      yield* Effect.logWarning(
+        "[desktop-artifact] Skipping Linux desktop screen driver: missing X11/XTest/libjpeg headers.",
+      );
+      return false;
+    }
+  }
+  if (!(yield* fs.exists(outputPath))) {
+    return yield* new ResourceMonitorBuildOutputMissingError({
+      binaryPath: outputPath,
+      rustTarget: `${input.platform === "mac" ? "darwin" : "linux"}-${input.arch}`,
+      platform: input.platform,
+      arch: input.arch,
+    });
+  }
+  return true;
+});
+
 const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet")(function* (
   sourcePng: string,
   targetIcns: string,
@@ -2836,6 +2911,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     | undefined,
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
+  desktopDriverBundled = platform === "mac",
 ) {
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
@@ -2878,6 +2954,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
+      ...((platform === "mac" || platform === "linux") && desktopDriverBundled
+        ? DESKTOP_DRIVER_EXTRA_RESOURCES
+        : []),
       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
     ],
@@ -3726,7 +3805,11 @@ const readElfMachine = Effect.fn("desktopArtifact.readElfMachine")(function* (fi
 
 export const validateLinuxPackagedPayload = Effect.fn(
   "desktopArtifact.validateLinuxPackagedPayload",
-)(function* (input: { readonly stageDistDir: string; readonly verbose?: boolean }) {
+)(function* (input: {
+  readonly stageDistDir: string;
+  readonly expectDesktopDriver?: boolean;
+  readonly verbose?: boolean;
+}) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const hostArch = yield* HostProcess.Architecture;
@@ -3788,7 +3871,10 @@ export const validateLinuxPackagedPayload = Effect.fn(
     for (const unpackedFile of unpackedFiles) {
       yield* checkFile(`app.asar.unpacked/${unpackedFile}`, false);
     }
-    for (const helper of LINUX_REQUIRED_RESOURCE_EXECUTABLES) {
+    for (const helper of [
+      ...LINUX_REQUIRED_RESOURCE_EXECUTABLES,
+      ...(input.expectDesktopDriver ? ["desktop-driver/t3-desktop-driver"] : []),
+    ]) {
       yield* checkFile(helper, true);
     }
     if (missingFiles.length > 0 || wrongArchitectureFiles.length > 0) {
@@ -4041,6 +4127,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     arch: options.arch,
     verbose: options.verbose,
   });
+  const desktopDriverBundled = yield* stageDesktopDriver({
+    repoRoot,
+    stageResourcesDir,
+    platform: options.platform,
+    arch: options.arch,
+    verbose: options.verbose,
+  });
 
   yield* assertPlatformBuildResources(
     options.platform,
@@ -4144,6 +4237,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
         : undefined,
       bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
       options.arch,
+      desktopDriverBundled,
     ),
     dependencies: stageDependencies,
     devDependencies: {
@@ -4316,7 +4410,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     });
   }
   if (options.platform === "linux") {
-    yield* validateLinuxPackagedPayload({ stageDistDir, verbose: options.verbose });
+    yield* validateLinuxPackagedPayload({
+      stageDistDir,
+      expectDesktopDriver: desktopDriverBundled,
+      verbose: options.verbose,
+    });
   }
   // x64 builds on arm64 runners; the arm64 check covers the shared JS bundle.
   if (options.platform === "mac" && options.arch === "arm64" && hostPlatform === "darwin") {

@@ -23183,13 +23183,28 @@
   "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
   "7fb949a3145125c8": "Association…",
   "a6accb76b7718260": "Autre machine",
-  "8885c9d62a51634b": [["title"], ", délégué depuis ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tâche"], "other": [["count"], " tâches"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", délégué depuis ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " tâche"], "other": [["count"], " tâches"] }]
+  ],
   "06e2de68da5e8b79": "Reprendre après une erreur du fournisseur",
   "cf1ca506ff89250d": "Erreurs du fournisseur",
   "1a8546bc3686d227": "Reprend un tour qui a échoué sur une erreur de serveur ou de connexion du fournisseur, jusqu’à trois fois, après 15 secondes, 1 minute puis 3 minutes.",
   "6edd156bb4ae7389": "réessayer échec erreur 502 503 passerelle connexion reprise continuer",
   "d4f2687eb4ebd9ee": "Impossible de reprendre les sessions en échec",
-  "6138dba25a998399": [["count", "plural", {"one": [["count"], " session a échoué dans la dernière heure"], "other": [["count"], " sessions ont échoué dans la dernière heure"]}]],
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " session a échoué dans la dernière heure"],
+        "other": [["count"], " sessions ont échoué dans la dernière heure"]
+      }
+    ]
+  ],
   "3a1689835035219c": "Tout reprendre",
   "4b155ec368397cd9": "Implémentation",
   "80eea8bf570080ab": "Revue",
@@ -23272,5 +23287,41 @@
   "89257a5d2d21ec89": "Planifications",
   "650f79d2ed2d4b82": "Planifications",
   "51a50d1bf91f5be2": "Archiver les fils terminés",
-  "bfcc8d5f019542e6": "Archiver automatiquement les fils terminés après ce nombre de jours d’inactivité. Les fils archivés suppriment les détails volumineux des outils après 7 jours tout en conservant les messages."
+  "bfcc8d5f019542e6": "Archiver automatiquement les fils terminés après ce nombre de jours d’inactivité. Les fils archivés suppriment les détails volumineux des outils après 7 jours tout en conservant les messages.",
+  "51b382f42ca3ca0f": "Ouvrir l’écran",
+  "7364eba75f19e628": "L’écran distant n’est disponible que depuis un fil.",
+  "36903c8bbdcccf72": "Écran",
+  "7d2cf0d6ad7f66af": "Observer et contrôler l’écran de bureau de cette machine.",
+  "ba957a19e78fed31": "Reconnecter le flux d’écran",
+  "8663a891f69309ba": "L’écran distant n’est pas disponible",
+  "ccc7959b9c38e82f": "Mettez à jour le serveur T3 Code de cet environnement pour afficher et contrôler son écran.",
+  "f6760dd3b748b536": "L’écran distant est désactivé",
+  "b206dae23131c4dc": [
+    "Activez l’écran distant pour ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " afin de voir son bureau en direct, reprendre la main à tout moment et autoriser les agents en accès complet à piloter des applications de bureau."
+  ],
+  "6eb2fde3456ff0ff": "Activez l’écran distant pour cette machine afin de voir son bureau en direct, reprendre la main à tout moment et autoriser les agents en accès complet à piloter des applications de bureau.",
+  "db09a347a1e04ece": "Activer l’écran distant",
+  "2aa7f1d1f235d11e": "Ouvrir les réglages Labs",
+  "b34dbaf6dcca8cba": "Rendre la main",
+  "4ed8f1dc99b37b8f": "L’autorisation Accessibilité n’est pas accordée sur ce Mac. Vous pouvez observer, mais le contrôle souris et clavier nécessite Réglages Système → Confidentialité et sécurité → Accessibilité.",
+  "98e2f80609de294d": "Accès au flux d’écran refusé",
+  "7a6fe15d3be94ab2": "Autorisation d’enregistrement d’écran requise",
+  "f4a06168eb63e992": "Accordez l’enregistrement d’écran (et l’accessibilité pour le contrôle) à T3 Code dans Réglages Système de macOS → Confidentialité et sécurité, puis reconnectez-vous.",
+  "eee51c2e7cbc80ec": "Vérifier les autorisations à nouveau",
+  "d985f6f9c1eb4b35": "Pilote d’écran distant indisponible",
+  "874c5d63fba5600d": "Démarrage du flux d’écran en direct…",
+  "7f17d2cf84e7acdc": "Diffuse le bureau de cette machine dans le panneau droit avec reprise en main en direct, et expose les outils computer_* aux agents en mode accès complet. La désactivation ferme immédiatement les flux actifs et arrête le pilote natif.",
+  "e3e89bbf88228a9e": "Écran distant",
+  "21fc2e611c0043df": "beta ecran distant bureau computer use capture screencapturekit xvfb vnc controle",
+  "f57a712006d129a6": "Accès refusé",
+  "023e15e42057458e": "Autorisation requise",
+  "b729c96a2b57f763": "Voir l'écran du bureau",
+  "c901fa456844ed61": "Regarder le flux en direct de l'écran du bureau de cette machine.",
+  "adbdf21193f4e11e": "Contrôler l'écran du bureau",
+  "6b731f5be0204496": "Envoyer des entrées souris et clavier au bureau de cette machine."
 }

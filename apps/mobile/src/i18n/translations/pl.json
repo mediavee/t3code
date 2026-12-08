@@ -15015,8 +15015,36 @@
   "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
   "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
   "a6accb76b7718260": "Inna maszyna",
-  "8885c9d62a51634b": [["title"], ", delegowane z ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " zadanie"], "few": [["count"], " zadania"], "many": [["count"], " zadań"], "other": [["count"], " zadania"]}]],
-  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", {"one": [["count"], " zadanie"], "few": [["count"], " zadania"], "many": [["count"], " zadań"], "other": [["count"], " zadania"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegowane z ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " zadanie"],
+        "few": [["count"], " zadania"],
+        "many": [["count"], " zadań"],
+        "other": [["count"], " zadania"]
+      }
+    ]
+  ],
   "cf1ca506ff89250d": "Błędy dostawcy",
   "06e2de68da5e8b79": "Wznawiaj po błędach dostawcy",
   "1a8546bc3686d227": "Wznawia turę, która nie powiodła się z powodu błędu serwera lub połączenia dostawcy, maksymalnie trzy razy: po 15 sekundach, 1 minucie i 3 minutach.",
@@ -15104,5 +15132,11 @@
   "f9b575deb23fa4d1": "Zastępuje znane T3 sekrety, klucze prywatne i hasła w adresach URL tekstem [redacted] w poleceniach i wynikach narzędzi, które zapisuje i pokazuje.",
   "5df30bd321698c5f": "sekrety",
   "48322eba90d3a030": "maskuj",
-  "c481aa84ba4d7bc6": "ukryj"
+  "c481aa84ba4d7bc6": "ukryj",
+  "e3e89bbf88228a9e": "Zdalny ekran",
+  "152975b7c99b8214": "Strumieniuje pulpit maszyny z przejmowaniem sterowania na żywo i udostępnia narzędzia computer_* agentom w trybie pełnego dostępu. Wyłączenie natychmiast zamyka aktywne strumienie.",
+  "b729c96a2b57f763": "Wyświetl ekran pulpitu",
+  "c901fa456844ed61": "Oglądaj transmisję na żywo z ekranu pulpitu tej maszyny.",
+  "adbdf21193f4e11e": "Steruj ekranem pulpitu",
+  "6b731f5be0204496": "Wysyłaj zdarzenia myszy i klawiatury na pulpit tej maszyny."
 }

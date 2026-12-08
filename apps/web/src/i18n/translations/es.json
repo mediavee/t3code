@@ -23072,13 +23072,28 @@
   "cf60d69dc03bf548": "Esta ruta se modificó o se eliminó durante el emparejamiento.",
   "7fb949a3145125c8": "Emparejando…",
   "a6accb76b7718260": "Otra máquina",
-  "8885c9d62a51634b": [["title"], ", delegado desde ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tarea"], "other": [["count"], " tareas"]}]],
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado desde ",
+    ["machine"],
+    ", ",
+    ["count", "plural", { "one": [["count"], " tarea"], "other": [["count"], " tareas"] }]
+  ],
   "06e2de68da5e8b79": "Reanudar tras errores del proveedor",
   "cf1ca506ff89250d": "Errores del proveedor",
   "1a8546bc3686d227": "Reanuda un turno que falló por un error de servidor o de conexión del proveedor, hasta tres veces, tras 15 segundos, 1 minuto y 3 minutos.",
   "6edd156bb4ae7389": "reintentar fallo error 502 503 pasarela conexión recuperar continuar",
   "d4f2687eb4ebd9ee": "No se pudieron reanudar las sesiones fallidas",
-  "6138dba25a998399": [["count", "plural", {"one": [["count"], " sesión falló en la última hora"], "other": [["count"], " sesiones fallaron en la última hora"]}]],
+  "6138dba25a998399": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sesión falló en la última hora"],
+        "other": [["count"], " sesiones fallaron en la última hora"]
+      }
+    ]
+  ],
   "3a1689835035219c": "Reanudar todo",
   "4b155ec368397cd9": "Implementación",
   "80eea8bf570080ab": "Revisión",
@@ -23160,5 +23175,41 @@
   "89257a5d2d21ec89": "Schedules",
   "650f79d2ed2d4b82": "Schedules",
   "51a50d1bf91f5be2": "Archivar hilos resueltos",
-  "bfcc8d5f019542e6": "Archivar automáticamente los hilos resueltos tras este número de días de inactividad. Los hilos archivados recortan los detalles extensos de herramientas tras 7 días manteniendo los mensajes."
+  "bfcc8d5f019542e6": "Archivar automáticamente los hilos resueltos tras este número de días de inactividad. Los hilos archivados recortan los detalles extensos de herramientas tras 7 días manteniendo los mensajes.",
+  "51b382f42ca3ca0f": "Abrir pantalla",
+  "7364eba75f19e628": "La pantalla remota solo está disponible desde un hilo.",
+  "36903c8bbdcccf72": "Pantalla",
+  "7d2cf0d6ad7f66af": "Ver y controlar la pantalla del escritorio de esta máquina.",
+  "ba957a19e78fed31": "Reconectar transmisión de pantalla",
+  "8663a891f69309ba": "La pantalla remota no está disponible",
+  "ccc7959b9c38e82f": "Actualiza el servidor de T3 Code de este entorno para ver y controlar su pantalla.",
+  "f6760dd3b748b536": "La pantalla remota está desactivada",
+  "b206dae23131c4dc": [
+    "Activa Pantalla remota para ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " para ver su escritorio en directo, tomar el control en cualquier momento y permitir que los agentes con acceso total operen apps de escritorio."
+  ],
+  "6eb2fde3456ff0ff": "Activa Pantalla remota para esta máquina para ver su escritorio en directo, tomar el control en cualquier momento y permitir que los agentes con acceso total operen apps de escritorio.",
+  "db09a347a1e04ece": "Activar Pantalla remota",
+  "2aa7f1d1f235d11e": "Abrir ajustes de Labs",
+  "b34dbaf6dcca8cba": "Devolver control",
+  "4ed8f1dc99b37b8f": "El permiso de Accesibilidad no está concedido en este Mac. Puedes mirar, pero el control de ratón y teclado requiere Ajustes del Sistema → Privacidad y seguridad → Accesibilidad.",
+  "98e2f80609de294d": "Se rechazó el acceso a la transmisión de pantalla",
+  "7a6fe15d3be94ab2": "Se requiere permiso de Grabación de pantalla",
+  "f4a06168eb63e992": "Concede Grabación de pantalla (y Accesibilidad para el control) a T3 Code en Ajustes del Sistema de macOS → Privacidad y seguridad, y luego vuelve a conectar.",
+  "eee51c2e7cbc80ec": "Volver a comprobar permisos",
+  "d985f6f9c1eb4b35": "Controlador de pantalla remota no disponible",
+  "874c5d63fba5600d": "Iniciando transmisión de pantalla en directo…",
+  "7f17d2cf84e7acdc": "Transmite el escritorio de esta máquina en el panel derecho con toma de control en vivo y expone las herramientas computer_* a los agentes en modo de acceso total. Desactivarlo cierra las transmisiones activas y detiene el controlador nativo de inmediato.",
+  "e3e89bbf88228a9e": "Pantalla remota",
+  "21fc2e611c0043df": "beta pantalla remota escritorio computer use captura screencapturekit xvfb vnc control",
+  "f57a712006d129a6": "Acceso denegado",
+  "023e15e42057458e": "Permiso requerido",
+  "b729c96a2b57f763": "Ver la pantalla del escritorio",
+  "c901fa456844ed61": "Ver transmisiones en vivo de la pantalla del escritorio de esta máquina.",
+  "adbdf21193f4e11e": "Controlar la pantalla del escritorio",
+  "6b731f5be0204496": "Enviar entradas de ratón y teclado al escritorio de esta máquina."
 }
