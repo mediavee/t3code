@@ -179,6 +179,7 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import * as TransientFailureRecoveryWorker from "./orchestration-v2/TransientFailureRecoveryWorker.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
@@ -3586,6 +3587,8 @@ const layerWsRpc = (
         const hostResources = yield* HostResources.HostResources;
         const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
         const relayClient = yield* RelayClient.RelayClient;
+        const transientFailureRecovery =
+          yield* TransientFailureRecoveryWorker.TransientFailureRecovery;
         // Webhook URLs start agents; expose them only to operate-scoped sessions while keeping tasks readable.
         const withVisibleWebhookUrls = (result: ScheduledTaskListResult): ScheduledTaskListResult =>
           currentSession.scopes.includes(AuthOrchestrationOperateScope)
@@ -3752,6 +3755,8 @@ const layerWsRpc = (
             threadManagement.stopWorkflow(input),
           [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: (input) =>
             threadManagement.forceStopThread(input),
+          [ORCHESTRATION_V2_WS_METHODS.resumeFailedThreads]: (input) =>
+            transientFailureRecovery.resumeFailedThreads(input),
           [ORCHESTRATION_V2_WS_METHODS.getWorkflowScript]: (input) =>
             readWorkflowScript({ scriptPath: input.scriptPath }),
           [ORCHESTRATION_V2_WS_METHODS.getNativeChildWork]: (input) =>
