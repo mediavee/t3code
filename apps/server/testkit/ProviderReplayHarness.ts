@@ -31,6 +31,7 @@ import * as PreviewAgentActivity from "../src/preview/PreviewAgentActivity.ts";
 import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunner.ts";
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegistry.ts";
+import * as KnownSecrets from "../src/secrets/KnownSecrets.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
@@ -394,6 +395,7 @@ export function layerWithRegistry<Error>(
       }),
     ),
     Layer.provide(ProviderTurnStartServiceTestkit.layer),
+    Layer.provide(KnownSecrets.layer),
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)(

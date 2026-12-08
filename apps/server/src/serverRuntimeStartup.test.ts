@@ -48,6 +48,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as McpSessionRegistryTestkit from "./mcp/McpSessionRegistry.testkit.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
+import * as KnownSecrets from "./secrets/KnownSecrets.ts";
 import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -274,7 +275,13 @@ const layerStartupDependencies = (options: {
         McpSessionRegistryTestkit.layer,
         ProviderInstanceRegistry.layerEmpty,
         CommandOutputHub.layer.pipe(
-          Layer.provide(Layer.merge(RuntimeLayer.layerEventSink, ProjectionStore.layer)),
+          Layer.provide(
+            Layer.mergeAll(
+              RuntimeLayer.layerEventSink,
+              ProjectionStore.layer,
+              KnownSecrets.layerTest(),
+            ),
+          ),
         ),
         TextGeneration.layer.pipe(
           Layer.provide(

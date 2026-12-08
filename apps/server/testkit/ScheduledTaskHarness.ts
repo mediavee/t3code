@@ -47,6 +47,7 @@ import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as ProviderRegistry from "../src/provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../src/scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../src/scheduling/Scheduler.ts";
+import * as KnownSecrets from "../src/secrets/KnownSecrets.ts";
 import * as SecretRequests from "../src/secrets/SecretRequests.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import * as TerminalManager from "../src/terminal/Manager.ts";
@@ -374,6 +375,7 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
     Layer.provideMerge(layerOrchestrator),
     Layer.provideMerge(layerManagedPolicy),
     Layer.provideMerge(NodeCrypto.layer),
+    Layer.provideMerge(KnownSecrets.layerTest()),
   );
 
   return options.processRunner === undefined
