@@ -387,6 +387,8 @@ export const PullRequestListEntry = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   observedAt: Schema.optional(Schema.Finite),
+  /** The account this row was read as, where a host's viewer varies by repository. */
+  viewer: Schema.optional(TrimmedNonEmptyString),
   viewerReviewRequested: Schema.Boolean,
   labels: Schema.Array(PullRequestLabel),
   reviewDecision: Schema.optional(PullRequestReviewDecision),
@@ -1051,12 +1053,17 @@ export type PullRequestUnavailableReason = typeof PullRequestUnavailableReason.T
  * against the row's login, so the name is resolved before either comparison rather than being
  * matched as the literal login "me".
  */
+/** Whether an author filter names the viewer (`me` or `@me`) rather than a login. */
+export function isPullRequestViewerAuthorFilter(author: string): boolean {
+  return /^@?me$/i.test(author.trim());
+}
+
 export function resolvePullRequestAuthorFilter(
   author: string,
   viewer: string | null | undefined,
 ): string {
   const trimmed = author.trim();
-  if (!/^@?me$/i.test(trimmed)) return trimmed;
+  if (!isPullRequestViewerAuthorFilter(trimmed)) return trimmed;
   return viewer === null || viewer === undefined || viewer.trim().length === 0 ? trimmed : viewer;
 }
 
