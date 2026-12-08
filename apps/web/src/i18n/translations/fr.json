@@ -23185,5 +23185,12 @@
   "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
   "7fb949a3145125c8": "Association…",
   "a6accb76b7718260": "Autre machine",
-  "8885c9d62a51634b": [["title"], ", délégué depuis ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tâche"], "other": [["count"], " tâches"]}]]
+  "8885c9d62a51634b": [["title"], ", délégué depuis ", ["machine"], ", ", ["count", "plural", {"one": [["count"], " tâche"], "other": [["count"], " tâches"]}]],
+  "06e2de68da5e8b79": "Reprendre après une erreur du fournisseur",
+  "cf1ca506ff89250d": "Erreurs du fournisseur",
+  "1a8546bc3686d227": "Reprend un tour qui a échoué sur une erreur de serveur ou de connexion du fournisseur, jusqu’à trois fois, après 15 secondes, 1 minute puis 3 minutes.",
+  "6edd156bb4ae7389": "réessayer échec erreur 502 503 passerelle connexion reprise continuer",
+  "d4f2687eb4ebd9ee": "Impossible de reprendre les sessions en échec",
+  "6138dba25a998399": [["count", "plural", {"one": [["count"], " session a échoué dans la dernière heure"], "other": [["count"], " sessions ont échoué dans la dernière heure"]}]],
+  "3a1689835035219c": "Tout reprendre"
 }
