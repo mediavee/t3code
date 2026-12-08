@@ -85,6 +85,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  PlusIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -152,6 +153,8 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
+import { useAllBots, useBotCreateDialogStore, useBotSupportedEnvironmentIds } from "../state/bots";
+import { BotMonogram } from "./bots/BotMonogram";
 import {
   useAnyEnvironmentHiding,
   useHiddenThreadKeys,
@@ -556,6 +559,9 @@ function OpenCommandPaletteDialog(props: {
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
+  const allBots = useAllBots();
+  const botSupportedEnvironments = useBotSupportedEnvironmentIds();
+  const openBotCreateDialog = useBotCreateDialogStore((state) => state.openDialog);
   const referenceThreadRef =
     pathname === "/pull-requests"
       ? environments.some((environment) => environment.serverConfig !== null)
@@ -1962,6 +1968,48 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/schedules", search: {} });
     },
   });
+
+  if (botSupportedEnvironments.length > 0) {
+    actionItems.push({
+      kind: "action",
+      value: "action:new-bot",
+      searchTerms: ["bot", "new bot", "agent", "assistant", "playbook", "memory", "hindsight"],
+      title: gt`New bot…`,
+      icon: <PlusIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openBotCreateDialog();
+      },
+    });
+    const botEnvLabels = new Map(environments.map((env) => [env.environmentId, env.label]));
+    const showBotEnv = environments.length > 1;
+    for (const { environmentId: botEnvId, bot } of allBots) {
+      const envLabel = showBotEnv ? botEnvLabels.get(botEnvId) : undefined;
+      const baseDescription =
+        bot.archivedAt !== null ? gt`${{ name: bot.name }} (Archived)` : bot.name;
+      actionItems.push({
+        kind: "action",
+        value: `action:bot:${botEnvId}:${bot.id}`,
+        searchTerms: [
+          "bot",
+          bot.name,
+          bot.handle,
+          `@${bot.handle}`,
+          bot.description,
+          ...(envLabel ? [envLabel] : []),
+          ...(bot.archivedAt !== null ? ["archived", "restore"] : []),
+        ],
+        title: gt`Go to bot @${{ handle: bot.handle }}`,
+        description: envLabel ? `${baseDescription} · ${envLabel}` : baseDescription,
+        icon: <BotMonogram name={bot.name} handle={bot.handle} />,
+        run: async () => {
+          await navigate({
+            to: "/bots/$environmentId/$botId",
+            params: { environmentId: botEnvId, botId: bot.id },
+          });
+        },
+      });
+    }
+  }
 
   if (workflowsReachable) {
     actionItems.push({

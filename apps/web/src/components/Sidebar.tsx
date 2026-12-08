@@ -296,6 +296,8 @@ import {
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
+import { SidebarBotsSection } from "./bots/SidebarBotsSection";
+import { useAllBots } from "../state/bots";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -1226,7 +1228,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
-  const threads = useQuietThreadShells(isSearchingThreads);
+  const rawThreads = useQuietThreadShells(isSearchingThreads);
+  const allBots = useAllBots();
+  // Active bots already surface their main workspace under the Bots section; hide the duplicate thread row unless searching or directly opened.
+  const hiddenBotMainThreadKeys = new Set<string>();
+  if (!isSearchingThreads) {
+    for (const { environmentId, bot } of allBots) {
+      if (bot.archivedAt === null && bot.mainThreadId !== null) {
+        const key = scopedThreadKey(scopeThreadRef(environmentId, bot.mainThreadId));
+        if (routeThreadRef === null || scopedThreadKey(routeThreadRef) !== key) {
+          hiddenBotMainThreadKeys.add(key);
+        }
+      }
+    }
+  }
+  const threads =
+    hiddenBotMainThreadKeys.size === 0
+      ? rawThreads
+      : rawThreads.filter((thread) => !hiddenBotMainThreadKeys.has(threadShellKey(thread)));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -3832,6 +3851,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {!isSearchingThreads ? <SidebarBotsSection /> : null}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
