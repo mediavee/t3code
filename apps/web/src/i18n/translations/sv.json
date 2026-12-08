@@ -23116,6 +23116,13 @@
   "f18d845916365680": "Ogiltig kontroll",
   "59b791df7e6b9722": "En webhook-uppgift kan inte ha ett kontrollkommando.",
   "9e10b1a25bb734ec": ["Ange hela sekunder från 1 till ", ["max"], ", eller lämna tomt."],
-  "f7b3543609c65620": "Detaljer togs bort efter 14 dagar i arkivet.",
-  "7d592f3346a6ad61": "Detaljer togs bort efter 14 dagar i arkivet."
+  "f92f5fb746710158": "Details removed after 7 days in the archive.",
+  "cd8c7500b99e5b9f": "Open schedules",
+  "9ab3ca8065e7c860": "CPU usage history",
+  "b851ffd1620b4f16": "Memory usage history",
+  "3d7223e3760de8a7": "Details removed after 7 days in the archive.",
+  "89257a5d2d21ec89": "Schedules",
+  "650f79d2ed2d4b82": "Schedules",
+  "51a50d1bf91f5be2": "Arkivera avslutade trådar",
+  "bfcc8d5f019542e6": "Arkivera avslutade trådar automatiskt efter så här många dagars inaktivitet. Arkiverade trådar tar bort omfattande verktygsdetaljer efter 7 dagar medan meddelanden sparas."
 }

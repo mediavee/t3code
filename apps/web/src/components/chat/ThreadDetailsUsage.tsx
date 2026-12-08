@@ -354,7 +354,7 @@ export function UsageRow({
   tone,
   tick = null,
   value,
-  ariaValue = value,
+  ariaValue,
   description = [],
   tooltip,
   muted = false,
@@ -366,7 +366,7 @@ export function UsageRow({
   readonly tone: UsageTone;
   /** A marker on the bar, from 0 to 100. */
   readonly tick?: number | null;
-  readonly value: string;
+  readonly value: ReactNode;
   readonly ariaValue?: string;
   /** Tooltip details a screen reader announces after the row's name. */
   readonly description?: readonly string[];
@@ -376,8 +376,9 @@ export function UsageRow({
 }) {
   const gt = useGT();
   const descriptionId = useId();
+  const resolvedAriaValue = ariaValue ?? (typeof value === "string" ? value : "");
   const rowProps = {
-    "aria-label": gt`${{ label }}: ${{ value: ariaValue }}`,
+    "aria-label": gt`${{ label }}: ${{ value: resolvedAriaValue }}`,
     "aria-describedby": description.length > 0 ? descriptionId : undefined,
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
