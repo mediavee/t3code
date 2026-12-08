@@ -15,8 +15,16 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as ServerConfig from "../config.ts";
 import { makeCodexAppServerSpawnCommand } from "../orchestration-v2/Adapters/CodexAdapter.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
-import { make, ownedAgentSlice } from "./agentScope.ts";
+import {
+  make,
+  ownedAgentSlice,
+  removeThreadTempEntry,
+  threadTempDirectory,
+  threadTempDirectoryName,
+  threadTempRoot,
+} from "./agentScope.ts";
 
 const GiB = 1024 ** 3;
 
@@ -36,16 +44,23 @@ const withFakeSystemd = <A, E>(
     readonly stateDir: string;
     readonly cgroupRoot: string;
     readonly memory: { total: number; swapKb: number };
+    readonly bin: string;
   }) => Effect.Effect<A, E>,
   // A user manager older than systemd 253 rejects OOMPolicy on scopes.
   {
     oomPolicy = true,
     leftovers = false,
     liveOwner = false,
+    noScopes = false,
+    memoryMaxGiB = null,
+    environment = {},
   }: {
     readonly oomPolicy?: boolean;
     readonly leftovers?: boolean;
     readonly liveOwner?: boolean;
+    readonly noScopes?: boolean;
+    readonly memoryMaxGiB?: number | null;
+    readonly environment?: NodeJS.ProcessEnv;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -100,7 +115,8 @@ const withFakeSystemd = <A, E>(
       Effect.provideService(HostProcess.TotalMemoryBytes, () => memory.total),
       Effect.provideService(HostProcess.Environment, {
         PATH: bin,
-        XDG_RUNTIME_DIR: "/run/user/1",
+        ...(noScopes ? {} : { XDG_RUNTIME_DIR: "/run/user/1" }),
+        ...environment,
       }),
       Effect.provideService(FileSystem.FileSystem, {
         ...fileSystem,
@@ -114,15 +130,25 @@ const withFakeSystemd = <A, E>(
           fileSystem.writeFileString(path.replace("/sys/fs/cgroup", cgroupRoot), data, options),
       }),
     );
-    return yield* body({ scope, units, calls, failingVerbs, stateDir, cgroupRoot, memory }).pipe(
+    return yield* body({
+      scope,
+      units,
+      calls,
+      failingVerbs,
+      stateDir,
+      cgroupRoot,
+      memory,
+      bin,
+    }).pipe(
       Effect.ensuring(Effect.sync(() => NodeFS.rmSync(bin, { recursive: true, force: true }))),
     );
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      ),
+      Layer.mergeAll(
+        ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }),
+        ServerSettings.ServerSettingsService.layerTest({ agentMemoryMaxGiB: memoryMaxGiB }),
+      ).pipe(Layer.provideMerge(NodeServices.layer)),
     ),
   );
 
@@ -193,9 +219,9 @@ describe("AgentScope service", () => {
         expect(yield* scope.oomKilled("a")).toBe(false);
 
         units.set(unitOf(second), { activeState: "failed", result: "oom-kill" });
-        expect(yield* scope.oomKilled("a")).toBe(true);
+        expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: null });
         units.delete(unitOf(second));
-        expect(yield* scope.oomKilled("a")).toBe(true);
+        expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: null });
 
         yield* scope.clear("a");
         expect(yield* scope.oomKilled("a")).toBe(false);
@@ -211,7 +237,7 @@ describe("AgentScope service", () => {
           const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
           expect(agent.args).toContain("--property=OOMPolicy=stop");
           units.set(unitOf(agent), { activeState: "failed", result: "oom-kill" });
-          expect(yield* scope.oomKilled("a")).toBe(true);
+          expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: null });
 
           const executable = String(agent.args.at(-1));
           const codex = yield* launchCodex(scope, "a", {
@@ -357,4 +383,168 @@ describe("AgentScope service", () => {
       }),
     ),
   );
+  it.effect("starts thread agents in their own temp directory unless the instance sets one", () =>
+    withFakeSystemd(
+      ({ scope, stateDir, bin }) =>
+        Effect.gen(function* () {
+          const directory = threadTempDirectory(stateDir, "a");
+          const agent = yield* scope.wrap({
+            command: "agent",
+            args: ["--flag"],
+            name: "t",
+            threadId: "a",
+            env: { PATH: bin, TMPDIR: "/tmp/shared" },
+          });
+          const command = agent.args.slice(agent.args.indexOf("--") + 1);
+          expect(command).toEqual([
+            "/usr/bin/env",
+            `TMPDIR=${directory}`,
+            `TMP=${directory}`,
+            `TEMP=${directory}`,
+            NodePath.join(bin, "agent"),
+            "--flag",
+          ]);
+          expect(NodeFS.statSync(directory).mode & 0o777).toBe(0o700);
+
+          const configured = yield* scope.wrap({
+            command: "agent",
+            args: [],
+            name: "t",
+            threadId: "b",
+            env: { PATH: bin, TMPDIR: "/scratch/mine" },
+          });
+          expect(configured.args.join(" ")).not.toContain("TMPDIR=");
+          const threadless = yield* scope.wrap({ command: "agent", args: [], name: "t" });
+          expect(threadless.args.join(" ")).not.toContain("TMPDIR=");
+          expect(NodeFS.existsSync(threadTempDirectory(stateDir, "b"))).toBe(false);
+        }),
+      { environment: { TMPDIR: "/tmp/shared" } },
+    ),
+  );
+
+  it.effect("starts thread agents in their own temp directory without systemd", () =>
+    Effect.gen(function* () {
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      for (const platform of ["linux", "darwin"] as const) {
+        const scope = yield* make.pipe(
+          Effect.provideService(HostProcess.Platform, platform),
+          Effect.provideService(HostProcess.Environment, { PATH: "/usr/bin:/bin" }),
+          Effect.provideService(ProviderProcesses.ProviderProcesses, { hasOtherLiveOwner: false }),
+          Effect.provide(ProcessRunner.layer),
+        );
+        const launch = yield* scope.wrap({ command: "sh", args: [], name: "t", threadId: "a" });
+        const directory = threadTempDirectory(stateDir, "a");
+        expect(launch.args).toContain(`TMPDIR=${directory}`);
+        expect(launch.args.join(" ")).not.toContain("MemoryMax");
+        expect(yield* fileSystem.exists(directory)).toBe(true);
+      }
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }),
+          ServerSettings.ServerSettingsService.layerTest({ agentMemoryMaxGiB: 4 }),
+        ).pipe(Layer.provideMerge(NodeServices.layer)),
+      ),
+    ),
+  );
+
+  it.effect("caps a thread agent's memory only when a ceiling is set", () =>
+    withFakeSystemd(
+      ({ scope, units }) =>
+        Effect.gen(function* () {
+          const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
+          expect(agent.args).toContain(`--property=MemoryMax=${4 * GiB}`);
+          expect(agent.args).toContain("--property=MemorySwapMax=0");
+          const terminal = yield* scope.wrap({
+            command: "agent",
+            args: [],
+            name: "terminal",
+            survivesRestart: true,
+          });
+          expect(terminal.args.join(" ")).not.toContain("MemoryMax");
+          units.set(unitOf(agent), { activeState: "failed", result: "oom-kill" });
+          expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: 4 });
+        }),
+      { memoryMaxGiB: 4 },
+    ),
+  );
+
+  it.effect("leaves shared processes, missing commands and odd paths to the caller", () =>
+    withFakeSystemd(
+      ({ scope, stateDir, bin }) =>
+        Effect.gen(function* () {
+          const codex = yield* launchCodex(scope, "a");
+          expect(codex.args.join(" ")).not.toMatch(/TMPDIR=|MemoryMax/);
+
+          const missing = yield* scope.wrap({
+            command: "absent",
+            args: ["x"],
+            name: "t",
+            threadId: "b",
+          });
+          expect(missing).toEqual({ command: "absent", args: ["x"] });
+          expect(NodeFS.existsSync(threadTempDirectory(stateDir, "b"))).toBe(false);
+
+          const odd = NodePath.join(bin, "a=b");
+          NodeFS.writeFileSync(odd, "", { mode: 0o755 });
+          const launch = yield* scope.wrap({ command: odd, args: [], name: "t", threadId: "c" });
+          const command = launch.args.slice(launch.args.indexOf("--") + 1);
+          expect(command.slice(4)).toEqual(["/bin/sh", "-c", 'exec "$@"', "t3-agent", odd]);
+        }),
+      { memoryMaxGiB: 4 },
+    ),
+  );
+
+  it.effect("launches without a memory ceiling by default", () =>
+    withFakeSystemd(({ scope }) =>
+      Effect.gen(function* () {
+        const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
+        expect(agent.args.join(" ")).not.toMatch(/MemoryMax|MemorySwapMax/);
+      }),
+    ),
+  );
+});
+
+describe("removeThreadTempEntry", () => {
+  it.effect("removes a thread's temp directory without following symlinks", () =>
+    Effect.gen(function* () {
+      const { stateDir } = yield* ServerConfig.ServerConfig;
+      const outside = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-thread-tmp-outside-"));
+      NodeFS.writeFileSync(NodePath.join(outside, "keep"), "x");
+      const directory = threadTempDirectory(stateDir, "a");
+      NodeFS.mkdirSync(directory, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(directory, "scratch"), "x");
+      NodeFS.symlinkSync(outside, NodePath.join(directory, "link"));
+      NodeFS.symlinkSync(outside, threadTempDirectory(stateDir, "b"));
+
+      yield* removeThreadTempEntry(stateDir, threadTempDirectoryName("a"));
+      yield* removeThreadTempEntry(stateDir, threadTempDirectoryName("b"));
+      expect(NodeFS.existsSync(directory)).toBe(false);
+      expect(NodeFS.existsSync(threadTempDirectory(stateDir, "b"))).toBe(false);
+      expect(NodeFS.readFileSync(NodePath.join(outside, "keep"), "utf8")).toBe("x");
+
+      // A symlinked root would redirect the removal into another tree.
+      NodeFS.rmSync(threadTempRoot(stateDir), { recursive: true });
+      NodeFS.mkdirSync(NodePath.join(outside, "c"));
+      NodeFS.symlinkSync(outside, threadTempRoot(stateDir));
+      yield* removeThreadTempEntry(stateDir, "c");
+      expect(NodeFS.existsSync(NodePath.join(outside, "c"))).toBe(true);
+      NodeFS.rmSync(outside, { recursive: true, force: true });
+    }).pipe(
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "t3-thread-tmp-" }).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
+    ),
+  );
+
+  it("keeps thread ids that could leave the root inside one hashed component", () => {
+    expect(threadTempDirectoryName("thread-1")).toBe("thread-1");
+    for (const id of ["..", "a/../../b", ".hidden", ""]) {
+      expect(threadTempDirectoryName(id)).toMatch(/^h-[0-9a-f]{32}$/);
+    }
+  });
 });
