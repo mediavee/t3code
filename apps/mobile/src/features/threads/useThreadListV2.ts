@@ -11,6 +11,7 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import {
   resolveOlderSettledScopes,
+  settledPageUnits,
   type ThreadListV2ProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -383,7 +384,7 @@ export function useThreadListV2(input: {
       expandedDelegatedGroupKeys,
     ],
   );
-  useOlderSettledShelfGrowth(olderSettledShelf, layout.listedSettledThreads);
+  useOlderSettledShelfGrowth(olderSettledShelf, settledPageUnits(layout.listedSettledThreads));
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
   const pendingTasks = useMemo(() => {
     const scopedProjectKeys =
