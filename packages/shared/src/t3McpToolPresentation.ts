@@ -373,6 +373,17 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "device",
   ),
   device_close: tool(["Close", "Closing", "Closed", "a device"], "device", "device"),
+  computer_screen_info: tool(["Read", "Reading", "Read", "the screen layout"], "device", "device"),
+  computer_screenshot: tool(
+    ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "the screen"],
+    "device",
+    "device",
+  ),
+  computer_click: tool(["Click", "Clicking", "Clicked", "on the screen"], "device", "device"),
+  computer_drag: tool(["Drag", "Dragging", "Dragged", "on the screen"], "device", "device"),
+  computer_scroll: tool(["Scroll", "Scrolling", "Scrolled", "the screen"], "device", "device"),
+  computer_key: tool(["Press", "Pressing", "Pressed", "a key"], "device", "device"),
+  computer_type: tool(["Type", "Typing", "Typed", "text"], "device", "device"),
   run_scheduled_task_now: tool(
     ["Run", "Running", "Requested a run of", "a scheduled task"],
     "schedule-run",
