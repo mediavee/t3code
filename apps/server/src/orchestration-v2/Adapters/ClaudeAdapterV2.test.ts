@@ -88,6 +88,7 @@ import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
+import { standingInstructionsBlock } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
@@ -744,6 +745,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     readonly mcp: boolean;
     readonly deviceToolsAvailable: boolean;
     readonly browserToolsAvailable?: boolean;
+    readonly standingInstructions?: string;
     readonly agentFeedback?: "off" | "on-request" | "auto";
   }) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
@@ -759,6 +761,9 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         : {}),
       deviceToolsAvailable: input.deviceToolsAvailable,
       browserToolsAvailable: input.browserToolsAvailable ?? false,
+      ...(input.standingInstructions === undefined
+        ? {}
+        : { standingInstructions: input.standingInstructions }),
       agentFeedback: input.agentFeedback ?? "off",
       environment: {},
     });
@@ -788,27 +793,28 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     assert.notInclude(withoutMcp, "## T3 Code browser");
   });
 
-  it("gives native subagents browser and device blocks only with the corresponding access", async () => {
-    // Subagents start from their task prompt, not the parent's system prompt.
-    const subagentContext = (input: Parameters<typeof options>[0]) =>
-      Promise.all(
-        (options(input).hooks?.SubagentStart ?? []).flatMap((matcher) =>
-          matcher.hooks.map((hook) =>
-            hook(
-              {
-                hook_event_name: "SubagentStart",
-                agent_id: "agent-1",
-                agent_type: "general-purpose",
-                session_id: "native-thread-claude-devices",
-                transcript_path: "/transcript.jsonl",
-                cwd: "/workspace",
-              },
-              undefined,
-              { signal: new AbortController().signal },
-            ),
+  // Subagents start from their task prompt, not the parent's system prompt.
+  const subagentContext = (input: Parameters<typeof options>[0]) =>
+    Promise.all(
+      (options(input).hooks?.SubagentStart ?? []).flatMap((matcher) =>
+        matcher.hooks.map((hook) =>
+          hook(
+            {
+              hook_event_name: "SubagentStart",
+              agent_id: "agent-1",
+              agent_type: "general-purpose",
+              session_id: "native-thread-claude-devices",
+              transcript_path: "/transcript.jsonl",
+              cwd: "/workspace",
+            },
+            undefined,
+            { signal: new AbortController().signal },
           ),
         ),
-      );
+      ),
+    );
+
+  it("gives native subagents browser and device blocks only with the corresponding access", async () => {
     assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: true }), [
       {
         hookSpecificOutput: {
@@ -855,6 +861,46 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         }),
       ),
       "t3_feedback",
+    );
+  });
+
+  it("gives the session and its native subagents the project's standing instructions", async () => {
+    const standing = standingInstructionsBlock("Merge when checks pass.") ?? "";
+    assert.include(append({ mcp: false, deviceToolsAvailable: false }), "<runtime_info>");
+    assert.notInclude(
+      append({ mcp: false, deviceToolsAvailable: false }),
+      "<project_standing_instructions>",
+    );
+    assert.include(
+      append({
+        mcp: false,
+        deviceToolsAvailable: false,
+        standingInstructions: "Merge when checks pass.",
+      }),
+      standing,
+    );
+    assert.deepEqual(
+      await subagentContext({
+        mcp: true,
+        deviceToolsAvailable: true,
+        standingInstructions: "Merge when checks pass.",
+      }),
+      [
+        {
+          hookSpecificOutput: {
+            hookEventName: "SubagentStart",
+            additionalContext: `${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n\n${standing}`,
+          },
+        },
+      ],
+    );
+    assert.deepEqual(
+      await subagentContext({
+        mcp: false,
+        deviceToolsAvailable: false,
+        standingInstructions: "Merge when checks pass.",
+      }),
+      [{ hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: standing } }],
     );
   });
 });

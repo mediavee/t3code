@@ -731,4 +731,19 @@ describe("model selection patches at project scope", () => {
       textGenerationModelSelection: { instanceId: claude, model: "claude-sonnet-4-6" },
     });
   });
+  it("replaces a project's role model table so a turned-off role and old options are gone", () => {
+    const withRoles = environment("Server", {
+      settings: {
+        projectSettingsOverrides: {
+          [projectId]: { agentRoleModels: { review: saved, test: saved } },
+        },
+      },
+    });
+    const plan = planScopedSettingsPatch(checkout, [withRoles], {
+      agentRoleModels: { review: { instanceId: claude, model: "claude-opus-4-8" } },
+    });
+    expect(
+      plan.serverWrites[0]?.patch.projectSettingsOverrides?.[projectId]?.agentRoleModels,
+    ).toEqual({ review: { instanceId: claude, model: "claude-opus-4-8" } });
+  });
 });

@@ -23215,5 +23215,29 @@
       }
     ]
   ],
-  "3a1689835035219c": "Retomar todas"
+  "3a1689835035219c": "Retomar todas",
+  "4b155ec368397cd9": "Implementação",
+  "80eea8bf570080ab": "Revisão",
+  "c88e416e195a76ea": "Pesquisa",
+  "32f47ed89434ad8f": "Design",
+  "684733fba0a0e65b": "Modelo do papel não salvo",
+  "d15aae897e1e0bcd": "Dado a cada agente neste escopo, em cada provedor, incluindo os agentes que ele inicia.",
+  "9fa9d2f78c8b7331": "Redefinir instruções permanentes",
+  "873218f592f8558a": "Instruções permanentes",
+  "91fac789c57f3f06": "Fazer merge e deploy quando as verificações passarem. Perguntar antes de reiniciar serviços compartilhados.",
+  "9b5aaf076dc5f160": ["Modelo de ", ["role"]],
+  "4da7757a08cd48fc": "Tarefas delegadas com este papel rodam aqui, a menos que o agente indique um provedor ou modelo. Desligado herda o modelo do pai.",
+  "388378f8fae07a5c": "Os destinos selecionados usam modelos de papel diferentes. Selecione um para editar.",
+  "3eb540dee22bcf3d": ["Usar um modelo para o papel ", ["role"]],
+  "31c7d032aa2eaeb4": "Modelos por papel",
+  "451a3482c3f5f536": "agente política regras permissões autonomia prompt cada thread subagentes",
+  "db2ad9431ce027a9": "delegar tarefa roteamento revisão pesquisa design teste implementação modelo",
+  "e1f02cc40286d823": "Sem limite",
+  "aa28ecd5d7ff2e39": [["gib"], " GiB"],
+  "e20f668de66a5b9c": "Recursos dos agentes",
+  "6528d742d4475ae2": "Memória que cada agente e os comandos que ele executa podem usar, sem swap, antes que o sistema o pare.",
+  "616081cb601e0462": "Disponível em servidores Linux, onde os agentes rodam em scopes do systemd.",
+  "43b98c500199d405": "Redefinir o limite de memória dos agentes para o padrão",
+  "7a0226b342756348": "Limite de memória dos agentes",
+  "13f557014dd39a19": "memória limite ram oom sem memória cgroup systemd memorymax tmpdir temporário"
 }

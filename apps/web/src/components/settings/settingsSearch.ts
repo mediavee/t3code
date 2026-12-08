@@ -963,6 +963,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("caffeinate sleep prevent stay awake power laptop lid inhibit")],
   },
   {
+    id: "agent-memory-ceiling",
+    title: msg("Agent memory ceiling"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    searchTerms: [msg("memory limit ram oom out of memory cgroup systemd memorymax tmpdir temp")],
+  },
+  {
     id: "background-activity",
     title: msg("Background activity"),
     to: "/settings/maintenance",
@@ -1052,6 +1059,20 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "project-defaults",
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
+  },
+  {
+    id: "standing-instructions",
+    title: msg("Standing instructions"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("agent policy rules permissions autonomy prompt every thread subagents")],
+  },
+  {
+    id: "role-models",
+    title: msg("Models by role"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("delegate task routing review research design test implementation model")],
   },
   {
     id: "app-version",

@@ -14072,5 +14072,22 @@
         "other": [["count"], " tâches"]
       }
     ]
-  ]
+  ],
+  "cf1ca506ff89250d": "Erreurs du fournisseur",
+  "06e2de68da5e8b79": "Reprendre après une erreur du fournisseur",
+  "1a8546bc3686d227": "Reprend un tour qui a échoué sur une erreur de serveur ou de connexion du fournisseur, jusqu’à trois fois, après 15 secondes, 1 minute puis 3 minutes.",
+  "616081cb601e0462": "Disponible sur les serveurs Linux, où les agents tournent dans des scopes systemd.",
+  "6528d742d4475ae2": "Mémoire que chaque agent et les commandes qu’il lance peuvent utiliser, sans swap, avant que le système ne l’arrête.",
+  "7a0226b342756348": "Plafond mémoire des agents",
+  "e1f02cc40286d823": "Aucun plafond",
+  "aa28ecd5d7ff2e39": [["gib"], " Gio"],
+  "d15aae897e1e0bcd": "Donné à chaque agent de cette portée, sur chaque fournisseur, y compris aux agents qu’ils démarrent.",
+  "873218f592f8558a": "Instructions permanentes",
+  "fbda18083a6279a9": "Mixte. Saisissez des instructions à appliquer à toutes les cibles sélectionnées.",
+  "91fac789c57f3f06": "Fusionner et déployer quand les vérifications passent. Demander avant de redémarrer les services partagés.",
+  "d7317f6d5468bd33": "instructions permanentes",
+  "010246df1d074809": "erreurs du fournisseur",
+  "1f69c1317b7daa89": "réessayer",
+  "73c7eaacd2ea08dd": "plafond mémoire",
+  "9e09d40ef2078af9": "mémoire"
 }
