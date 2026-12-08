@@ -73,6 +73,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  InboxIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -89,6 +90,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
+import { jumpToNextNeedingYou } from "../nextNeedingYou";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -1919,6 +1921,32 @@ function OpenCommandPaletteDialog(props: {
             ? paletteRouteTarget.threadRef.environmentId
             : null),
       );
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:board",
+    searchTerms: ["board", "inbox", "needs you", "working", "review", "triage", "hub"],
+    title: gt`Open board`,
+    icon: <InboxIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "board.open",
+    run: async () => {
+      await navigate({ to: "/board" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:next-needing-you",
+    searchTerms: ["next", "needs you", "approval", "question", "inbox", "attention", "blocked"],
+    title: gt`Next needing you`,
+    icon: <InboxIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "thread.nextNeedingYou",
+    run: async () => {
+      if (!jumpToNextNeedingYou()) {
+        await navigate({ to: "/board" });
+      }
     },
   });
 

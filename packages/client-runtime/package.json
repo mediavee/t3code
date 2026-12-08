@@ -492,6 +492,10 @@
       "types": "./src/state/threadSelection.ts",
       "default": "./src/state/threadSelection.ts"
     },
+    "./state/board-lanes": {
+      "types": "./src/state/boardLanes.ts",
+      "default": "./src/state/boardLanes.ts"
+    },
     "./state/thread-status": {
       "types": "./src/state/threadStatus.ts",
       "default": "./src/state/threadStatus.ts"
