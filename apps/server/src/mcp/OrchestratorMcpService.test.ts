@@ -2641,6 +2641,138 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
     }),
   );
 
+  it.effect.each([
+    "role row",
+    "explicit target",
+    "unavailable row model",
+    "project-disabled row",
+    "no row",
+  ] as const)("routes a delegated role by the project's role models: %s", (routing) =>
+    Effect.gen(function* () {
+      const museInstanceId = ProviderInstanceId.make("muse");
+      const muse: ServerProvider = {
+        ...providerSnapshot({
+          instanceId: museInstanceId,
+          driver: ProviderDriverKind.make("muse"),
+        }),
+        models: ["muse-wonder-1.0", "muse-spark-1.3"].map((slug) => ({
+          slug,
+          name: slug,
+          isCustom: false,
+          capabilities: null,
+        })),
+      };
+      const codex = providerSnapshot({
+        instanceId: codexInstanceId,
+        driver: ProviderDriverKind.make("codex"),
+        model: "gpt-5.4",
+      });
+      const commands: Array<{ readonly modelSelection: unknown }> = [];
+      const task = makeSubagent({
+        id: taskId,
+        threadId: parentThreadId,
+        childThreadId,
+        providerInstanceId: museInstanceId,
+        model: "muse-wonder-1.0",
+        status: "running",
+      });
+      const layerService = layerOrchestratorMcp({
+        settings: {
+          projectSettingsOverrides: {
+            [projectId]: {
+              agentRoleModels:
+                routing === "no row"
+                  ? { implementation: { instanceId: museInstanceId, model: "muse-wonder-1.0" } }
+                  : {
+                      review: {
+                        instanceId: museInstanceId,
+                        model:
+                          routing === "unavailable row model" ? "muse-gone" : "muse-wonder-1.0",
+                        options: [{ id: "effort", value: "high" }],
+                      },
+                    },
+            },
+          },
+        },
+        providers: [codex, muse],
+        adapterInstanceIds: [codexInstanceId, museInstanceId],
+        wrapThreads: (real) =>
+          ThreadManagementService.ThreadManagementService.of({
+            ...real,
+            hasReceipt: () => Effect.succeed(false),
+            getThreadRecords: (threadId) =>
+              Effect.succeed(
+                threadId === parentThreadId
+                  ? parentProjection(commands.length > 0 ? [task] : [])
+                  : childProjection,
+              ),
+            dispatch: (command) =>
+              routing === "project-disabled row"
+                ? Effect.fail(
+                    new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
+                      projectId,
+                      instanceId: museInstanceId,
+                    }),
+                  )
+                : Effect.sync(() => {
+                    commands.push(command as never);
+                    return { sequence: 1, storedEvents: [subagentUpdatedEvent(1, task)] };
+                  }),
+          }),
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const delegation = service.delegateTask(scope, {
+          task: "Review the change.",
+          role: "review",
+          ...(routing === "explicit target"
+            ? { target: { providerInstanceId: museInstanceId, model: "muse-spark-1.3" } }
+            : {}),
+          mode: "async",
+          clientRequestId: routing,
+        });
+        if (routing === "unavailable row model") {
+          const error = yield* delegation.pipe(Effect.flip);
+          assert.equal(error.code, "model_unavailable");
+          assert.include(error.message, 'route role "review" to muse model muse-gone');
+          assert.deepEqual(commands, []);
+          return;
+        }
+        if (routing === "project-disabled row") {
+          const error = yield* delegation.pipe(Effect.flip);
+          assert.equal(error.code, "invalid_request");
+          assert.include(error.message, 'route role "review" to muse model muse-wonder-1.0');
+          assert.include(error.message, "is disabled for project");
+          return;
+        }
+        yield* delegation;
+        assert.deepEqual(
+          commands[0]?.modelSelection,
+          routing === "role row"
+            ? {
+                instanceId: museInstanceId,
+                model: "muse-wonder-1.0",
+                options: [{ id: "effort", value: "high" }],
+              }
+            : routing === "explicit target"
+              ? { instanceId: museInstanceId, model: "muse-spark-1.3" }
+              : { instanceId: codexInstanceId, model: "gpt-5.4" },
+        );
+        if (routing === "role row") {
+          const capabilities = yield* service.capabilities(scope);
+          assert.deepEqual(capabilities.roleModels, [
+            {
+              role: "review",
+              providerInstanceId: museInstanceId,
+              model: "muse-wonder-1.0",
+              options: [{ id: "effort", value: "high" }],
+            },
+          ]);
+        }
+      }).pipe(Effect.provide(layerService));
+    }),
+  );
+
   // docs/user/multi-repo-projects.md: each repository branches from the thread's base branch.
   it.effect(
     "starts a worktree child of a multi-repository project from the parent task folder's branch",
@@ -4387,51 +4519,41 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
   it.effect("refuses an unfilled brief before anything starts, unless sent on purpose", () =>
     Effect.gen(function* () {
       const commands: Array<unknown> = [];
-      const task = {
+      const task = makeSubagent({
         id: taskId,
         threadId: parentThreadId,
-        origin: "app_owned",
         childThreadId,
         providerInstanceId: codexInstanceId,
         model: "gpt-5.4",
         status: "running",
-        result: null,
-      };
-      const dependencies = Layer.mergeAll(
-        NodeServices.layer,
-        NodeCrypto.layer,
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
-          getThreadRecords: (threadId) =>
-            Effect.succeed(
-              threadId === parentThreadId
-                ? parentProjection(commands.length > 0 ? [task] : [])
-                : childProjection,
-            ),
-          dispatch: (command) =>
-            Effect.sync(() => {
-              commands.push(command);
-              return {
-                sequence: 1,
-                storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
-              } as never;
-            }),
-        }),
-        ServerSettings.layerTest(),
-        providerRegistryLayer([
+      });
+      const layerService = layerOrchestratorMcp({
+        providers: [
           providerSnapshot({
             instanceId: codexInstanceId,
             driver: ProviderDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
-        ]),
-        adapterRegistryLayer([codexInstanceId]),
-        Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
-        Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-      );
+        ],
+        adapterInstanceIds: [codexInstanceId],
+        wrapThreads: (real) =>
+          ThreadManagementService.ThreadManagementService.of({
+            ...real,
+            hasReceipt: () => Effect.succeed(false),
+            assertProviderInstanceEnabled: () => Effect.void,
+            getThreadRecords: (threadId) =>
+              Effect.succeed(
+                threadId === parentThreadId
+                  ? parentProjection(commands.length > 0 ? [task] : [])
+                  : childProjection,
+              ),
+            dispatch: (command) =>
+              Effect.sync(() => {
+                commands.push(command);
+                return { sequence: 1, storedEvents: [subagentUpdatedEvent(1, task)] };
+              }),
+          }),
+      });
       yield* Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         for (const [brief, match] of [
@@ -4463,7 +4585,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           clientRequestId: "delegate-literal",
         });
         assert.lengthOf(commands, 2);
-      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
+      }).pipe(Effect.provide(layerService));
     }),
   );
 
