@@ -22095,5 +22095,9 @@
   "616081cb601e0462": "エージェントが systemd スコープで動作する Linux サーバーで利用できます。",
   "43b98c500199d405": "エージェントのメモリ上限をデフォルトにリセット",
   "7a0226b342756348": "エージェントのメモリ上限",
-  "13f557014dd39a19": "メモリ 上限 RAM OOM メモリ不足 cgroup systemd memorymax tmpdir 一時"
+  "13f557014dd39a19": "メモリ 上限 RAM OOM メモリ不足 cgroup systemd memorymax tmpdir 一時",
+  "ecd4742fd5bd945b": [["count", "plural", { "other": ["完了 ", ["count"]] }]],
+  "77b072c232cf7402": [["count", "plural", { "other": ["オープンな PR ", ["count"]] }]],
+  "96988fc7ca9833e8": "子スレッド",
+  "88b97ddb88ae5054": [["count", "plural", { "other": ["回答待ち ", ["count"]] }]]
 }
