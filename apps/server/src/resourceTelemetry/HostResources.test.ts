@@ -250,6 +250,26 @@ describe("HostResources.layer", () => {
     }).pipe(Effect.provide(linuxHost(unlimitedCgroup, makeHostProbes({ busy: 0.25 })))),
   );
 
+  it.effect("records bounded 30-sample on-demand history when readWithHistory is requested", () =>
+    Effect.gen(function* () {
+      const hostResources = yield* HostResources.HostResources;
+      const plain = yield* Effect.forkChild(hostResources.read);
+      yield* TestClock.adjust("200 millis");
+      const plainSnapshot = yield* Fiber.join(plain);
+      expect(plainSnapshot.history).toBeUndefined();
+
+      let latestHistoryLength = 0;
+      for (let sample = 0; sample < 32; sample += 1) {
+        yield* TestClock.adjust("6 seconds");
+        const fiber = yield* Effect.forkChild(hostResources.readWithHistory);
+        yield* TestClock.adjust("200 millis");
+        const snapshot = yield* Fiber.join(fiber);
+        latestHistoryLength = snapshot.history?.length ?? 0;
+      }
+      expect(latestHistoryLength).toBe(30);
+    }).pipe(Effect.provide(linuxHost(unlimitedCgroup, makeHostProbes({ busy: 0.5 })))),
+  );
+
   it.effect("reports deduplicated local storage disks sorted with symlinked T3 storage first", () =>
     Effect.gen(function* () {
       const config = yield* Config.ServerConfig;
