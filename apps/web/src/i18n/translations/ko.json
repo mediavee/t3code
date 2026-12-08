@@ -12206,6 +12206,8 @@
   "7691b8f075264bbf": [["count", "plural", { "other": ["T3 도구 ", ["count"], "회 검색함"] }]],
   "8da6d26f2524bdc3": [["count", "plural", { "other": ["T3 도구 검색 ", ["count"], "회 시도"] }]],
   "0bbbf11cb77ddc50": [["status", "select", { "completed": "T3 도구 검색 완료", "declined": "T3 도구 검색 거부됨", "failed": "T3 도구 검색 실패", "inProgress": "T3 도구 검색 중", "other": "T3 도구 검색 중", "stopped": "T3 도구 검색 중지됨" }]],
+  "a6accb76b7718260": "다른 기기",
+  "8885c9d62a51634b": [["title"], ", ", ["machine"], "에서 위임됨, ", ["count", "plural", { "other": ["작업 ", ["count"], "개"] }]],
   "b4ed5e8267765416": [["count", "plural", { "other": ["홈 화면 위젯 ", ["count"], "회 설정함"] }]],
   "47aa325158f38dbc": [["count", "plural", { "other": ["홈 화면 위젯 설정 ", ["count"], "회 시도함"] }]],
   "b987a78de71290c0": [["count", "plural", { "other": ["홈 화면 위젯 목록 ", ["count"], "회 조회함"] }]],

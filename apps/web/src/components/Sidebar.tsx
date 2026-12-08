@@ -51,6 +51,7 @@ import {
   searchThreadList,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
+  filterVisibleThreadListThreads,
 } from "@t3tools/client-runtime/state/thread-list";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
@@ -173,7 +174,7 @@ import { usePagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
-import { threadEnvironment } from "../state/threads";
+import { threadEnvironment, environmentThreadShells } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -234,6 +235,8 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  sidebarRowVariantAction,
+  splitFoldedSidebarThreads,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -297,6 +300,7 @@ import {
   SortableThreadRow,
   type SidebarProviderEntry,
   type SidebarSweepAction,
+  NestedThreadRow,
 } from "./sidebar/SidebarThreadRow";
 import {
   draftTerminalLabel,
@@ -313,6 +317,7 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { SidebarDelegatedTaskGroup } from "./sidebar/SidebarDelegatedTaskGroup";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -450,6 +455,8 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
+  /** Tasks listed inside their delegated task group rather than on their own row. */
+  readonly foldedThreadKeys: ReadonlySet<string>;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -516,6 +523,8 @@ function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id
 }
 
 const NO_DRAGGED_ORDER: readonly string[] = [];
+const NO_DELEGATED_TASKS: ReadonlyMap<string, EnvironmentThreadShell> = new Map();
+const NO_FOLDED_THREADS: readonly EnvironmentThreadShell[] = [];
 function resolveDraggedSettledOrder(
   drag: { readonly activeKey: string; readonly occurredAt: string },
   threadByKey: ReadonlyMap<string, EnvironmentThreadShell>,
@@ -548,6 +557,7 @@ function useSidebarThreads(input: {
   readonly renamingRow: SidebarRenamingRow | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly foldedThreadKeys: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
@@ -564,6 +574,7 @@ function useSidebarThreads(input: {
     renamingRow,
     threads,
     delegatedUnderParent,
+    foldedThreadKeys,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
@@ -614,6 +625,7 @@ function useSidebarThreads(input: {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
+    foldedThreadKeys,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -704,12 +716,20 @@ function useSidebarThreads(input: {
   ] as const) {
     for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
   }
+  // Folded tasks keep their own section, so menus and keyboard actions treat them as their row.
+  const settledThreadKeys = new Set(settledThreads.map(threadShellKey));
+  const snoozedThreadKeys = new Set(snoozedThreads.map(threadShellKey));
+  for (const [key, section] of partition.foldedSections) {
+    sectionByThreadKey.set(key, section);
+    if (section === "settled") settledThreadKeys.add(key);
+    if (section === "snoozed") snoozedThreadKeys.add(key);
+  }
   return {
     ...partition,
     workingShelfEnabled,
     threads,
-    searchableThreads:
-      optimisticDrop === null
+    searchableThreads: [
+      ...(optimisticDrop === null
         ? partition.searchableThreads
         : [
             ...pinnedThreads,
@@ -717,7 +737,10 @@ function useSidebarThreads(input: {
             ...workingThreads,
             ...snoozedThreads,
             ...settledThreads,
-          ],
+          ]),
+      // A search lists each match on its own, folded tasks included.
+      ...partition.foldedThreads,
+    ],
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -750,8 +773,8 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    settledThreadKeys,
+    snoozedThreadKeys,
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -763,6 +786,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
+    foldedThreadKeys,
     serverConfigs,
     optimisticDrop,
     renamingRow,
@@ -770,13 +794,19 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     sortActiveBySend,
   } = input;
   const preciseNow = new Date().toISOString();
+  const visible = filterVisibleThreadListThreads(threads, {
+    scopedProjectKeys,
+    delegatedUnderParent,
+  });
+  const { unfolded, folded: foldedSections } = splitFoldedSidebarThreads(visible, {
+    foldedThreadKeys,
+    now: preciseNow,
+  });
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = partitionThreadList({
-    threads,
+    threads: unfolded,
     now: preciseNow,
-    scopedProjectKeys,
-    delegatedUnderParent,
     workingShelfEnabled,
     sortActiveBySend,
     isWorking: inboxObservation.isWorking,
@@ -854,8 +884,13 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     workingThreads: partition.workingThreads,
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
-    visibleThreads: partition.visibleThreads,
+    visibleThreads: visible,
     searchableThreads: partition.searchableThreads,
+    foldedThreads:
+      foldedSections.size === 0
+        ? NO_FOLDED_THREADS
+        : visible.filter((thread) => foldedSections.has(threadShellKey(thread))),
+    foldedSections,
     snoozeNow: preciseNow,
     inboxReturnAt: inboxObservation.returnedAt,
   };
@@ -1040,6 +1075,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectIconFallbacksByKey,
   } = useSidebarLookups(excludedEnvironmentIds);
   const delegatedUnderParent = useDelegatedUnderParent();
+  const delegatedTaskGroups = useAtomValue(environmentThreadShells.delegatedTaskGroupsAtom);
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const composerRef = useComposerHandleContext();
@@ -1263,10 +1299,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
-  const routeRowThreadKey =
+  // The row of the open thread or the listed thread standing in for it.
+  const routeListedThreadKey =
     routeThreadRef === null
       ? null
       : scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads));
+  // A delegated task group stands in for its tasks.
+  const routeRowThreadKey =
+    (routeListedThreadKey === null
+      ? undefined
+      : delegatedTaskGroups.groups.find((group) => group.taskKeys.includes(routeListedThreadKey))
+          ?.representativeKey) ?? routeListedThreadKey;
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
@@ -1499,6 +1542,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     inboxReturnAt,
     workingShelfEnabled,
     snoozeNow,
+    foldedSections,
     searchableThreads,
     settledVisibleCount,
     settledCount,
@@ -1535,6 +1579,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       renamingThreadKey === null ? null : { key: renamingThreadKey, section: renamingSection },
     threads: listedThreads,
     delegatedUnderParent,
+    foldedThreadKeys: delegatedTaskGroups.foldedKeys,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
@@ -1546,6 +1591,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+  // The shells a delegated task group lists, read only while there are groups.
+  const delegatedTaskByKey = (() => {
+    if (delegatedTaskGroups.groups.length === 0) return NO_DELEGATED_TASKS;
+    const byKey = new Map<string, EnvironmentThreadShell>();
+    for (const thread of listedThreads) {
+      const key = threadShellKey(thread);
+      if (
+        delegatedTaskGroups.foldedKeys.has(key) ||
+        delegatedTaskGroups.byRepresentativeKey.has(key)
+      ) {
+        byKey.set(key, thread);
+      }
+    }
+    return byKey;
+  })();
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
@@ -4082,6 +4142,89 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       dragState === null || isContextDrag
                         ? undefined
                         : groupOutlines.get(dragState.activeKey);
+                    const rowNavigationParent = (section: SidebarSection, folderRow?: string) =>
+                      folderRow ??
+                      (section === "working" || section === "snoozed" || section === "settled"
+                        ? `shelf:${section}`
+                        : undefined);
+                    // A delegated task listed inside its group's folder.
+                    const nestedThreadRow = (
+                      thread: EnvironmentThreadShell,
+                      section: SidebarSection,
+                      groupRowId: string,
+                    ) => {
+                      const threadKey = threadShellKey(thread);
+                      return (
+                        <NestedThreadRow
+                          key={threadKey}
+                          thread={thread}
+                          variant="folder"
+                          layout={rowLayout}
+                          section={section}
+                          navigationParent={groupRowId}
+                          variantAction={sidebarRowVariantAction(section)}
+                          settlementSupported={serverConfigs.has(thread.environmentId)}
+                          snoozeSupported={serverConfigs.has(thread.environmentId)}
+                          pinningSupported={serverConfigs.has(thread.environmentId)}
+                          multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
+                          isPinned={thread.pinnedAt != null}
+                          dropVerb={
+                            dragState?.activeKey === threadKey
+                              ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
+                              : null
+                          }
+                          dragOverPinned={
+                            dragState?.activeKey === threadKey && dragTargetSection === "pinned"
+                          }
+                          sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
+                          snoozedUntil={
+                            section === "snoozed" ? (thread.snoozedUntil ?? null) : null
+                          }
+                          wokeAt={threadWokeAt(thread, { now: snoozeNow })}
+                          isActive={routeListedThreadKey === threadKey}
+                          isRouteThread={routeThreadKey === threadKey}
+                          readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
+                          jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
+                          environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
+                          environmentMachine={
+                            environmentMachineById.get(thread.environmentId) ?? "server"
+                          }
+                          project={
+                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
+                          }
+                          projectIconFallbacks={projectIconFallbacksByKey.get(
+                            `${thread.environmentId}:${thread.projectId}`,
+                          )}
+                          projectDisplayName={
+                            projectDisplayNameByKey.get(
+                              `${thread.environmentId}:${thread.projectId}`,
+                            ) ?? null
+                          }
+                          providerEntryByInstanceId={
+                            providerEntriesByEnvironment.get(thread.environmentId) ??
+                            EMPTY_PROVIDER_ENTRIES
+                          }
+                          timestampFormat={timestampFormat}
+                          onThreadClick={handleThreadClickStable}
+                          onThreadActivate={navigateToThread}
+                          onStartRename={startThreadRename}
+                          onRenameTitleChange={setRenamingTitle}
+                          onCommitRename={commitThreadRename}
+                          onCancelRename={cancelThreadRename}
+                          isRenaming={renamingThreadKey === threadKey}
+                          renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
+                          onContextMenu={handleThreadContextMenu}
+                          onSettle={attemptSettleStable}
+                          onActionSweepStart={startActionSweep}
+                          onUnsettle={attemptUnsettle}
+                          onSnooze={attemptSnooze}
+                          onUnsnooze={attemptUnsnooze}
+                          onUnpin={attemptUnpin}
+                          onAcknowledgeWoke={acknowledgeWoke}
+                          onFileDropThreads={handleFileDrop}
+                        />
+                      );
+                    };
                     const renderThreadRow = (
                       thread: EnvironmentThreadShell,
                       section: SidebarSection,
@@ -4103,6 +4246,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : isCard
                             ? "card"
                             : "slim";
+                      const group = delegatedTaskGroups.byRepresentativeKey.get(threadKey);
+                      if (group !== undefined) {
+                        return (
+                          <SidebarDelegatedTaskGroup
+                            key={`delegated:${group.key}`}
+                            group={group}
+                            tasks={group.taskKeys.flatMap(
+                              (key) => delegatedTaskByKey.get(key) ?? [],
+                            )}
+                            contextDrag={isContextDrag}
+                            navigationParent={rowNavigationParent(section, folderRow)}
+                            containsRouteThread={routeRowThreadKey === threadKey}
+                            revealRef={
+                              routeRowThreadKey === threadKey ? revealActiveRow : undefined
+                            }
+                            renderTask={(task, groupRowId) => {
+                              const taskKey = threadShellKey(task);
+                              return nestedThreadRow(
+                                task,
+                                taskKey === threadKey
+                                  ? section
+                                  : (foldedSections.get(taskKey) ?? "active"),
+                                groupRowId,
+                              );
+                            }}
+                          />
+                        );
+                      }
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}

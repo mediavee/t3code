@@ -157,6 +157,16 @@ export const OrchestrationV2DelegatedFrom = Schema.Struct({
 export type OrchestrationV2DelegatedFrom = typeof OrchestrationV2DelegatedFrom.Type;
 
 /**
+ * `delegatedFrom` as a thread keeps it. `parentDoneAt`: that parent was settled, archived or
+ * deleted there, so this thread settles here as a subagent of a done parent does, until that
+ * parent sends it a message again.
+ */
+export const OrchestrationV2ThreadDelegatedFrom = Schema.Struct({
+  ...OrchestrationV2DelegatedFrom.fields,
+  parentDoneAt: Schema.optional(IsoDateTime),
+});
+
+/**
  * The thread in a linked environment whose agent sent this message here, and its title
  * then, for a client that cannot reach that environment. `senderThreadId` names only a
  * thread in this environment.
@@ -638,7 +648,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
   linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
-  delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  delegatedFrom: Schema.optional(OrchestrationV2ThreadDelegatedFrom),
   /** The thread whose agent launched this one as a thread of its own. Not on shells. */
   launchedFrom: Schema.optional(OrchestrationV2ThreadReference),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
@@ -1205,6 +1215,8 @@ export const OrchestrationV2RemoteTaskChild = Schema.Struct({
    * one owed, so each reaches the thread there once however often it is sent.
    */
   stopCount: Schema.optional(NonNegativeInt),
+  /** The thread there knows this task's parent here is done, so it settles there as a subagent would. */
+  parentDoneThere: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChild.Type;
 
@@ -2868,7 +2880,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
   linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
-  delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+  delegatedFrom: Schema.optional(OrchestrationV2ThreadDelegatedFrom),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   movedFrom: Schema.optional(OrchestrationV2MovedFrom),
@@ -4470,6 +4482,27 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
+  }),
+  /**
+   * The thread there of this thread's remote task `taskId` confirmed that this thread is done:
+   * sets its `remoteChild.parentDoneThere`, even on a deleted thread.
+   */
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.remote.parent-done"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    taskId: NodeId,
+  }),
+  /**
+   * The linked environment that delegated this thread says its parent there is done: sets
+   * `delegatedFrom.parentDoneAt`, even while it runs. Refused unless `parent` is the one
+   * `delegatedFrom` names; the link route names the environment from its session.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.delegated-from.parent-done"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    parent: Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId }),
   }),
   Schema.Struct({
     type: Schema.Literal("checkpoint.rollback.fail"),

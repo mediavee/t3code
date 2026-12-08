@@ -25,12 +25,14 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useAtomValue } from "@effect/atom-react";
 
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { resolveThreadListSnoozePresetsByEnvironment } from "./threadList";
 import { computeThreadMoveAvailability } from "./threadOrder";
+import { steadyDelegatedTaskGroupsAtom } from "../../state/threads";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -284,6 +286,16 @@ export function useThreadList(input: {
     visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
+  const delegatedTaskGroups = useAtomValue(steadyDelegatedTaskGroupsAtom);
+  const [expandedDelegatedGroupKeys, setExpandedDelegatedGroupKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const toggleDelegatedGroup = (groupKey: string) =>
+    setExpandedDelegatedGroupKeys((keys) => {
+      const next = new Set(keys);
+      if (!next.delete(groupKey)) next.add(groupKey);
+      return next;
+    });
   const layout = useMemo(
     () =>
       buildThreadListItems({
@@ -312,6 +324,8 @@ export function useThreadList(input: {
         selectedThreadKey: input.selectedThreadKey,
         toggledGroupKeys: input.toggledGroupKeys,
         isListedSettled: isListed,
+        delegatedTaskGroups,
+        expandedDelegatedGroupKeys,
         unloadedSettledCount: unloadedCount(
           threads.filter(
             (thread) =>
@@ -348,6 +362,8 @@ export function useThreadList(input: {
       isListed,
       unloadedCount,
       scopes,
+      delegatedTaskGroups,
+      expandedDelegatedGroupKeys,
     ],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
@@ -421,7 +437,14 @@ export function useThreadList(input: {
     input.shelfPreferencesLoaded,
     messages,
   ]);
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf, olderSettledFailed };
+  return {
+    layout,
+    items,
+    contentOnlyThreadKeys,
+    olderSettledShelf,
+    olderSettledFailed,
+    toggleDelegatedGroup,
+  };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();

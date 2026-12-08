@@ -12706,6 +12706,8 @@
   "7691b8f075264bbf": [["count", "plural", { "one": ["Sökte bland T3-verktyg ", ["count"], " gång"], "other": ["Sökte bland T3-verktyg ", ["count"], " gånger"] }]],
   "8da6d26f2524bdc3": [["count", "plural", { "one": ["Försökte söka bland T3-verktyg ", ["count"], " gång"], "other": ["Försökte söka bland T3-verktyg ", ["count"], " gånger"] }]],
   "0bbbf11cb77ddc50": [["status", "select", { "completed": "Sökte bland T3-verktyg", "declined": "Avböjde att söka bland T3-verktyg", "failed": "Kunde inte söka bland T3-verktyg", "inProgress": "Söker bland T3-verktyg", "other": "Söker bland T3-verktyg", "stopped": "Slutade söka bland T3-verktyg" }]],
+  "a6accb76b7718260": "Annan dator",
+  "8885c9d62a51634b": [["title"], ", delegerad från ", ["machine"], ", ", ["count", "plural", { "one": [["count"], " uppgift"], "other": [["count"], " uppgifter"] }]],
   "b4ed5e8267765416": [["count", "plural", { "one": ["Ställde in en hemskärmswidget ", ["count"], " gång"], "other": ["Ställde in hemskärmswidgetar ", ["count"], " gånger"] }]],
   "47aa325158f38dbc": [["count", "plural", { "one": ["Försökte ställa in en hemskärmswidget ", ["count"], " gång"], "other": ["Försökte ställa in hemskärmswidgetar ", ["count"], " gånger"] }]],
   "b987a78de71290c0": [["count", "plural", { "one": ["Listade hemskärmswidgetar ", ["count"], " gång"], "other": ["Listade hemskärmswidgetar ", ["count"], " gånger"] }]],

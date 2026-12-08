@@ -61,7 +61,7 @@ function latestUserMessageAt(
   return null;
 }
 
-function threadDetailToShell(projection: ThreadStructure | null) {
+export function threadDetailToShell(projection: ThreadStructure | null) {
   if (projection === null) return null;
   const thread = projection.thread;
   const latestRun = deriveLatestThreadRun(projection);
@@ -85,6 +85,7 @@ function threadDetailToShell(projection: ThreadStructure | null) {
     activeProviderThreadId: thread.activeProviderThreadId,
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
+    delegatedFrom: thread.delegatedFrom,
     createdBy: thread.createdBy,
     creationSource: thread.creationSource,
     latestRunId: latestRun?.runId ?? null,

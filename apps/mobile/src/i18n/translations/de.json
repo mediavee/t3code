@@ -7933,6 +7933,9 @@
   "0bbbf11cb77ddc50": [
     ["status", "select", { "completed": "T3-Tools durchsucht", "declined": "Durchsuchen von T3-Tools abgelehnt", "failed": "T3-Tools konnten nicht durchsucht werden", "inProgress": "T3-Tools werden durchsucht", "other": "T3-Tools werden durchsucht", "stopped": "Durchsuchen von T3-Tools abgebrochen" }]
   ],
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [["title"], ", delegiert von ", ["machine"], ", ", ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]],
+  "fbc38159d62c69e1": [["machine"], " · ", ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]],
   "5743338afcf5b9ca": "Bitte einen Agenten in T3 Code, ein Widget zu erstellen",
   "16c8e9fab922a117": "Dieses Widget wurde gelöscht",
   "78ec8705c8d14b46": "Aktualisiert {time}",

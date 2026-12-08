@@ -3,6 +3,7 @@ import {
   isListedThreadLineage,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ThreadProjection,
+  isDelegatedAppThread,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   COMPACTION_SUGGESTION_MIN_TOKENS,
@@ -104,7 +105,7 @@ export function idleCompactionWindow(
   if (thread.settledAt !== null || thread.settledOverride === "settled") return null;
   if (thread.snoozedUntil != null && DateTime.toEpochMillis(thread.snoozedUntil) > nowMs)
     return null;
-  if (!isListedThreadLineage(thread.lineage)) return null;
+  if (!isListedThreadLineage(thread.lineage) || isDelegatedAppThread(thread)) return null;
   // A removed or steered queued message leaves a cancelled run that never started.
   const latestRun = runs
     .filter((run) => run.status !== "cancelled" || run.startedAt !== null)

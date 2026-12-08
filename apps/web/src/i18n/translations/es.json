@@ -12972,6 +12972,8 @@
   "0bbbf11cb77ddc50": [
     ["status", "select", { "completed": "Buscó herramientas de T3", "declined": "Se rechazó buscar herramientas de T3", "failed": "No se pudieron buscar herramientas de T3", "inProgress": "Buscando herramientas de T3", "other": "Buscando herramientas de T3", "stopped": "Se dejó de buscar herramientas de T3" }]
   ],
+  "a6accb76b7718260": "Otra máquina",
+  "8885c9d62a51634b": [["title"], ", delegado desde ", ["machine"], ", ", ["count", "plural", { "one": [["count"], " tarea"], "other": [["count"], " tareas"] }]],
   "b4ed5e8267765416": [["count", "plural", { "one": ["Configuró un widget de la pantalla de inicio ", ["count"], " vez"], "other": ["Configuró widgets de la pantalla de inicio ", ["count"], " veces"] }]],
   "47aa325158f38dbc": [["count", "plural", { "one": ["Intentó configurar un widget de la pantalla de inicio ", ["count"], " vez"], "other": ["Intentó configurar widgets de la pantalla de inicio ", ["count"], " veces"] }]],
   "b987a78de71290c0": [["count", "plural", { "one": ["Listó los widgets de la pantalla de inicio ", ["count"], " vez"], "other": ["Listó los widgets de la pantalla de inicio ", ["count"], " veces"] }]],

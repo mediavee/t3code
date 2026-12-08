@@ -1612,7 +1612,7 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
-      } else {
+      } else if (entry.type !== "list-delegated-group") {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
             ? "working"

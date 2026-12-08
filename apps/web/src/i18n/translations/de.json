@@ -13220,6 +13220,8 @@
   "0bbbf11cb77ddc50": [
     ["status", "select", { "completed": "T3-Tools durchsucht", "declined": "Durchsuchen von T3-Tools abgelehnt", "failed": "T3-Tools konnten nicht durchsucht werden", "inProgress": "T3-Tools werden durchsucht", "other": "T3-Tools werden durchsucht", "stopped": "Durchsuchen von T3-Tools abgebrochen" }]
   ],
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [["title"], ", delegiert von ", ["machine"], ", ", ["count", "plural", { "one": [["count"], " Aufgabe"], "other": [["count"], " Aufgaben"] }]],
   "b4ed5e8267765416": [["count", "plural", { "one": ["Home-Bildschirm-Widget ", ["count"], "-mal festgelegt"], "other": ["Home-Bildschirm-Widgets ", ["count"], "-mal festgelegt"] }]],
   "47aa325158f38dbc": [["count", "plural", { "one": ["Versucht, ein Home-Bildschirm-Widget ", ["count"], "-mal festzulegen"], "other": ["Versucht, Home-Bildschirm-Widgets ", ["count"], "-mal festzulegen"] }]],
   "b987a78de71290c0": [["count", "plural", { "one": ["Home-Bildschirm-Widgets ", ["count"], "-mal aufgelistet"], "other": ["Home-Bildschirm-Widgets ", ["count"], "-mal aufgelistet"] }]],

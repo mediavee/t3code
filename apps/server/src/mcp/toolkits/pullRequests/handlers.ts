@@ -7,7 +7,10 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { GitCommandError, GitManagerError } from "@t3tools/contracts/git";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
-import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import {
+  type OrchestrationV2ThreadShell,
+  isDelegatedAppThread,
+} from "@t3tools/contracts/orchestrationV2";
 import type { ProviderApprovalPushHooks } from "@t3tools/contracts/providerPolicy";
 import {
   type PullRequestActivity,
@@ -1140,10 +1143,7 @@ const make = Effect.gen(function* () {
     link_pull_request: writesThread((input) =>
       Effect.gen(function* () {
         const thread = yield* requireThread(PullRequestLinkFailedError, input.threadId);
-        const next =
-          thread.lineage.relationshipToParent === "subagent"
-            ? { next: CHILD_PULL_REQUEST_REPORT_NEXT }
-            : {};
+        const next = isDelegatedAppThread(thread) ? { next: CHILD_PULL_REQUEST_REPORT_NEXT } : {};
         const project = yield* projectOf(thread, PullRequestLinkFailedError);
         const target = yield* resolveTarget(input, project);
         const existing = threadPullRequestsOf(thread).find((link) =>
@@ -1217,9 +1217,7 @@ const make = Effect.gen(function* () {
           alreadyLinked: byRepository(alreadyLinked),
           linkedCount: targets.length,
           ...(invalidUrls.length > 0 ? { invalidUrls } : {}),
-          ...(thread.lineage.relationshipToParent === "subagent"
-            ? { next: CHILD_PULL_REQUEST_REPORT_NEXT }
-            : {}),
+          ...(isDelegatedAppThread(thread) ? { next: CHILD_PULL_REQUEST_REPORT_NEXT } : {}),
         };
       }),
     ),
@@ -1659,10 +1657,9 @@ const make = Effect.gen(function* () {
                 },
               }),
           ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
-          next:
-            thread.lineage.relationshipToParent === "subagent"
-              ? CHILD_PULL_REQUEST_REPORT_NEXT
-              : OPENED_PULL_REQUEST_NEXT,
+          next: isDelegatedAppThread(thread)
+            ? CHILD_PULL_REQUEST_REPORT_NEXT
+            : OPENED_PULL_REQUEST_NEXT,
         };
       }),
     ),
