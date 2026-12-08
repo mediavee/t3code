@@ -167,7 +167,9 @@ export function failEnvironmentNotFound(reason: EnvironmentResourceNotFoundReaso
  */
 export const authenticateMediaRequest =
   /* Request instrumentation already owns the span; keep this helper in that context. */
-  Effect.fnUntraced(function* (requiredScope: AuthEnvironmentScope) {
+  Effect.fnUntraced(function* (
+    requiredScope: AuthEnvironmentScope | ReadonlyArray<AuthEnvironmentScope>,
+  ) {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const session = yield* serverAuth.authenticateWebSocketUpgrade(request, "media").pipe(
@@ -183,8 +185,9 @@ export const authenticateMediaRequest =
         }),
       ),
     );
-    if (!session.scopes.includes(requiredScope)) {
-      return yield* failEnvironmentScopeRequired(requiredScope);
+    const accepted = Array.isArray(requiredScope) ? requiredScope : [requiredScope];
+    if (!accepted.some((scope) => session.scopes.includes(scope))) {
+      return yield* failEnvironmentScopeRequired(accepted[0]!);
     }
     return session;
   });
