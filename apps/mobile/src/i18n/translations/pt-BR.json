@@ -14452,6 +14452,33 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Outra máquina",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado de ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ],
   "5743338afcf5b9ca": "Peça a um agente no T3 Code para criar um widget",
   "16c8e9fab922a117": "Este widget foi excluído",
   "78ec8705c8d14b46": "Atualizado {time}",

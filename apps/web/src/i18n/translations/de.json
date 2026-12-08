@@ -23742,6 +23742,21 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ],
   "b4ed5e8267765416": [
     [
       "count",

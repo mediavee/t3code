@@ -659,19 +659,26 @@ export function SortableThreadRow(
     transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
     isDragging: isDragging && !contextDrag,
   };
-  // Quiet shells skip opens increments and running streaming-tick count/preview churn.
-  const liveThread = useQuietThreadShell(
-    scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id),
-  );
-  // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
-  const thread =
-    liveThread === null
-      ? rowProps.thread
-      : rowProps.thread.runtime !== null
-        ? asLaunchingThread(liveThread)
-        : liveThread;
+  const thread = useLiveRowThread(rowProps.thread);
   // Keyed by variant so a card/slim switch remounts the row.
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
+}
+
+/** A row outside the sortable list, such as a task listed inside a delegated task group. */
+export function NestedThreadRow(props: Omit<SidebarThreadRowProps, "sortable">) {
+  const thread = useLiveRowThread(props.thread);
+  return <SidebarThreadRow key={props.variant} {...props} thread={thread} />;
+}
+
+// Quiet shells skip opens increments and running streaming-tick count/preview churn.
+function useLiveRowThread(arranged: SidebarThreadSummary): SidebarThreadSummary {
+  const liveThread = useQuietThreadShell(scopeThreadRef(arranged.environmentId, arranged.id));
+  // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
+  return liveThread === null
+    ? arranged
+    : arranged.runtime !== null
+      ? asLaunchingThread(liveThread)
+      : liveThread;
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {

@@ -87,6 +87,7 @@ import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
   ThreadListPendingRow,
+  ThreadListDelegatedGroupRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
@@ -375,6 +376,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
+    toggleDelegatedGroup,
   } = useThreadList({
     threads: launchingThreads,
     pendingTasks,
@@ -589,13 +591,29 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           />
         );
       }
+      case "list-delegated-group": {
+        const group = item.item.delegatedGroup.group;
+        return (
+          <ThreadListDelegatedGroupRow
+            pane="sidebar"
+            delegatedGroup={item.item.delegatedGroup}
+            selected={
+              !activeNewTask &&
+              selectedThreadKey !== null &&
+              group.taskKeys.includes(selectedThreadKey)
+            }
+            showTrailingDivider={item.showTrailingDivider}
+            onToggle={toggleDelegatedGroup}
+          />
+        );
+      }
       case "list-thread": {
         const thread = item.item.thread;
         const threadKey = scopedThreadKey(thread.environmentId, thread.id);
         const scopeKey = scopedProjectKey(thread.environmentId, thread.projectId);
         const rowPermissions =
           rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
-        return (
+        const row = (
           <ThreadListRow
             threadSwipes={threadSwipes}
             rowLayout={rowLayout}
@@ -685,6 +703,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             simultaneousSwipeGesture={sidebarScrollGesture}
           />
         );
+        // A task under its open delegated task group sits one step in.
+        return item.item.nested ? <View className="pl-4">{row}</View> : row;
       }
       case "list-group":
         return (

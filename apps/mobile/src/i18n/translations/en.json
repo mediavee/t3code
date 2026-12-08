@@ -14231,6 +14231,33 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Other machine",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegated from ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task"],
+        "other": [["count"], " tasks"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task"],
+        "other": [["count"], " tasks"]
+      }
+    ]
+  ],
   "5743338afcf5b9ca": "Ask an agent in T3 Code to make a widget",
   "16c8e9fab922a117": "This widget was deleted",
   "78ec8705c8d14b46": "Updated {time}",

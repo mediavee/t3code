@@ -23363,6 +23363,21 @@
       }
     ]
   ],
+  "a6accb76b7718260": "Other machine",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegated from ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " task"],
+        "other": [["count"], " tasks"]
+      }
+    ]
+  ],
   "b4ed5e8267765416": [
     [
       "count",
