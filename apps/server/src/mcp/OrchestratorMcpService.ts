@@ -67,6 +67,7 @@ import {
   ThreadId,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
+  literalTemplateRefusal,
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
   SECRET_REQUEST_UNSAVED_NOTE,
@@ -3127,6 +3128,11 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
+      const templateRefusal =
+        input.allowLiteralTemplates === true
+          ? undefined
+          : literalTemplateRefusal("task", input.task);
+      if (templateRefusal !== undefined) return yield* failure("invalid_request", templateRefusal);
       const title = firstLineTitle(input.title);
       const environmentId =
         input.target === undefined
