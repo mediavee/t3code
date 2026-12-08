@@ -14106,7 +14106,37 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " en ejecución"], "other": [["count"], " en ejecución"] }
+      {
+        "one": [["count"], " en ejecución"],
+        "other": [["count"], " en ejecución"]
+      }
+    ]
+  ],
+  "a6accb76b7718260": "Otra máquina",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado desde ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarea"],
+        "other": [["count"], " tareas"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarea"],
+        "other": [["count"], " tareas"]
+      }
     ]
   ]
 }

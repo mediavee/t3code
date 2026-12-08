@@ -13239,6 +13239,38 @@
     "% 사용"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], "개 실행 중"], "other": [["count"], "개 실행 중"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "개 실행 중"],
+        "other": [["count"], "개 실행 중"]
+      }
+    ]
+  ],
+  "a6accb76b7718260": "다른 기기",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", ",
+    ["machine"],
+    "에서 위임됨, ",
+    [
+      "count",
+      "plural",
+      {
+        "other": ["작업 ", ["count"], "개"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "other": ["작업 ", ["count"], "개"]
+      }
+    ]
   ]
 }

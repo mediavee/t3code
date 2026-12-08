@@ -14137,6 +14137,40 @@
     " % sollten jetzt verbraucht sein"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " läuft"], "other": [["count"], " laufen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " läuft"],
+        "other": [["count"], " laufen"]
+      }
+    ]
+  ],
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
   ]
 }

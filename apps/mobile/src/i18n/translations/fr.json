@@ -14144,6 +14144,40 @@
     " % utilisé à ce stade"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " en cours"], "other": [["count"], " en cours"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cours"],
+        "other": [["count"], " en cours"]
+      }
+    ]
+  ],
+  "a6accb76b7718260": "Autre machine",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", délégué depuis ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche"],
+        "other": [["count"], " tâches"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche"],
+        "other": [["count"], " tâches"]
+      }
+    ]
   ]
 }

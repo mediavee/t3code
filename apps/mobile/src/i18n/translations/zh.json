@@ -12937,6 +12937,38 @@
     "%"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " 个正在运行"], "other": [["count"], " 个正在运行"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 个正在运行"],
+        "other": [["count"], " 个正在运行"]
+      }
+    ]
+  ],
+  "a6accb76b7718260": "其他机器",
+  "8885c9d62a51634b": [
+    ["title"],
+    "，由 ",
+    ["machine"],
+    " 委派，",
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个任务"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个任务"]
+      }
+    ]
   ]
 }

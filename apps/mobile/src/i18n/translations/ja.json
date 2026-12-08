@@ -13320,6 +13320,38 @@
     "% 使用済み"
   ],
   "7a101aceb8045610": [
-    ["count", "plural", { "one": [["count"], " 件実行中"], "other": [["count"], " 件実行中"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 件実行中"],
+        "other": [["count"], " 件実行中"]
+      }
+    ]
+  ],
+  "a6accb76b7718260": "別のマシン",
+  "8885c9d62a51634b": [
+    ["title"],
+    "、",
+    ["machine"],
+    " から委任、",
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のタスク"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のタスク"]
+      }
+    ]
   ]
 }

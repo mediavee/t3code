@@ -82,6 +82,7 @@ import { useThreadRowLayout } from "../threads/thread-row-layout";
 import {
   renderThreadListV2ProjectFolderRow,
   ThreadListV2PendingRow,
+  ThreadListV2DelegatedGroupRow,
   ThreadListV2Row,
   ThreadListV2SettledShelfHeader,
   ThreadListV2ShowMoreRow,
@@ -525,6 +526,7 @@ export function HomeScreen(props: HomeScreenProps) {
     items: threadListV2Items,
     contentOnlyThreadKeys,
     olderSettledShelf,
+    toggleDelegatedGroup,
   } = useThreadListV2({
     threads: props.threads,
     pendingTasks: props.pendingTasks,
@@ -749,11 +751,23 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
+    if (item.type === "v2-delegated-group") {
+      const group = item.item.delegatedGroup.group;
+      return (
+        <ThreadListV2DelegatedGroupRow
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          delegatedGroup={item.item.delegatedGroup}
+          selected={selectedThreadKey !== null && group.taskKeys.includes(selectedThreadKey)}
+          showTrailingDivider={item.showTrailingDivider}
+          onToggle={toggleDelegatedGroup}
+        />
+      );
+    }
     const thread = item.item.thread;
     const threadKey = scopedThreadKey(thread.environmentId, thread.id);
     const rowPermissions =
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
-    return (
+    const row = (
       <ThreadListV2Row
         rowLayout={rowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
@@ -836,6 +850,8 @@ export function HomeScreen(props: HomeScreenProps) {
         activationKey={item.key}
       />
     );
+    // A task under its open delegated task group sits one step in.
+    return item.item.nested ? <View className="pl-6">{row}</View> : row;
   };
   const v2KeyExtractor = (item: HomeListItem) => item.key;
 
