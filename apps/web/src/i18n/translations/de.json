@@ -23186,5 +23186,29 @@
   "8c3bf46c20fd8bba": "Geheimnisse in der Werkzeugausgabe",
   "f9b575deb23fa4d1": "Ersetzt Geheimnisse, die T3 kennt, private Schlüssel und Passwörter in URLs in der gespeicherten und angezeigten Befehls- und Werkzeugausgabe durch [redacted].",
   "9782a145ba2ac2c1": "Maskierung von Geheimnissen in der Werkzeugausgabe auf Standard zurücksetzen",
-  "a3a46b1834d20799": "schwärzen verbergen geheimnisse passwörter tokens schlüssel befehlsausgabe leck"
+  "a3a46b1834d20799": "schwärzen verbergen geheimnisse passwörter tokens schlüssel befehlsausgabe leck",
+  "5f2880bcab957d87": "Planmodus",
+  "47c5c7f170d40187": "Lauf gestartet",
+  "2a51c4a42d70d0ba": "Übersprungen: Der Befehl endete mit 78",
+  "fb737fb83e28954c": "Übersprungen: gleiche Ausgabe wie beim letzten Lauf",
+  "07e528ea3a2927e0": "Fehlgeschlagen",
+  "083e6b4523ae8838": "Durch Richtlinie blockiert",
+  "2c1ed0f8436aa612": "Prüfbefehl",
+  "fd57ce952a2aa416": "optional",
+  "0b8a08c66b13b39d": "Läuft vor jedem geplanten Lauf in einer Shell als Benutzer dieses Servers. Exit 0 startet den Lauf mit der Ausgabe des Befehls; Exit 78 oder dieselbe Ausgabe wie beim letzten gestarteten Lauf überspringt ihn; alles andere lässt ihn fehlschlagen.",
+  "c3743c38279ca06a": "Nur ein Gerät mit Terminalzugriff kann die Prüfung ändern.",
+  "ab19ec0df105a9fb": "Ordner der Prüfung",
+  "78e58b70ef525dc5": "Standard: der Projektordner",
+  "dd3f1fcb77acd9f5": "Zeitlimit der Prüfung",
+  "dc181d0fc51292a4": "Sekunden, Standard 30",
+  "f9f74e7b9f1090fd": [
+    "Letzte Prüfung: ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Ungültige Prüfung",
+  "59b791df7e6b9722": "Eine Webhook-Aufgabe kann keinen Prüfbefehl haben.",
+  "9e10b1a25bb734ec": ["Gib ganze Sekunden von 1 bis ", ["max"], " ein oder lass das Feld leer."]
 }

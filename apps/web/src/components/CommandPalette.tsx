@@ -65,6 +65,7 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BugIcon,
+  CalendarClockIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -1922,6 +1923,16 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
+  actionItems.push({
+    kind: "action",
+    value: "action:schedules",
+    searchTerms: ["schedules", "scheduled", "tasks", "cron", "routines", "automation", "timer"],
+    title: gt`Open schedules`,
+    icon: <CalendarClockIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/schedules", search: {} });
+    },
+  });
   if (workflowsReachable) {
     actionItems.push({
       kind: "action",

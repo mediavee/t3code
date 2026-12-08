@@ -23219,5 +23219,33 @@
   "8c3bf46c20fd8bba": "Secrets dans la sortie des outils",
   "f9b575deb23fa4d1": "Remplace par [redacted] les secrets que T3 connaît, les clés privées et les mots de passe dans les URL, dans la sortie des commandes et des outils qu’il stocke et affiche.",
   "9782a145ba2ac2c1": "Réinitialiser le masquage des secrets dans la sortie des outils à la valeur par défaut",
-  "a3a46b1834d20799": "masquer cacher secrets mots de passe jetons clés sortie de commande fuite"
+  "a3a46b1834d20799": "masquer cacher secrets mots de passe jetons clés sortie de commande fuite",
+  "5f2880bcab957d87": "Mode plan",
+  "47c5c7f170d40187": "Exécution lancée",
+  "2a51c4a42d70d0ba": "Ignorée : la commande a terminé avec 78",
+  "fb737fb83e28954c": "Ignorée : même sortie que la dernière exécution",
+  "07e528ea3a2927e0": "Échec",
+  "083e6b4523ae8838": "Bloquée par la stratégie",
+  "2c1ed0f8436aa612": "Commande de contrôle",
+  "fd57ce952a2aa416": "facultatif",
+  "0b8a08c66b13b39d": "S'exécute dans un shell sous l'utilisateur de ce serveur avant chaque exécution planifiée. Le code 0 lance l'exécution avec la sortie de la commande ; le code 78, ou la même sortie que la dernière exécution lancée, l'ignore ; tout autre code la fait échouer.",
+  "c3743c38279ca06a": "Seul un appareil avec accès au terminal peut modifier le contrôle.",
+  "ab19ec0df105a9fb": "Dossier du contrôle",
+  "78e58b70ef525dc5": "par défaut : le dossier du projet",
+  "dd3f1fcb77acd9f5": "Délai du contrôle",
+  "dc181d0fc51292a4": "secondes, 30 par défaut",
+  "f9f74e7b9f1090fd": [
+    "Dernier contrôle : ",
+    { "i": 1, "v": "v" },
+    ",",
+    " ",
+    { "t": "ScheduledRelativeLabel", "i": 2 }
+  ],
+  "f18d845916365680": "Contrôle invalide",
+  "59b791df7e6b9722": "Une tâche webhook ne peut pas avoir de commande de contrôle.",
+  "9e10b1a25bb734ec": [
+    "Saisissez un nombre entier de secondes de 1 à ",
+    ["max"],
+    ", ou laissez vide."
+  ]
 }
