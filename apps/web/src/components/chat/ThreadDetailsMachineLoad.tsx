@@ -5,6 +5,8 @@ import { useGT, plural, part } from "gt-react";
 import { use, useState, useSyncExternalStore } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
+import { MachineLoadSparkline } from "../MachineLoadSparkline";
+import { useServerConfigs } from "../../state/entities";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { HiddenThreadContext } from "./backgroundThread";
@@ -153,9 +155,14 @@ export function ThreadDetailsMachineLoad({
     readServerDocumentVisible,
   );
   const pollingActive = !hiddenThread && documentVisible;
+  const supportsHistory =
+    useServerConfigs().get(environmentId)?.environment.capabilities.machineLoadHistory === true;
   const result = useAtomValue(
     pollingActive
-      ? serverEnvironment.liveHostResources({ environmentId, input: {} })
+      ? serverEnvironment.liveHostResources({
+          environmentId,
+          input: supportsHistory ? { includeHistory: true } : {},
+        })
       : IDLE_HOST_RESOURCES_ATOM,
   );
   const pressure = useAtomValue(environmentHostPressureAtom, (pressures) =>
@@ -177,6 +184,16 @@ export function ThreadDetailsMachineLoad({
   const cpuTone = toneOf(pressure?.cpu);
   const ioTone = toneOf(pressure?.io);
   const ioDetail = gt`Some tasks are waiting for disk reads or writes.`;
+  const history = snapshot.history ?? [];
+  const cpuHistory = history.map((point) => ({
+    sampledAt: point.sampledAt,
+    value: point.cpuUtilization,
+  }));
+  const memoryHistory = history.map((point) => ({
+    sampledAt: point.sampledAt,
+    value: point.memoryTotalBytes > 0 ? point.memoryUsedBytes / point.memoryTotalBytes : null,
+  }));
+  const memoryTone = toneOf(pressure?.memory);
   return (
     <ThreadDetailsSection
       headingId="thread-details-machine-load-heading"
@@ -191,6 +208,20 @@ export function ThreadDetailsMachineLoad({
           tone={cpuTone}
           muted
           value={
+            <span className="inline-flex items-center gap-2">
+              <MachineLoadSparkline
+                samples={cpuHistory}
+                tone={cpuTone}
+                label={gt`CPU usage history`}
+              />
+              <span>
+                {snapshot.cpuUtilization === null
+                  ? gt`Unavailable`
+                  : `${percentOf(snapshot.cpuUtilization)}%`}
+              </span>
+            </span>
+          }
+          ariaValue={
             snapshot.cpuUtilization === null
               ? gt`Unavailable`
               : `${percentOf(snapshot.cpuUtilization)}%`
@@ -214,9 +245,19 @@ export function ThreadDetailsMachineLoad({
           fill={
             snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
           }
-          tone={toneOf(pressure?.memory)}
+          tone={memoryTone}
           muted
-          value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
+          value={
+            <span className="inline-flex items-center gap-2">
+              <MachineLoadSparkline
+                samples={memoryHistory}
+                tone={memoryTone}
+                label={gt`Memory usage history`}
+              />
+              <span>{`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}</span>
+            </span>
+          }
+          ariaValue={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
             <span className="text-foreground">
               {pressure?.memory === undefined || pressure.memory === "none"
