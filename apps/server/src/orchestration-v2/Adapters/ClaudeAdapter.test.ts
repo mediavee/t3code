@@ -1031,7 +1031,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     );
   });
 
-
   it("gives the session and its native subagents the project's standing instructions", async () => {
     const standing = standingInstructionsBlock("Merge when checks pass.") ?? "";
     const build = (input: {
@@ -1787,6 +1786,14 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       assert.equal(
         approval.turnItem.type === "approval_request" ? approval.turnItem.prompt : undefined,
         command.command,
+      );
+      // Its card, which a woken parent reads, is out before the request.
+      const events = h.harness.events();
+      assert.isBelow(
+        events.findIndex(
+          (e) => e.type === "turn_item.updated" && e.turnItem.type === "approval_request",
+        ),
+        events.findIndex((e) => e.type === "runtime_request.updated"),
       );
 
       yield* h.runtime.respondToRuntimeRequest({ requestId: first.req.id, decision: "accept" });
