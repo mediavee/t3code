@@ -49,6 +49,7 @@ export function LabsSettingsPanel() {
         <McpGatewayRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
+        <ComputerUseRow />
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
@@ -84,9 +85,19 @@ function BoringSidebarRow() {
 
 function ThreadGroupsRow() {
   const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.threadGroups !== true,
+    )
+  )
+    return null;
   return (
     <SettingsRow
       serverScoped
@@ -99,6 +110,40 @@ function ThreadGroupsRow() {
           checked={settings.threadGroupsEnabled}
           onCheckedChange={(checked) => updateSettings({ threadGroupsEnabled: Boolean(checked) })}
           aria-label={gt`Thread groups`}
+        />
+      }
+    />
+  );
+}
+
+function ComputerUseRow() {
+  const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) =>
+        environment.serverConfig?.environment.capabilities.forkHub?.computerUse !== 1,
+    )
+  )
+    return null;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("computer-use")}
+      settingKeys={["computerUseEnabled"]}
+      description={gt`Allow full-access local agents on macOS to inspect the screen, take screenshots, and send mouse or keyboard input while respecting ~/.local/state/screen.lock. Hidden from agents when off.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["computerUseEnabled"]}
+          checked={settings.computerUseEnabled}
+          onCheckedChange={(checked) => updateSettings({ computerUseEnabled: Boolean(checked) })}
+          aria-label={gt`Computer use (macOS)`}
         />
       }
     />

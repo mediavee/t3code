@@ -239,6 +239,7 @@ import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as BotService from "./bots/BotService.ts";
 import * as BotRoutineScheduler from "./bots/BotRoutineScheduler.ts";
+import * as ComputerUseService from "./computerUse/ComputerUseService.ts";
 import * as ForkHubDatabase from "./forkHub/ForkHubDatabase.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as DesktopTelemetryReceiver from "./resourceTelemetry/DesktopTelemetryReceiver.ts";
@@ -1002,9 +1003,10 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
   Layer.provide(
-    Layer.merge(
+    Layer.mergeAll(
       PeerLinkRequests.layer,
       BotService.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+      ComputerUseService.layer,
     ),
   ),
   // Moving a thread to a linked environment, from Settings, menus and agents,

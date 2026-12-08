@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -96,6 +97,8 @@ import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import { BotsToolkit } from "./toolkits/bots/tools.ts";
 import * as BotsHandlers from "./toolkits/bots/handlers.ts";
+import { ComputerUseToolkit } from "./toolkits/computerUse/tools.ts";
+import * as ComputerUseHandlers from "./toolkits/computerUse/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
@@ -332,6 +335,7 @@ const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
 const FORGE_LOOKUP_WAIT = Duration.seconds(1);
 
 const makeMcpAuthMiddleware = Effect.gen(function* () {
+  const platform = yield* HostProcess.Platform;
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -342,12 +346,14 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
       threadGroups: settings.threadGroupsEnabled,
+      computerUse: settings.computerUseEnabled,
     })),
     Effect.orElseSucceed(() => ({
       linkedEnvironments: false,
       agentFeedback: "off" as const,
       workflows: false,
       threadGroups: false,
+      computerUse: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -427,8 +433,34 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { linkedEnvironments, agentFeedback, workflows, threadGroups } = yield* settingsFlags;
+    const {
+      linkedEnvironments,
+      agentFeedback,
+      workflows,
+      threadGroups,
+      computerUse: computerUseSetting,
+    } = yield* settingsFlags;
     if (limited.client?.linked === true && !linkedEnvironments) return linkedEnvironmentsOff;
+    const computerUse =
+      computerUseSetting &&
+      platform === "darwin" &&
+      limited.thread !== undefined &&
+      limited.client === undefined &&
+      (limited.runtimeModeCeiling ?? "full-access") === "full-access" &&
+      Option.isSome(projections)
+        ? yield* projections.value.getThreadShell(limited.thread.threadId).pipe(
+            Effect.map(
+              (shell) =>
+                shell !== null &&
+                shell.deletedAt === null &&
+                shell.archivedAt === null &&
+                shell.linkOrigin === undefined &&
+                shell.runtimeMode === "full-access" &&
+                shell.interactionMode === "default",
+            ),
+            Effect.orElseSucceed(() => false),
+          )
+        : false;
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     // A hung forge CLI must not hold the request past the client's connect timeout, and an
     // abandoned wait must not interrupt the lookup, or every retry starts it over.
@@ -452,6 +484,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback,
       workflows,
       threadGroups,
+      computerUse,
       origin,
       ...(botId === undefined ? {} : { botId }),
       ...(forge === undefined ? {} : { forge }),
@@ -1589,7 +1622,9 @@ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandle
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
-export const layerBotsToolkit = toolkitRegistration(BotsToolkit, BotsHandlers.layer);
+const layerBotsToolkit = toolkitRegistration(BotsToolkit, BotsHandlers.layer);
+
+const layerComputerUseToolkit = toolkitRegistration(ComputerUseToolkit, ComputerUseHandlers.layer);
 
 const layerWorktreeToolkitRegistration = toolkitRegistration(
   WorktreeToolkit,
@@ -1698,6 +1733,7 @@ export const layerTools = Layer.mergeAll(
   layerHtmlToolkit,
   layerMessageToolkit,
   layerBotsToolkit,
+  layerComputerUseToolkit,
 );
 
 const enabledWhenFallbackClient = {

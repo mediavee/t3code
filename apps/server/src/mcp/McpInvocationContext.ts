@@ -174,6 +174,8 @@ export interface McpInvocationScope {
   readonly threadGroups?: boolean;
   /** Set when the calling thread belongs to a persistent bot in `fork-hub.sqlite`. */
   readonly botId?: BotId | undefined;
+  /** True while Labs -> Computer Use is enabled on this machine. */
+  readonly computerUse?: boolean;
   /**
    * The origin this `/mcp` request reached, e.g. a T3 Connect tunnel. Hosted clients cannot
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
@@ -297,6 +299,20 @@ export const hiddenOutsideBotThread = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.botId !== undefined;
+};
+
+/** `McpSchema.EnabledWhen` for cross-machine bot discovery/handoff tools (bots + peer links only). */
+export const hiddenOutsideBotOrPeerLink = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.botId !== undefined || scope?.client?.linked === true;
+};
+
+/** `McpSchema.EnabledWhen` for opt-in macOS Computer Use tools; costs 0 bytes when disabled. */
+export const hiddenWhenComputerUseDisabled = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread !== undefined && scope?.client === undefined && scope?.computerUse === true;
 };
 
 export type McpCapabilityError<C extends McpCapability> = C extends "preview"
