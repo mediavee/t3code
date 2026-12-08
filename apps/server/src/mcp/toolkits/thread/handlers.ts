@@ -6,12 +6,17 @@ import {
   type RunId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ThreadProjection,
-  OrchestrationV2Command,
+import {
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2Command,
+  isProviderNativeSubagentThread,
+  type OrchestrationV2AppThread,
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import {
+  type ProviderUserInputAnswers,
+  ProviderRequestKind,
+} from "@t3tools/contracts/providerPolicy";
 import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -27,8 +32,14 @@ import {
   readCaller,
   readThread,
   unavailable,
+  type Caller,
+  type CallerLimits,
 } from "../../threadAccess.ts";
-import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
+import {
+  providerOptionDescriptors,
+  refuseAgentModePick,
+  runtimeModeRank,
+} from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -37,7 +48,7 @@ import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
-import { ThreadToolkit } from "./tools.ts";
+import { ThreadToolkit, PENDING_APPROVAL_DECISIONS } from "./tools.ts";
 
 function cutQueuedText(text: string, limit: number) {
   const kept = graphemePrefixByCodePoints(text, limit);
@@ -128,33 +139,121 @@ export function normalizeAnswerKeys(
   return changed ? normalized : answers;
 }
 
-const readQuestion = Effect.fn("mcp.readQuestion")(function* (input: {
+type PendingDecision = (typeof PENDING_APPROVAL_DECISIONS)[number];
+
+/**
+ * A task the caller delegated: here, in another project here, or from the linked thread it acts
+ * for. A linked caller's sender header is its own claim, so the child must also come from its link.
+ */
+const isCallersChild = (
+  context: Caller,
+  child: Pick<
+    OrchestrationV2AppThread,
+    "lineage" | "creationSource" | "delegatedFrom" | "linkOrigin"
+  >,
+) => {
+  const from = child.delegatedFrom ?? undefined;
+  if (context.caller !== undefined) {
+    return (
+      (child.lineage.parentThreadId === context.caller.id &&
+        child.lineage.relationshipToParent === "subagent" &&
+        !isProviderNativeSubagentThread(child)) ||
+      (child.linkOrigin === undefined &&
+        from?.environmentId === context.scope.environmentId &&
+        from.threadId === context.caller.id)
+    );
+  }
+  const client = context.scope.client?.linked === true ? context.scope.client : undefined;
+  const sender = client?.senderThread;
+  return (
+    client !== undefined &&
+    sender !== undefined &&
+    child.linkOrigin?.sessionId === client.sessionId &&
+    from?.environmentId === sender.environmentId &&
+    from.threadId === sender.threadId
+  );
+};
+
+/**
+ * Whether the caller's own modes would let it do what the approval asks without asking. A request
+ * that reached the user despite full access (their ask rule, a provider check) only the user accepts.
+ */
+const withinCallerModes = (
+  limits: CallerLimits,
+  item: { readonly requestKind: ProviderRequestKind; readonly fullAccessOverride?: unknown },
+  decision: PendingDecision,
+) =>
+  decision === "decline" ||
+  (item.fullAccessOverride === undefined &&
+    limits.interactionMode === "default" &&
+    (limits.runtimeMode === "full-access" ||
+      ((item.requestKind === "file-change" || item.requestKind === "file-read") &&
+        runtimeModeRank(limits.runtimeMode) >= runtimeModeRank("auto-accept-edits"))));
+
+const isApprovalKind = Schema.is(ProviderRequestKind);
+
+const PROMPT_LIMIT = 16000;
+const truncated = (text: string | undefined) =>
+  text === undefined ? undefined : Array.from(text).slice(0, PROMPT_LIMIT).join("");
+
+const readRequest = Effect.fn("mcp.readPendingRequest")(function* (input: {
   threadId?: ThreadId | undefined;
   requestId: RuntimeRequestId;
 }) {
   const context = yield* readThread(input.threadId, ["runtimeRequests", "turnItems"], {
     turnItemRequestIds: [input.requestId],
+    turnItemTypes: ["user_input_request", "approval_request"],
   });
   const request = context.projection.runtimeRequests.find(
-    (request) => request.id === input.requestId && request.kind === "user_input",
+    (request) => request.id === input.requestId,
   );
   const item = context.projection.turnItems.find(
-    (item) => item.type === "user_input_request" && item.requestId === input.requestId,
+    (item) =>
+      (item.type === "user_input_request" || item.type === "approval_request") &&
+      item.requestId === input.requestId,
   );
-  if (request === undefined || item?.type !== "user_input_request")
+  if (request?.kind === "user_input" && item?.type === "user_input_request") {
+    if (request.status !== "pending")
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message:
+          request.status === "resolved"
+            ? "The user-input request was already answered."
+            : `The user-input request is no longer pending (${request.status}).`,
+      });
+    return { ...context, request, item, decisions: [] as ReadonlyArray<PendingDecision> };
+  }
+  if (request === undefined || item?.type !== "approval_request")
     return yield* new OrchestratorMcpFailure({
       code: "invalid_request",
       message: "The pending user-input request was not found.",
+    });
+  if (context.caller !== undefined && context.projection.thread.id === context.caller.id)
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "An agent cannot answer an approval on its own thread. The user answers it there.",
+    });
+  if (!isCallersChild(context, context.projection.thread))
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message:
+        "Only the thread that delegated this task can answer its approvals. The user can answer it in the thread.",
     });
   if (request.status !== "pending")
     return yield* new OrchestratorMcpFailure({
       code: "invalid_request",
       message:
         request.status === "resolved"
-          ? "The user-input request was already answered."
-          : `The user-input request is no longer pending (${request.status}).`,
+          ? "The approval was already answered."
+          : `The approval is no longer pending (${request.status}).`,
     });
-  return { ...context, request, item };
+  const offered = item.options?.map((option) => option.decision);
+  const decisions = PENDING_APPROVAL_DECISIONS.filter(
+    (decision) =>
+      (offered === undefined || offered.includes(decision)) &&
+      withinCallerModes(context.limits, item, decision),
+  );
+  return { ...context, request, item, decisions };
 });
 /** A field the chosen action needs. `null` counts as given, as in `beforeRunId: null`. */
 const required = <A>(value: A | undefined, name: string) =>
@@ -345,39 +444,70 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     McpToolAccess.reads((input) =>
       Effect.gen(function* () {
         if (input.action === "list") {
-          const { projection } = yield* readThread(input.threadId, ["runtimeRequests"], {
+          const context = yield* readThread(input.threadId, ["runtimeRequests"], {
             runtimeRequestStatuses: ["pending"],
           });
+          const approvals =
+            context.projection.thread.id !== context.caller?.id &&
+            isCallersChild(context, context.projection.thread);
           return {
-            requestIds: projection.runtimeRequests
-              .filter((request) => request.kind === "user_input" && request.status === "pending")
+            requestIds: context.projection.runtimeRequests
+              .filter(
+                (request) =>
+                  request.status === "pending" &&
+                  (request.kind === "user_input" || (approvals && isApprovalKind(request.kind))),
+              )
               .map((request) => request.id),
           };
         }
         const requestId = yield* required(input.requestId, "requestId");
-        const { item } = yield* readQuestion({ threadId: input.threadId, requestId });
-        return { requestId, questions: item.questions };
+        const read = yield* readRequest({ threadId: input.threadId, requestId });
+        if (read.item.type === "user_input_request")
+          return { requestId, questions: read.item.questions };
+        const { requestKind, prompt, reason, appName, fullAccessOverride } = read.item;
+        return {
+          requestId,
+          approval: {
+            kind: requestKind,
+            ...(prompt === undefined ? {} : { prompt: truncated(prompt) }),
+            ...(reason === undefined ? {} : { reason: truncated(reason) }),
+            ...(appName === undefined ? {} : { appName }),
+            ...(fullAccessOverride === undefined ? {} : { fullAccessOverride }),
+            decisions: read.decisions,
+          },
+        };
       }),
     ),
     writesThread((input) =>
       Effect.gen(function* () {
         const requestId = yield* required(input.requestId, "requestId");
-        const answers = yield* required(input.answers, "answers");
+        const read = yield* readRequest({ threadId: input.threadId, requestId });
         const answeredBy = McpInvocationContext.callerThread(
           yield* McpInvocationContext.McpInvocationContext,
         );
-        const { threads, projection, item } = yield* readQuestion({
-          threadId: input.threadId,
-          requestId,
-        });
-        const questionIds = new Set(item.questions.map((question) => question.id));
-        const result = yield* threads
+        let answer: { answers: ProviderUserInputAnswers } | { decision: PendingDecision };
+        if (read.item.type === "user_input_request") {
+          const answers = yield* required(input.answers, "answers");
+          const questionIds = new Set(read.item.questions.map((question) => question.id));
+          answer = { answers: normalizeAnswerKeys(answers, questionIds) };
+        } else {
+          const decision = yield* required(input.decision, "decision");
+          if (!read.decisions.includes(decision)) {
+            const { runtimeMode, interactionMode } = read.limits;
+            return yield* new OrchestratorMcpFailure({
+              code: "capability_denied",
+              message: `This caller cannot ${decision} this ${read.item.requestKind} approval: its ${runtimeMode}/${interactionMode} modes would not let it do that itself, or the provider does not offer it. It may: ${read.decisions.join(", ") || "nothing"}. Otherwise ask the user to answer it in the thread.`,
+            });
+          }
+          answer = { decision };
+        }
+        const result = yield* read.threads
           .dispatch({
             type: "runtime-request.respond",
-            threadId: projection.thread.id,
+            threadId: read.projection.thread.id,
             commandId: yield* newCommandId(),
             requestId,
-            answers: normalizeAnswerKeys(answers, questionIds),
+            ...answer,
             createdBy: "agent",
             creationSource: "mcp",
             ...(answeredBy === undefined ? {} : { answeredBy }),

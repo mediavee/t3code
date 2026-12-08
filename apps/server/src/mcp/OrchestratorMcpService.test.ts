@@ -148,6 +148,13 @@ const makeThreadProjection = (
   };
 };
 
+// A delegated task's child thread, as the parent's task tools look it up.
+const childLineage = {
+  rootThreadId: null,
+  parentThreadId: null,
+  relationshipToParent: "subagent",
+} as unknown as OrchestrationV2ThreadProjection["thread"]["lineage"];
+
 const makeSubagent = (
   overrides: Partial<OrchestrationV2Subagent> & {
     readonly id: NodeId;
@@ -619,7 +626,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         subagents: [completedTask],
       });
       const childProjection = makeThreadProjection(childThreadId, {
-        thread: { title: "Child" },
+        thread: { title: "Child", lineage: childLineage },
         runs: [
           makeRun({
             id: childRunId,
@@ -800,7 +807,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         }),
       ];
       const childProjection = makeThreadProjection(childThreadId, {
-        thread: { title: "Child" },
+        thread: { title: "Child", lineage: childLineage },
         runs: baseChildRuns,
       });
       let childRuns: ReadonlyArray<OrchestrationV2Run> = baseChildRuns;
@@ -943,7 +950,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
       // The wrapper ignores run filters, so every report is loaded whichever runs are asked for.
       const childProjection = () =>
         makeThreadProjection(childThreadId, {
-          thread: { title: "Child task" },
+          thread: { title: "Child task", lineage: childLineage },
           runs,
           messages: reports.map(([ordinal, text]) =>
             makeMessage({
@@ -1061,6 +1068,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
       const childProjection = () =>
         makeThreadProjection(childThreadId, {
           thread: {
+            lineage: childLineage,
             title: "Child task",
             forkedFrom: { type: "node", nodeId: taskId },
           },
@@ -1228,7 +1236,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
           });
         // A finished run whose binding to the follow-up was lost.
         const childProjection = makeThreadProjection(childThreadId, {
-          thread: { title: "Child" },
+          thread: { title: "Child", lineage: childLineage },
           runs:
             childState === "no runs"
               ? []
@@ -1327,7 +1335,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         ],
       });
       const childProjection = makeThreadProjection(childThreadId, {
-        thread: { title: "Child" },
+        thread: { title: "Child", lineage: childLineage },
         runs: [makeRun({ id: childRunId, threadId: childThreadId, status: "running" })],
       });
       const scope: McpInvocationScope = {
@@ -1404,7 +1412,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         ],
       });
       const childProjection = makeThreadProjection(childThreadId, {
-        thread: { title: "Child" },
+        thread: { title: "Child", lineage: childLineage },
         runs: [makeRun({ id: childRunId, threadId: childThreadId, status: "running" })],
       });
       const scope: McpInvocationScope = {
@@ -1510,7 +1518,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
         [
           childThreadId,
           makeThreadProjection(childThreadId, {
-            thread: { title: "Child" },
+            thread: { title: "Child", lineage: childLineage },
             runs: [
               makeRun({
                 id: RunId.make("run:mcp-cancel-grandchild-child"),
@@ -1730,7 +1738,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
     });
 
   const childProjection = makeThreadProjection(childThreadId, {
-    thread: { title: "Child" },
+    thread: { title: "Child", lineage: childLineage },
   });
 
   it.effect.each([
@@ -1792,7 +1800,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         });
       const child = () =>
         makeThreadProjection(childThreadId, {
-          thread: { title: "Child" },
+          thread: { title: "Child", lineage: childLineage },
           runs: [childRun()],
           subagents:
             wake === "nested child completion"

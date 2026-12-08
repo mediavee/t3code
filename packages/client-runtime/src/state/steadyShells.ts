@@ -216,6 +216,7 @@ function asksUser(shown: ThreadShell | undefined, live: ThreadShell): boolean {
 function holdChangedRows(
   shown: OrchestrationV2ShellSnapshot,
   live: OrchestrationV2ShellSnapshot,
+  environmentId: EnvironmentId,
 ): OrchestrationV2ShellSnapshot {
   const before = new Map(shown.threads.map((thread) => [thread.id, thread]));
   let rolledUp: ReadonlyMap<ThreadId, unknown> | undefined;
@@ -228,7 +229,7 @@ function holdChangedRows(
       asksUser(previous, thread) ||
       (previous === undefined
         ? // A held new parent would cut the walk from a subagent's request to its listed row.
-          (rolledUp ??= pendingSubagentRequestsByThread(live.threads)).has(thread.id)
+          (rolledUp ??= pendingSubagentRequestsByThread(environmentId, live.threads)).has(thread.id)
         : // A full snapshot replaces every object, changed or not.
           sameQuietThread(previous, thread, threadRuntimeIsActive(shellRuntime(thread))))
     ) {
@@ -258,6 +259,7 @@ const urgentRowsShown = new WeakMap<
 function showUrgentRows(
   shown: OrchestrationV2ShellSnapshot | null,
   live: OrchestrationV2ShellSnapshot | null,
+  environmentId: EnvironmentId,
 ): OrchestrationV2ShellSnapshot | null {
   if (shown === null || live === null || urgentRowsShown.get(live) === shown) return shown;
   const before = new Map(shown.threads.map((thread) => [thread.id, thread]));
@@ -271,7 +273,8 @@ function showUrgentRows(
       asksUser(previous, thread) &&
       (previous === undefined || !sameData(previous, thread));
   }
-  const next = urgent || kept < shown.threads.length ? holdChangedRows(shown, live) : shown;
+  const next =
+    urgent || kept < shown.threads.length ? holdChangedRows(shown, live, environmentId) : shown;
   urgentRowsShown.set(live, next);
   return next;
 }
@@ -372,7 +375,9 @@ export function stepSteadyShells(
         rowsWait ||= mode !== "following" && complete;
         put(input.environmentId, {
           ...current,
-          shown: complete ? showUrgentRows(current.shown, input.snapshot) : current.shown,
+          shown: complete
+            ? showUrgentRows(current.shown, input.snapshot, input.environmentId)
+            : current.shown,
           mode,
           caughtUp,
           unconfirmed,

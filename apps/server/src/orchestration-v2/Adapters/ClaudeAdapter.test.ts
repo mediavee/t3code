@@ -1973,6 +1973,14 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         approval.turnItem.type === "approval_request" ? approval.turnItem.prompt : undefined,
         command.command,
       );
+      // Its card, which a woken parent reads, is out before the request.
+      const events = h.harness.events();
+      assert.isBelow(
+        events.findIndex(
+          (e) => e.type === "turn_item.updated" && e.turnItem.type === "approval_request",
+        ),
+        events.findIndex((e) => e.type === "runtime_request.updated"),
+      );
 
       yield* h.runtime.respondToRuntimeRequest({ requestId: first.req.id, decision: "accept" });
       assert.equal((yield* Fiber.join(decision))?.behavior, "allow");
