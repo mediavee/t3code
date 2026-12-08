@@ -122,7 +122,7 @@ const make = Effect.gen(function* () {
     Effect.catch((cause) => Effect.logWarning("Database storage inspection failed", { cause })),
   );
 
-  const reclaim = Effect.suspend(() => {
+  const reclaimPages = (maxPages: number, betweenBatches: Effect.Effect<void>) => {
     let reclaimed = 0;
     // Waiting for the writer is interruptible. Once posted, count the completed write before stopping.
     const reclaimBatch = Effect.fnUntraced(function* (pages: number) {
@@ -138,10 +138,10 @@ const make = Effect.gen(function* () {
     return Effect.gen(function* () {
       if (!(yield* readLayout).incrementalVacuum) return;
       const free = yield* sql<{ readonly freelist_count: number }>`PRAGMA freelist_count`;
-      const limit = Math.min(free[0]?.freelist_count ?? 0, RECLAIM_PAGES_PER_PASS);
+      const limit = Math.min(free[0]?.freelist_count ?? 0, maxPages);
       while (reclaimed < limit) {
         // Immediately rejoining the writer queue increases foreground write latency.
-        if (reclaimed > 0) yield* Effect.sleep(2);
+        if (reclaimed > 0) yield* betweenBatches;
         const batch = Math.min(RECLAIM_BATCH_SIZE, limit - reclaimed);
         // A foreground write can reuse free pages between batches.
         if ((yield* reclaimBatch(batch)) < batch) break;
@@ -155,7 +155,8 @@ const make = Effect.gen(function* () {
       Effect.withTracerEnabled(false),
       Effect.withSpan("DatabaseStorage.reclaim"),
     );
-  });
+  };
+  const reclaim = Effect.suspend(() => reclaimPages(RECLAIM_PAGES_PER_PASS, Effect.sleep(2)));
 
   // Even a pass that deletes nothing scans the event store. Persist completion
   // so restarting does not trigger another scan before the six-hour interval.
@@ -171,14 +172,20 @@ const make = Effect.gen(function* () {
       sliceStarted = yield* Clock.monotonicTimeNanos;
     });
     const result = yield* maintenance.pruneEventStore(betweenPages);
+    const trimmed = yield* maintenance.trimPayloads(betweenPages);
+    // Return what the pass freed now; the per-minute reclaim would take hours for gigabytes.
+    yield* reclaimPages(Number.POSITIVE_INFINITY, Effect.andThen(Effect.yieldNow, betweenPages));
     const completedAt = yield* Clock.currentTimeMillis;
     yield* fs.writeFileString(compactedAtPath, String(completedAt)).pipe(Effect.ignore);
     if (
+      trimmed.truncatedOutputCount > 0 ||
+      trimmed.trimmedItemCount > 0 ||
+      trimmed.prunedAuthSessionCount > 0 ||
       result.deletedEventCount > 0 ||
       result.deletedReceiptCount > 0 ||
       result.purgedRowCount > 0
     ) {
-      yield* Effect.logInfo("Compacted orchestration history", result);
+      yield* Effect.logInfo("Compacted orchestration history", { ...trimmed, ...result });
     }
   }).pipe(
     Effect.catch((cause) =>
