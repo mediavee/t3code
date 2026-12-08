@@ -36,6 +36,7 @@ function harness(
   activeLogin: string | null = "personal",
 ) {
   const calls: Array<ReadonlyArray<string>> = [];
+  const repositories: Array<string | undefined> = [];
   const run: SourceControlHost.SourceControlHost["Service"]["process"]["run"] = (input) =>
     Effect.sync(() => {
       calls.push(input.args);
@@ -48,6 +49,7 @@ function harness(
           stderrTruncated: false,
         };
       }
+      repositories.push(input.env?.GH_REPO);
       const user = input.args[input.args.indexOf("--user") + 1];
       if (input.args.includes("--user") && user !== undefined && signedOut.includes(user)) {
         return {
@@ -77,10 +79,13 @@ function harness(
       return {
         exitCode: ChildProcessSpawner.ExitCode(0),
         // The active login's token is the one gh hands over when no login is named.
-        stdout:
-          !input.args.includes("--user") || user === activeLogin
+        stdout: input.args.includes("--user")
+          ? user === activeLogin
             ? "active-token\n"
-            : `token-for-${user}\n`,
+            : `token-for-${user}\n`
+          : input.env?.GH_REPO
+            ? `token-for-repo-${input.env.GH_REPO}\n`
+            : "active-token\n",
         stderr: "",
         stdoutTruncated: false,
         stderrTruncated: false,
@@ -104,7 +109,7 @@ function harness(
       ),
     ),
   );
-  return { layer, calls };
+  return { layer, calls, repositories };
 }
 
 describe("GitHubCredentials", () => {
@@ -195,6 +200,66 @@ describe("GitHubCredentials", () => {
       }).pipe(Effect.provide(layer));
     },
   );
+
+  it.effect("asks gh for one token per repository owner, naming the repository in GH_REPO", () => {
+    const { layer, repositories } = harness();
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const tokenFor = (repository: string | null) =>
+        credentials.get("github.com").pipe(
+          GitHubCredentials.forRepository(repository),
+          Effect.map((credential) => Redacted.value(credential.token)),
+        );
+      expect(yield* tokenFor("Falistos/one")).toBe("token-for-repo-Falistos/one");
+      expect(yield* tokenFor("falistos/two")).toBe("token-for-repo-Falistos/one");
+      expect(yield* tokenFor("mediavee/t3code")).toBe("token-for-repo-mediavee/t3code");
+      expect(yield* tokenFor(null)).toBe("active-token");
+      expect(repositories).toEqual(["Falistos/one", "mediavee/t3code", ""]);
+
+      yield* credentials
+        .invalidate("github.com")
+        .pipe(GitHubCredentials.forRepository("falistos/two"));
+      expect(yield* tokenFor("mediavee/t3code")).toBe("token-for-repo-mediavee/t3code");
+      expect(yield* tokenFor("falistos/two")).toBe("token-for-repo-falistos/two");
+      expect(repositories).toHaveLength(4);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("names a repository to gh as owner/name, and never one the server inherited", () => {
+    vi.stubEnv("GH_REPO", "inherited/repository");
+    const { layer, repositories } = harness();
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const tokenFor = (repository: string) =>
+        credentials.get("github.com").pipe(
+          GitHubCredentials.forRepository(repository),
+          Effect.map((credential) => Redacted.value(credential.token)),
+        );
+      expect(yield* tokenFor("https://github.com/Octo/Repo.git")).toBe("token-for-repo-Octo/Repo");
+      expect(yield* tokenFor("github.com/octo/other")).toBe("token-for-repo-Octo/Repo");
+      // A bare name or a path segment GitHub cannot address names no owner.
+      expect(yield* tokenFor("repo")).toBe("active-token");
+      expect(yield* tokenFor("../repo")).toBe("active-token");
+      expect(repositories).toEqual(["Octo/Repo", ""]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it("reads a repository only from a selector or remote that names exactly one", () => {
+    for (const [selector, slug] of [
+      ["falistos/repo", "falistos/repo"],
+      ["github.com/falistos/repo", "falistos/repo"],
+      ["https://github.com/falistos/repo.git", "falistos/repo"],
+      ["ssh://git@github.com/falistos/repo.git", "falistos/repo"],
+      ["git@github.com:falistos/repo.git", "falistos/repo"],
+      ["https://github.com/falistos/repo/pull/42", null],
+      ["falistos/repo/pull", null],
+      ["foo:bar", null],
+      ["repo", null],
+      ["../repo", null],
+    ] as const) {
+      expect(GitHubCredentials.repositorySlug(selector)).toBe(slug);
+    }
+  });
 
   it.effect("uses a token saved in Settings before GH_TOKEN and gh", () => {
     vi.stubEnv("GH_TOKEN", "env-token");

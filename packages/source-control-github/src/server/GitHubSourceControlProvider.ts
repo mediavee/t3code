@@ -33,7 +33,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 
-import { ACCESS_HINT_STAKES, GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -246,7 +246,8 @@ export const makeDiscovery = Effect.gen(function* () {
       const cli = yield* probeSourceControlProvider({
         cwd,
         process: {
-          run: (input) => process.run({ ...input, concurrency: GH_PROCESS_CONCURRENCY }),
+          run: (input) =>
+            process.run({ ...input, concurrency: GitHubCredentials.GH_PROCESS_CONCURRENCY }),
         },
         spec: { ...discovery, parseAuth: (input) => parseGitHubAuth(input, settings) },
       });
@@ -432,7 +433,7 @@ function fromGitHubApiError(
       return failure(
         error.accessHint === undefined
           ? notFound
-          : `${notFound} ${error.accessHint} ${ACCESS_HINT_STAKES}`,
+          : `${notFound} ${error.accessHint} ${GitHubCredentials.ACCESS_HINT_STAKES}`,
         error,
         "not-found",
       );
@@ -761,7 +762,7 @@ export const make = Effect.gen(function* () {
           first: limit,
         },
         input.allowReserve ? interactiveHeadResolver : backgroundHeadResolver,
-      ),
+      ).pipe(GitHubCredentials.forRepository(`${locator.owner}/${locator.name}`)),
       repositoryUnreadable(locator),
     );
     if (result.repository === null) {
@@ -810,11 +811,13 @@ export const make = Effect.gen(function* () {
       const result = yield* graphqlRead(
         { host: locator.host, operation: "getPullRequest", allowReserve: true },
         decodeDetail,
-        client.PullRequestByNumber({
-          owner: locator.owner,
-          name: locator.name,
-          number: parsed.number,
-        }),
+        client
+          .PullRequestByNumber({
+            owner: locator.owner,
+            name: locator.name,
+            number: parsed.number,
+          })
+          .pipe(GitHubCredentials.forRepository(`${locator.owner}/${locator.name}`)),
       );
       const node = result.repository?.pullRequest;
       if (node == null) return yield* notFound("The pull request does not exist.");
@@ -1333,6 +1336,8 @@ export const make = Effect.gen(function* () {
           Effect.mapError(
             providerError("createRepository", input.cwd, { repository: input.repository }),
           ),
+          // The viewer and the create run as the login of the owner named, if any.
+          GitHubCredentials.forRepository(input.repository),
         ),
     ),
     getDefaultBranch: Effect.fn("GitHubSourceControlProvider.getDefaultBranch")(
