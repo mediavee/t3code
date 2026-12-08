@@ -1819,3 +1819,76 @@ export function isThreadEnvironmentLocked(input: {
 }): boolean {
   return input.messageCount > 0 || input.hasRuntime || input.activeProviderThreadId !== null;
 }
+
+const COMPUTER_SCREEN_TOOL_NAMES = new Set([
+  "computer_screen_info",
+  "computer_screenshot",
+  "computer_click",
+  "computer_drag",
+  "computer_scroll",
+  "computer_key",
+  "computer_type",
+]);
+
+const COMPUTER_OR_PROXY_TOOL_NAMES = new Set([...COMPUTER_SCREEN_TOOL_NAMES, "tool_call"]);
+
+function extractT3ComputerOrProxyToolName(rawName: string): string | null {
+  const trimmed = rawName.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
+  if (COMPUTER_OR_PROXY_TOOL_NAMES.has(trimmed)) return trimmed;
+
+  const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(trimmed);
+  if (mcpMatch?.groups) {
+    const { server, tool } = mcpMatch.groups;
+    return server &&
+      tool &&
+      /^(?:t3[-_]code(?:[-_]direct)?|t3code)$/i.test(server) &&
+      COMPUTER_OR_PROXY_TOOL_NAMES.has(tool)
+      ? tool
+      : null;
+  }
+
+  const namespaceMatch =
+    /^(?:mcp[-_]{1,2})?(?:t3[-_]code(?:[-_]direct)?|t3code)(?:[.:/_-]|\s*·\s*)(?<tool>.+)$/i.exec(
+      trimmed,
+    );
+  if (
+    namespaceMatch?.groups?.tool &&
+    COMPUTER_OR_PROXY_TOOL_NAMES.has(namespaceMatch.groups.tool)
+  ) {
+    return namespaceMatch.groups.tool;
+  }
+
+  if (/^t3-code-/i.test(trimmed)) {
+    for (const name of COMPUTER_OR_PROXY_TOOL_NAMES) {
+      if (trimmed.endsWith(`_${name}`)) return name;
+    }
+  }
+  return null;
+}
+
+export function hasComputerScreenToolCallInRun(
+  rows: ReadonlyArray<{
+    readonly item: {
+      readonly type: string;
+      readonly runId: RunId | null;
+      readonly toolName?: string | null;
+      readonly title?: string | null;
+      readonly input?: unknown;
+    };
+  }>,
+  runId: RunId,
+): boolean {
+  for (const { item } of rows) {
+    if (item.type !== "dynamic_tool" || item.runId !== runId) continue;
+    const rawName = item.toolName ?? item.title;
+    if (!rawName) continue;
+    const resolved = extractT3ComputerOrProxyToolName(rawName);
+    if (resolved === null) continue;
+    if (COMPUTER_SCREEN_TOOL_NAMES.has(resolved)) return true;
+    if (resolved === "tool_call" && typeof item.input === "object" && item.input !== null) {
+      const target = (item.input as { readonly name?: unknown }).name;
+      if (typeof target === "string" && COMPUTER_SCREEN_TOOL_NAMES.has(target)) return true;
+    }
+  }
+  return false;
+}
