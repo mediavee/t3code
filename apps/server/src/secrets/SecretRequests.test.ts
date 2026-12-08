@@ -49,6 +49,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "./SecretRequests.ts";
+import * as KnownSecrets from "./KnownSecrets.ts";
 
 const now = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
 const threadId = ThreadId.make("thread-orchestrator");
@@ -120,6 +121,7 @@ const withService = <A, E>(
     readonly storedValues: Effect.Effect<ReadonlyArray<string>>;
     readonly storedNames: Effect.Effect<ReadonlyArray<string>>;
     readonly dispatched: Array<OrchestrationV2ServerCommand>;
+    readonly known: KnownSecrets.KnownSecrets["Service"];
   }) => Effect.Effect<A, E>,
   options: {
     readonly threadId?: ThreadId;
@@ -128,6 +130,7 @@ const withService = <A, E>(
       readonly name: string;
       readonly label: string;
       readonly optional?: boolean;
+      readonly secret?: boolean;
     }>;
     readonly directory?: string;
     readonly runStatus?: "running" | "completed";
@@ -200,6 +203,7 @@ const withService = <A, E>(
     const layerDeps = Layer.mergeAll(
       NodeCrypto.layer,
       NodeServices.layer,
+      KnownSecrets.layerTest(),
       options.resolver ?? fakeVault().layer,
       layerSecretStore,
       layerCore,
@@ -408,7 +412,8 @@ const withService = <A, E>(
         Effect.map((entries) => entries.map(([name]) => name)),
         Effect.orDie,
       );
-      return yield* body({ service, storedValues, storedNames, dispatched });
+      const known = yield* KnownSecrets.KnownSecrets;
+      return yield* body({ service, storedValues, storedNames, dispatched, known });
     }).pipe(Effect.provide(layerAll));
   }).pipe(Effect.provide(NodeServices.layer));
 
@@ -424,13 +429,15 @@ const firstSecretRecord = (dispatched: ReadonlyArray<OrchestrationV2ServerComman
 };
 
 it.effect("a saved answer becomes a one-use ref, and the thread only learns it was saved", () =>
-  withService(({ service, storedValues, dispatched }) =>
+  withService(({ service, storedValues, dispatched, known }) =>
     Effect.gen(function* () {
       yield* service.answer({
         threadId,
         turnItemId,
         answer: { type: "save", secret: "ghp_secret" },
       });
+      // Tool output that prints it from now on is masked.
+      assert.include((yield* known.current) ?? [], "ghp_secret");
       assert.equal(dispatched.length, 1);
       const record = firstSecretRecord(dispatched);
       assert.include(record, {
@@ -655,12 +662,12 @@ it.effect("a file request moves its value to an owner-only file, once", () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("a fields request keeps each value apart and delivers one file per field", () =>
+it.effect("a fields request keeps values apart, one file per field, masking only secret ones", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
     yield* withService(
-      ({ service, storedValues, dispatched }) =>
+      ({ service, storedValues, dispatched, known }) =>
         Effect.gen(function* () {
           const answer = (values: Record<string, string>) =>
             service.answer({ threadId, turnItemId, answer: { type: "save", values } });
@@ -678,29 +685,31 @@ it.effect("a fields request keeps each value apart and delivers one file per fie
           assert.equal(failed.reason, "record_failed");
           assert.deepEqual(yield* storedValues, []);
 
-          yield* answer({ email: "qa@acme.dev", password: "hunter2" });
+          yield* answer({ email: "qa@acme.dev", password: "fake-pass-4444" });
           const record = firstSecretRecord(dispatched);
           assert.include(record, { secretStatus: "saved", delivery: "file" });
           assert.deepEqual(record.fields, [
-            { name: "email", label: "Email" },
+            { name: "email", label: "Email", secret: false },
             { name: "password", label: "Password" },
             { name: "host", label: "Host", optional: true },
           ]);
-          assert.notInclude(JSON.stringify(dispatched), "hunter2");
+          assert.notInclude(JSON.stringify(dispatched), "fake-pass-4444");
           const saved = yield* service.saveToFile({ threadId, turnItemId });
           assert.isTrue("files" in saved);
           const files = "files" in saved ? saved.files : {};
           assert.deepEqual(Object.keys(files), ["email", "password"]);
           assert.equal(yield* fs.readFileString(files.email ?? ""), "qa@acme.dev");
-          assert.equal(yield* fs.readFileString(files.password ?? ""), "hunter2");
+          assert.equal(yield* fs.readFileString(files.password ?? ""), "fake-pass-4444");
           assert.deepEqual(yield* storedValues, []);
+          // The email is shown in clear on the card, so tool output keeps it.
+          assert.deepEqual((yield* known.current) ?? [], ["fake-pass-4444"]);
         }),
       {
         delivery: "file",
         directory,
         failedRecords: 1,
         fields: [
-          { name: "email", label: "Email" },
+          { name: "email", label: "Email", secret: false },
           { name: "password", label: "Password" },
           // Left empty: no value is stored and `files` leaves it out.
           { name: "host", label: "Host", optional: true },
