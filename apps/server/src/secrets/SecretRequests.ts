@@ -30,6 +30,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as KnownSecrets from "./KnownSecrets.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
@@ -41,7 +42,13 @@ const STORE_NAME_PATTERN = /^(secret-request-[0-9a-f]{32})\.bin$/;
 const FILE_NAME_PATTERN = /^[0-9a-f]{32}(\.partial)?$/;
 
 const StoredSecret = Schema.fromJsonString(
-  Schema.Struct({ projectId: Schema.String, value: Schema.String, savedAt: Schema.Number }),
+  Schema.Struct({
+    projectId: Schema.String,
+    value: Schema.String,
+    savedAt: Schema.Number,
+    /** Set to false for a field the card shows in clear, which output masking leaves alone. */
+    secret: Schema.optional(Schema.Boolean),
+  }),
 );
 const encodeStored = Schema.encodeEffect(StoredSecret);
 const decodeStored = Schema.decodeUnknownOption(StoredSecret);
@@ -111,6 +118,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const resolver = yield* SecretResolver.SecretResolver;
+  const known = yield* KnownSecrets.KnownSecrets;
   // Beside the store's own files so the same owner-only directory and cleanup rules apply.
   const filesDir = store.directory === undefined ? undefined : path.join(store.directory, "files");
 
@@ -201,6 +209,12 @@ const make = Effect.gen(function* () {
     if (values === undefined) {
       yield* Effect.forEach(fieldNames(item), removeField);
     } else {
+      const shown = new Set(
+        item.fields?.filter((field) => field.secret === false).map((field) => field.name),
+      );
+      yield* known.remember(
+        values.filter(([field]) => field === undefined || !shown.has(field)).map(([, v]) => v),
+      );
       const savedAt = yield* Clock.currentTimeMillis;
       const answeredFields = new Set(values.map(([field]) => field));
       const omittedFields = fieldNames(item).filter((field) => !answeredFields.has(field));
@@ -212,6 +226,7 @@ const make = Effect.gen(function* () {
               projectId: records.thread.projectId,
               value,
               savedAt,
+              ...(field !== undefined && shown.has(field) ? { secret: false } : {}),
             }).pipe(Effect.orDie);
             yield* store
               .set(
@@ -317,6 +332,8 @@ const make = Effect.gen(function* () {
       yield* removeLogged(storeName(input.ref));
       return yield* new SecretRequestError({ reason: "ref_expired" });
     }
+    // Answered before a restart, which forgot it.
+    if (decoded.value.secret !== false) yield* known.remember([decoded.value.value]);
     return decoded.value.value;
   });
 
@@ -417,6 +434,7 @@ const make = Effect.gen(function* () {
     const file = path.join(filesDir, ref.slice(SECRET_REF_PREFIX.length));
     // Read outside the lock: a locked provider can wait on an unlock prompt.
     const value = "reference" in input ? yield* readReference(input.reference) : input.value;
+    yield* known.remember([value]);
     // A retry with the same clientRequestId gets the file the first call wrote, unchanged, so a
     // command already holding that path never reads another value.
     return yield* Effect.gen(function* () {

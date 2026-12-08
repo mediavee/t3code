@@ -78,6 +78,9 @@ describe("filterSettingsSections", () => {
         ["Environment", ["Maintenance"]],
       ],
     },
+    { query: "secrets", expected: [["Environment", ["Maintenance"]]] },
+    { query: "mask", expected: [["Environment", ["Maintenance"]]] },
+    { query: "redact", expected: [["Environment", ["Maintenance"]]] },
   ])("$query", ({ query, expected }) => {
     expect(visible(query)).toEqual(expected);
   });

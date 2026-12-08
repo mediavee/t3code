@@ -31,6 +31,7 @@ import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunn
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as ProviderInstallationGate from "../src/provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegistry.ts";
+import * as KnownSecrets from "../src/secrets/KnownSecrets.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import * as SourceControlProviderRegistry from "../src/sourceControl/SourceControlProviderRegistry.ts";
 import * as TextGeneration from "../src/textGeneration/TextGeneration.ts";
@@ -433,6 +434,7 @@ export function layerWithRegistry<Error>(
       ),
     ),
     Layer.provide(ProviderTurnStartServiceTestkit.layer),
+    Layer.provide(KnownSecrets.layer),
     Layer.provide(
       Layer.mergeAll(
         options.providerInstances === undefined

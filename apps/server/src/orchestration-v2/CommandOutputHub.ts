@@ -23,6 +23,8 @@ import * as Stream from "effect/Stream";
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as KnownSecrets from "../secrets/KnownSecrets.ts";
+import { SecretRedactionStream } from "../secrets/secretRedaction.ts";
 
 /** Output bypasses orchestration events; expanded rows receive tails, coalesced appends, then persisted output. */
 
@@ -117,7 +119,10 @@ export const make = Effect.gen(function* () {
   const observeRead = yield* HistoryReads.HistoryReads;
   const eventSink = yield* EventSink.EventSinkV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const knownSecrets = yield* KnownSecrets.KnownSecrets;
   const tails = new Map<string, TerminalOutputBuffer>();
+  /** Per live command, the masking state that holds back a secret split across chunks. */
+  const redactions = new Map<string, SecretRedactionStream>();
   const finished = new Map<string, TerminalOutputBuffer>();
   const subscribers = new Map<string, Set<Subscriber>>();
 
@@ -142,34 +147,57 @@ export const make = Effect.gen(function* () {
       { discard: true },
     );
 
-  const append: CommandOutputHubShape["append"] = (input) =>
+  const appendVisible = (key: string, text: string, replace = false) =>
     Effect.suspend(() => {
-      if (input.chunk.length === 0 && !input.replace) return Effect.void;
-      const key = commandKey(input);
+      if (text.length === 0 && !replace) return Effect.void;
       const previous = tails.get(key);
-      const recover = !input.replace && previous === undefined ? input.snapshot : undefined;
-      const replace = input.replace === true || recover !== undefined;
-      const chunk = recover === undefined ? input.chunk : recover();
       const tail = replace || previous === undefined ? new TerminalOutputBuffer() : previous;
-      tail.append(chunk);
+      tail.append(text);
       setBounded(tails, key, tail, MAX_LIVE_COMMANDS, (oldest) => {
+        redactions.delete(oldest);
         // Eviction invalidates viewers' state; resync on their next frame.
         for (const subscriber of subscribers.get(oldest) ?? []) {
           subscriber.needsReplace = true;
           subscriber.pendingAppend = "";
         }
       });
-      return wakeAll(key, chunk, replace);
+      return wakeAll(key, text, replace);
     });
 
-  const finish: CommandOutputHubShape["finish"] = (target) =>
-    Effect.sync(() => {
+  // Untraced: this runs per output chunk, and a flood would make a span each.
+  const append: CommandOutputHubShape["append"] = Effect.fnUntraced(function* (input) {
+    if (input.chunk.length === 0 && !input.replace) return;
+    const key = commandKey(input);
+    // Without a tail to append to, the provider's whole output replaces the screen; it is masked too.
+    const recover = !input.replace && !tails.has(key) ? input.snapshot : undefined;
+    const replace = input.replace === true || recover !== undefined;
+    const chunk = recover === undefined ? input.chunk : recover();
+    const known = yield* knownSecrets.current;
+    // A replacement drops the screen, and with it any text held back from the old one.
+    const redaction = replace ? undefined : redactions.get(key);
+    if (known === null) {
+      redactions.delete(key);
+      return yield* appendVisible(key, (redaction?.release() ?? "") + chunk, replace);
+    }
+    const stream = redaction ?? new SecretRedactionStream();
+    setBounded(redactions, key, stream, MAX_LIVE_COMMANDS);
+    yield* appendVisible(key, stream.push(chunk, known), replace);
+  });
+
+  const finish: CommandOutputHubShape["finish"] = Effect.fn("CommandOutputHub.finish")(
+    function* (target) {
       const key = commandKey(target);
+      const redaction = redactions.get(key);
+      if (redaction !== undefined) {
+        redactions.delete(key);
+        yield* appendVisible(key, redaction.end((yield* knownSecrets.current) ?? []));
+      }
       const tail = tails.get(key);
       if (tail === undefined) return;
       tails.delete(key);
       setBounded(finished, key, tail, MAX_FINISHED_COMMANDS);
-    });
+    },
+  );
 
   const subscribe: CommandOutputHubShape["subscribe"] = (target) =>
     Stream.unwrap(
@@ -340,5 +368,5 @@ export const make = Effect.gen(function* () {
 export const layer: Layer.Layer<
   CommandOutputHub,
   never,
-  EventSink.EventSinkV2 | ProjectionStore.ProjectionStoreV2
+  EventSink.EventSinkV2 | ProjectionStore.ProjectionStoreV2 | KnownSecrets.KnownSecrets
 > = Layer.effect(CommandOutputHub, make);

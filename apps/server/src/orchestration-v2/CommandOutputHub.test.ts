@@ -28,6 +28,7 @@ import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as KnownSecrets from "../secrets/KnownSecrets.ts";
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
 const layerTestStores = Layer.merge(
@@ -37,10 +38,15 @@ const layerTestStores = Layer.merge(
 const layerTestEventSink = EventSink.layer.pipe(
   Layer.provide(Layer.mergeAll(layerTestStores, layerTestDatabase)),
 );
+const FAKE_SECRET = "fake-secret-0000";
 const layerTest = Layer.mergeAll(
   layerTestEventSink,
   IdAllocator.layer,
-  CommandOutputHub.layer.pipe(Layer.provide(Layer.merge(layerTestEventSink, layerTestStores))),
+  CommandOutputHub.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(layerTestEventSink, layerTestStores, KnownSecrets.layerTest([FAKE_SECRET])),
+    ),
+  ),
 ).pipe(Layer.provide(NodeCrypto.layerSecureRandom));
 
 const modelSelection = {
@@ -227,6 +233,56 @@ layer("CommandOutputHub", (it) => {
         });
         assert.equal(yield* Queue.take(frames), "ended");
       }),
+  );
+
+  it.effect("live output masks a known secret split across chunks", () =>
+    Effect.gen(function* () {
+      const hub = yield* CommandOutputHub.CommandOutputHub;
+      const threadId = yield* seedThread;
+      yield* writeCommandItem(threadId, { status: "running" });
+      yield* hub.append({ threadId, itemId: ITEM_ID, chunk: "export TOKEN=fake-sec" });
+
+      const frames = yield* subscribeFrames(threadId);
+      let client = applyFrame(EMPTY_TERMINAL_OUTPUT, yield* takeFrame(frames));
+      assert.equal(client.text, "export TOKEN=");
+
+      yield* TestClock.adjust("1 second");
+      yield* hub.append({ threadId, itemId: ITEM_ID, chunk: "ret-0000\nok\n" });
+      client = applyFrame(client, yield* takeFrame(frames));
+      assert.equal(client.text, "export TOKEN=[redacted]\nok\n");
+    }),
+  );
+
+  it.effect("live output masks a known secret in a recovered snapshot and a replacement", () =>
+    Effect.gen(function* () {
+      const hub = yield* CommandOutputHub.CommandOutputHub;
+      const threadId = yield* seedThread;
+      const running = yield* writeCommandItem(threadId, { status: "running" });
+      const target = { threadId, itemId: ITEM_ID };
+      const frames = yield* subscribeFrames(threadId);
+      yield* takeFrame(frames);
+      const next = Effect.gen(function* () {
+        yield* TestClock.adjust("1 second");
+        return (yield* takeFrame(frames)).text;
+      });
+
+      // The provider's whole output reaches the hub, which has no tail to append to.
+      yield* hub.append({ ...target, chunk: "0000\n", snapshot: () => `A=${FAKE_SECRET}\n` });
+      assert.equal(yield* next, "A=[redacted]\n");
+
+      yield* hub.append({ ...target, chunk: `B=${FAKE_SECRET}\n`, replace: true });
+      assert.equal(yield* next, "B=[redacted]\n");
+
+      // A replacement cut inside the secret holds its start back until the rest arrives.
+      yield* hub.append({ ...target, chunk: "C=fake-sec", replace: true });
+      assert.equal(yield* next, "C=");
+      yield* hub.append({ ...target, chunk: "ret-0000\n", snapshot: () => "unused" });
+      assert.equal(yield* next, "[redacted]\n");
+
+      const late = yield* subscribeFrames(threadId);
+      assert.equal((yield* takeFrame(late)).text, "C=[redacted]\n");
+      assert.deepInclude(yield* hub.withLiveOutput(running), { output: "C=[redacted]\n" });
+    }),
   );
 
   it.effect("a finished command sends only its bounded final output", () =>

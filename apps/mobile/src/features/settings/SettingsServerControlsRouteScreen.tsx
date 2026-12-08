@@ -15,6 +15,7 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
   type ProjectScopedServerSettingKey,
+  DEFAULT_SERVER_SETTINGS,
 } from "@t3tools/contracts/settings";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -61,6 +62,7 @@ import {
 } from "@t3tools/client-runtime/state/shared-settings";
 import { StandingInstructionsSettings } from "./components/StandingInstructionsSettings";
 import { agentMemoryCeilingChoices, agentMemoryCeilingSupported } from "./agent-settings.logic";
+import { Button } from "../../components/ui/Button";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
@@ -754,6 +756,40 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   disabled={disabledFor("agentMemoryMaxGiB")}
                   onChange={(agentMemoryMaxGiB) => write({ agentMemoryMaxGiB })}
                 />
+                <SettingsSection
+                  title={gt`Secrets in tool output`}
+                  trailing={
+                    uniform("maskSecretsInToolOutput") !==
+                      DEFAULT_SERVER_SETTINGS.maskSecretsInToolOutput &&
+                    !disabledFor("maskSecretsInToolOutput") ? (
+                      <Button
+                        label={gt`Reset`}
+                        accessibilityLabel={gt`Reset secret masking in tool output to default`}
+                        tone="text"
+                        onPress={() =>
+                          write({
+                            maskSecretsInToolOutput:
+                              DEFAULT_SERVER_SETTINGS.maskSecretsInToolOutput,
+                          })
+                        }
+                      />
+                    ) : undefined
+                  }
+                >
+                  <SettingsSwitchRow
+                    icon="eye.slash"
+                    label={gt`Mask secrets in tool output`}
+                    subtitle={managedSubtitle(
+                      "maskSecretsInToolOutput",
+                      projectSelected
+                        ? gt`Environment-wide setting. Select All projects to change it.`
+                        : gt`Replace secrets T3 knows, private keys and passwords in URLs with [redacted] in the command and tool output it stores and shows.`,
+                    )}
+                    value={uniform("maskSecretsInToolOutput")}
+                    disabled={disabledFor("maskSecretsInToolOutput")}
+                    onValueChange={(value) => write({ maskSecretsInToolOutput: value })}
+                  />
+                </SettingsSection>
               </>
             ) : null}
           </>

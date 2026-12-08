@@ -54,6 +54,7 @@ import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as KnownSecrets from "../secrets/KnownSecrets.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import { makeTestAnalytics } from "../../testkit/AnalyticsFixtures.ts";
 import * as GuestShareService from "./GuestShareService.ts";
@@ -141,6 +142,7 @@ const makeLayerTest = (getHostname: Effect.Effect<string | null> = Effect.succee
       ),
     ),
     Layer.provide(layerProviders),
+    Layer.provide(KnownSecrets.layerTest()),
     Layer.provideMerge(ServerSettings.layerTest({ guestSharingEnabled: true })),
     Layer.provide(layerConnect(getHostname)),
     Layer.provide(layerAnalytics),
