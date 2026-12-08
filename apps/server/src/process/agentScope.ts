@@ -1,5 +1,6 @@
-// oxlint-disable effecttsgo/node-builtin-import -- unit names and RAM size come from the host.
+// oxlint-disable effecttsgo/node-builtin-import -- unit names, RAM size and temp paths come from the host.
 import * as NodeCrypto from "node:crypto";
+import * as NodePath from "node:path";
 
 import {
   type AgentControlGroups,
@@ -8,6 +9,7 @@ import {
   agentScopeCommand,
   type AgentScopeShape,
   type AgentSystemdScope,
+  type AgentScopeCommand,
 } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
@@ -25,6 +27,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as MacProcessEnvironment from "./macProcessEnvironment.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
 import { type WindowsKillJob, windowsKillJob } from "./windowsJob.ts";
+import * as ServerSettings from "../serverSettings.ts";
 
 const AGENT_SLICE = "app-t3code-agents.slice";
 // Owns every agent slice and competes with the server's unit or scope under app.slice.
@@ -40,6 +43,50 @@ export function ownedAgentSlice(stateDir: string): string {
 }
 
 const GiB = 1024 ** 3;
+
+const THREAD_TEMP_ROOT = "thread-tmp";
+const TEMP_VARIABLES = ["TMPDIR", "TMP", "TEMP"] as const;
+
+export function threadTempRoot(stateDir: string): string {
+  return NodePath.join(stateDir, THREAD_TEMP_ROOT);
+}
+
+/** One path component per thread; ids that could escape it are hashed. */
+export function threadTempDirectoryName(threadId: string): string {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(threadId)
+    ? threadId
+    : `h-${NodeCrypto.createHash("sha256").update(threadId).digest("hex").slice(0, 32)}`;
+}
+
+export function threadTempDirectory(stateDir: string, threadId: string): string {
+  return NodePath.join(threadTempRoot(stateDir), threadTempDirectoryName(threadId));
+}
+
+/**
+ * Removes one entry under the thread temp root. `rm` unlinks symlinks without following them;
+ * a symlinked root, which would redirect the whole removal, is left alone.
+ */
+export const removeThreadTempEntry = Effect.fn("agentScope.removeThreadTempEntry")(function* (
+  stateDir: string,
+  name: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const root = threadTempRoot(stateDir);
+  if (name.length === 0 || /[/\\]/.test(name) || name === "." || name === "..") return;
+  if (!(yield* fileSystem.exists(root))) return;
+  const realRoot = yield* fileSystem.realPath(root);
+  const realParent = yield* fileSystem.realPath(stateDir);
+  if (realRoot !== NodePath.join(realParent, THREAD_TEMP_ROOT)) return;
+  yield* fileSystem.remove(NodePath.join(realRoot, name), { recursive: true, force: true });
+});
+
+/** An instance's own TMPDIR, TMP or TEMP differs from the server's; the server's is replaced. */
+function setsOwnTempDirectory(env: NodeJS.ProcessEnv | undefined, host: NodeJS.ProcessEnv) {
+  return (
+    env !== undefined &&
+    TEMP_VARIABLES.some((name) => env[name] !== undefined && env[name] !== host[name])
+  );
+}
 
 /**
  * Agents leave about 6 GB free before throttling and 4 GB before an OOM kill (at
@@ -353,20 +400,12 @@ const makeMac = Effect.gen(function* () {
 
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
-  if (platform === "win32") return makeWindows();
-  if (platform === "darwin") return yield* makeMac;
-  if (platform !== "linux") return AgentScope.defaultValue();
-
-  const runner = yield* ProcessRunner.ProcessRunner;
   const fileSystem = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const hostEnvironment = yield* HostProcess.Environment;
   const { stateDir } = yield* ServerConfig.ServerConfig;
-  const { hasOtherLiveOwner } = yield* ProviderProcesses.ProviderProcesses;
-  const totalMemoryBytes = yield* HostProcess.TotalMemoryBytes;
-  const ownedSlice = ownedAgentSlice(stateDir);
-  const layerScope = yield* Effect.scope;
+  const settings = yield* ServerSettings.ServerSettingsService;
 
+  const path = yield* Path.Path;
   const resolve = (command: string, env: NodeJS.ProcessEnv) =>
     resolveCommandPath(command, { env }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -384,6 +423,87 @@ export const make = Effect.gen(function* () {
   const shell = (yield* fileSystem.exists("/bin/sh").pipe(Effect.orElseSucceed(() => false)))
     ? "/bin/sh"
     : anchor((yield* resolve("sh", hostEnvironment)) ?? "/bin/sh");
+
+  // Agents on a shared host otherwise fill one TMPDIR, often a RAM tmpfs, and clean up each other's files.
+  const threadTemp: AgentScopeShape["threadTemp"] = Effect.fn("AgentScope.threadTemp")(function* ({
+    threadId,
+    env,
+  }) {
+    if (setsOwnTempDirectory(env, hostEnvironment)) return undefined;
+    const directory = threadTempDirectory(stateDir, threadId);
+    // Node reads numeric times as seconds.
+    const now = (yield* Clock.currentTimeMillis) / 1000;
+    // A fresh mtime keeps the storage sweep's grace period from removing a reused directory.
+    return yield* fileSystem.makeDirectory(directory, { recursive: true, mode: 0o700 }).pipe(
+      Effect.andThen(fileSystem.utimes(directory, now, now)),
+      Effect.as(directory),
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not create a thread temp directory", { threadId, cause }).pipe(
+          Effect.as(undefined),
+        ),
+      ),
+    );
+  });
+  const resolvedEnv = (yield* fileSystem
+    .exists("/usr/bin/env")
+    .pipe(Effect.orElseSucceed(() => false)))
+    ? "/usr/bin/env"
+    : yield* resolve("env", hostEnvironment);
+  const envCommand = resolvedEnv === null ? null : anchor(resolvedEnv);
+  // A process serving several threads outlives any one of them; it gets each thread's
+  // directory through its own per-thread configuration instead.
+  const withThreadTemp = Effect.fn("agentScope.withThreadTemp")(function* (input: {
+    readonly command: string;
+    readonly args: ReadonlyArray<string>;
+    readonly threadId: string | undefined;
+    readonly env: NodeJS.ProcessEnv | undefined;
+    readonly shared: boolean | undefined;
+  }): Effect.fn.Return<AgentScopeCommand> {
+    const { command, args } = input;
+    if (input.threadId === undefined || input.shared === true || envCommand === null) {
+      return { command, args };
+    }
+    const directory = yield* threadTemp({ threadId: input.threadId, env: input.env });
+    if (directory === undefined) return { command, args };
+    // `env` would read a command path containing "=" as one more assignment.
+    const target = command.includes("=")
+      ? [shell, "-c", 'exec "$@"', "t3-agent", command]
+      : [command];
+    return {
+      command: envCommand,
+      args: [...TEMP_VARIABLES.map((name) => `${name}=${directory}`), ...target, ...args],
+    };
+  });
+
+  if (platform === "win32") return makeWindows();
+  const unscoped = {
+    ...AgentScope.defaultValue(),
+    threadTemp,
+    wrap: Effect.fn("AgentScope.wrap")(function* ({ command, args, threadId, env, shared }) {
+      if ((yield* resolve(command, env ?? hostEnvironment)) === null) return { command, args };
+      return yield* withThreadTemp({ command, args, threadId, env, shared });
+    }),
+  } satisfies AgentScopeShape;
+  if (platform === "darwin") {
+    const mac = yield* makeMac;
+    return {
+      ...mac,
+      threadTemp,
+      wrap: (input) =>
+        unscoped
+          .wrap(input)
+          .pipe(
+            Effect.flatMap(({ command, args }) => mac.wrap({ ...input, command, args: [...args] })),
+          ),
+    } satisfies AgentScopeShape;
+  }
+  if (platform !== "linux") return unscoped;
+
+  const runner = yield* ProcessRunner.ProcessRunner;
+  const { hasOtherLiveOwner } = yield* ProviderProcesses.ProviderProcesses;
+  const totalMemoryBytes = yield* HostProcess.TotalMemoryBytes;
+  const ownedSlice = ownedAgentSlice(stateDir);
+  const layerScope = yield* Effect.scope;
 
   const run = (command: string, args: ReadonlyArray<string>) =>
     runner.run({ command, args, timeout: "5 seconds" }).pipe(Effect.option);
@@ -575,6 +695,7 @@ export const make = Effect.gen(function* () {
   interface TrackedScope {
     readonly unit: string;
     readonly shared: boolean;
+    readonly memoryMaxGiB: number | null;
     oomKilled: boolean;
     /** The agent itself, as opposed to its tools and the holder. */
     pid?: number;
@@ -651,6 +772,7 @@ export const make = Effect.gen(function* () {
     threadId: string,
     unit: string | undefined,
     shared = false,
+    memoryMaxGiB: number | null = null,
   ) {
     const previous = scopeByThread.get(threadId);
     scopeByThread.delete(threadId);
@@ -658,6 +780,7 @@ export const make = Effect.gen(function* () {
       scopeByThread.set(threadId, {
         unit,
         shared,
+        memoryMaxGiB,
         oomKilled: false,
         toolOomKills: 0,
         forceKilled: false,
@@ -713,7 +836,8 @@ export const make = Effect.gen(function* () {
     function* (threadId) {
       const tracked = scopeByThread.get(threadId);
       if (tracked === undefined) return false;
-      if (tracked.oomKilled) return true;
+      const killed = { memoryMaxGiB: tracked.memoryMaxGiB };
+      if (tracked.oomKilled) return killed;
       const scope = yield* systemd;
       if (scope === undefined) return false;
       for (let attempt = 0; attempt < STOPPING_POLL_ATTEMPTS; attempt++) {
@@ -724,7 +848,7 @@ export const make = Effect.gen(function* () {
             ? yield* agentAlive(tracked, state)
             : undefined;
         // stop() may have diagnosed the exit during the reads above.
-        if (tracked.oomKilled) return true;
+        if (tracked.oomKilled) return killed;
         if (status === undefined) return false;
         // The agent is gone but stop() has yet to see its exit.
         const undiagnosed =
@@ -737,7 +861,7 @@ export const make = Effect.gen(function* () {
         yield* forget(scope.systemctl, tracked.unit);
         if (status === "gone") return false;
         yield* markOomKilled(threadId, tracked);
-        return true;
+        return killed;
       }
       return false;
     },
@@ -903,9 +1027,24 @@ export const make = Effect.gen(function* () {
     }) {
       const resolved = yield* resolve(command, env ?? hostEnvironment);
       if (resolved === null) return { command, args };
+      const launch = yield* withThreadTemp({
+        command: anchor(resolved),
+        args,
+        threadId,
+        env,
+        shared,
+      });
       const scope = yield* systemd;
-      if (scope === undefined) return agentScopeCommand({ command: resolved, args, shell });
+      if (scope === undefined) return agentScopeCommand({ ...launch, shell });
       yield* scope.applyMemoryLimits;
+      // Terminals and shared servers stay unbounded; the slice still caps them.
+      const memoryMaxGiB =
+        threadId === undefined || shared === true
+          ? null
+          : yield* settings.getSettings.pipe(
+              Effect.map((current) => current.agentMemoryMaxGiB),
+              Effect.orElseSucceed(() => null),
+            );
       const unit = unitName(name, "scope");
       if (survivesRestart !== true) launchedUnits.add(unit);
       // An agent outlives a tool's OOM kill. Terminals and preview browsers have no agent to spare.
@@ -914,7 +1053,13 @@ export const make = Effect.gen(function* () {
       // Clear the launch thread's previous scope instead.
       const owned = threadId !== undefined && !(continuing && shared === true);
       if (threadId !== undefined)
-        yield* track(scope.systemctl, threadId, owned ? unit : undefined, shared === true);
+        yield* track(
+          scope.systemctl,
+          threadId,
+          owned ? unit : undefined,
+          shared === true,
+          memoryMaxGiB,
+        );
       const systemdScope: AgentSystemdScope = {
         systemdRun: scope.systemdRun,
         runtimeDir: scope.runtimeDir,
@@ -928,19 +1073,26 @@ export const make = Effect.gen(function* () {
             ? [`--property=OOMPolicy=${continuing ? "continue" : "stop"}`]
             : []),
           ...(owned ? [] : ["--collect"]),
+          ...(memoryMaxGiB === null
+            ? []
+            : [`--property=MemoryMax=${memoryMaxGiB * GiB}`, "--property=MemorySwapMax=0"]),
         ],
       };
       return {
         ...agentScopeCommand({
           ...(owned && continuing
-            ? { command: shell, args: ["-c", HOLD_SCRIPT, "t3-agent", anchor(resolved), ...args] }
-            : { command: anchor(resolved), args }),
+            ? {
+                command: shell,
+                args: ["-c", HOLD_SCRIPT, "t3-agent", launch.command, ...launch.args],
+              }
+            : launch),
           scope: systemdScope,
           shell,
         }),
         unit,
       };
     }),
+    threadTemp,
     oomKilled,
     stop,
     hold: (unit, pid) =>
