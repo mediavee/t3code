@@ -1,16 +1,22 @@
 import type { BoardEntry, BoardThreadEntry } from "@t3tools/client-runtime/state/board-lanes";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { BotRecord, EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { FilterIcon, InboxIcon, SearchIcon, WorkflowIcon, XIcon } from "lucide-react";
+import { FilterIcon, InboxIcon, PlusIcon, SearchIcon, WorkflowIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { isElectron } from "~/env";
 import { cn, normalizeSearchText } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useCommandBoardData, useOpenBoardEntry } from "../../state/board";
+import {
+  useBotCreateDialogStore,
+  useBotSnapshots,
+  useBotSupportedEnvironmentIds,
+} from "../../state/bots";
 import { useProjects } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
+import { BotMonogram } from "../bots/BotMonogram";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
@@ -29,7 +35,7 @@ import {
 import { SidebarInset } from "../ui/sidebar";
 import { CommandBoardPeek } from "./CommandBoardPeek";
 
-type EntryTypeFilter = "all" | "threads" | "workflows";
+type EntryTypeFilter = "all" | "threads" | "bots" | "workflows";
 
 function formatCompactAge(timestampMs: number, nowMs: number): string {
   if (!timestampMs) return "";
@@ -59,6 +65,7 @@ function BoardRow({
   showEnvironment,
   environmentLabel,
   project,
+  botOwner,
   onSelect,
   onOpen,
 }: {
@@ -68,6 +75,7 @@ function BoardRow({
   readonly showEnvironment: boolean;
   readonly environmentLabel: string | null;
   readonly project: ReturnType<typeof useProjects>[number] | null;
+  readonly botOwner: BotRecord | null;
   readonly onSelect: () => void;
   readonly onOpen: () => void;
 }) {
@@ -139,6 +147,11 @@ function BoardRow({
               <WorkflowIcon className="size-3 shrink-0" />
               <span className="truncate">{entry.workflow}</span>
             </span>
+          ) : botOwner ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <BotMonogram name={botOwner.name} handle={botOwner.handle} />
+              <span className="truncate">@{botOwner.handle}</span>
+            </span>
           ) : project ? (
             <span className="inline-flex min-w-0 items-center gap-1">
               <ProjectFavicon project={project} className="size-3 shrink-0" />
@@ -190,6 +203,18 @@ export function CommandBoardPage() {
   const openEntry = useOpenBoardEntry();
   const { environments } = useEnvironments();
   const projects = useProjects();
+  const botSnapshots = useBotSnapshots();
+  const botSupportedEnvs = useBotSupportedEnvironmentIds();
+  const openBotCreateDialog = useBotCreateDialogStore((state) => state.openDialog);
+
+  const botOwnerOf = (entry: BoardEntry): BotRecord | null => {
+    if (entry.kind !== "thread") return null;
+    const snap = botSnapshots.get(entry.environmentId);
+    if (!snap) return null;
+    const ownerId = snap.threadOwners[entry.ref.threadId];
+    if (!ownerId) return null;
+    return snap.bots.find((bot) => bot.id === ownerId) ?? null;
+  };
 
   const [query, setQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState<string>("all");
@@ -211,6 +236,7 @@ export function CommandBoardPage() {
 
   const matchesFilters = (entry: BoardEntry): boolean => {
     if (typeFilter === "threads" && entry.kind !== "thread") return false;
+    if (typeFilter === "bots" && botOwnerOf(entry) === null) return false;
     if (typeFilter === "workflows" && entry.kind !== "workflow") return false;
     if (scopeFilter.startsWith("env:")) {
       const envId = scopeFilter.slice(4) as EnvironmentId;
@@ -304,6 +330,7 @@ export function CommandBoardPage() {
         showEnvironment={showEnvironment}
         environmentLabel={environmentLabel}
         project={project}
+        botOwner={botOwnerOf(entry)}
         onSelect={() => {
           setSelectedKey(entry.key);
           setPeekOpen(true);
@@ -406,7 +433,9 @@ export function CommandBoardPage() {
                       ? gt`All`
                       : typeFilter === "threads"
                         ? gt`Threads`
-                        : gt`Workflows`}
+                        : typeFilter === "bots"
+                          ? gt`Bots`
+                          : gt`Workflows`}
                   </span>
                 </Button>
               }
@@ -418,10 +447,22 @@ export function CommandBoardPage() {
               >
                 <MenuRadioItem value="all">{gt`All`}</MenuRadioItem>
                 <MenuRadioItem value="threads">{gt`Threads only`}</MenuRadioItem>
+                {botSupportedEnvs.length > 0 ? (
+                  <MenuRadioItem value="bots">{gt`Bots only`}</MenuRadioItem>
+                ) : null}
                 <MenuRadioItem value="workflows">{gt`Workflows only`}</MenuRadioItem>
               </MenuRadioGroup>
             </MenuPopup>
           </Menu>
+
+          {botSupportedEnvs.length > 0 ? (
+            <Button size="sm" variant="outline" onClick={openBotCreateDialog}>
+              <PlusIcon className="size-3.5" />
+              <span className="hidden sm:inline">
+                <T>New bot</T>
+              </span>
+            </Button>
+          ) : null}
         </div>
       </WorkspacePageHeader>
 

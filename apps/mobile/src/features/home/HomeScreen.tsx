@@ -125,6 +125,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { MobileBotsSection } from "../bots/MobileBotsSection";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
@@ -970,6 +971,7 @@ export function HomeScreen(props: HomeScreenProps) {
           }
         />
       ) : null}
+      {!hasSearchQuery ? <MobileBotsSection onOpenThread={props.onOpenThread} /> : null}
     </>
   );
 

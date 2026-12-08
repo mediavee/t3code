@@ -500,6 +500,10 @@
       "types": "./src/state/boardLanes.ts",
       "default": "./src/state/boardLanes.ts"
     },
+    "./state/bots": {
+      "types": "./src/state/bots.ts",
+      "default": "./src/state/bots.ts"
+    },
     "./state/thread-status": {
       "types": "./src/state/threadStatus.ts",
       "default": "./src/state/threadStatus.ts"
