@@ -30,6 +30,7 @@ import {
   ThreadId,
   TurnItemId,
   type ServerProviderModel,
+  STANDING_INSTRUCTIONS_MAX_LENGTH,
 } from "@t3tools/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as CodexError from "effect-codex-app-server/errors";
@@ -64,6 +65,8 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ModelManifest from "../../provider/ModelManifest.ts";
 import { resolveProviderCompatibility } from "../../provider/providerCompatibility.ts";
 import * as ProviderReplayHarness from "../../../testkit/ProviderReplayHarness.ts";
+import { standingInstructionsBlock } from "@t3tools/provider-core/server/runtimeInstructions";
+import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../../provider/CodexDeveloperInstructions.ts";
 import * as CodexAdapter from "./CodexAdapter.ts";
 import {
   codexRpcError,
@@ -322,6 +325,48 @@ describe("CodexAdapter runtime policy", () => {
         value: "Filtered to overdue",
       });
       assert.isDefined(withT3.additionalContext?.["t3_code_runtime"]);
+    }),
+  );
+
+  it.effect("sends the project's standing instructions as application context", () =>
+    Effect.gen(function* () {
+      const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+      const build = (standingInstructions?: string) =>
+        CodexAdapter.buildCodexTurnStartParams({
+          nativeThreadId: "native-standing",
+          codexInput: [{ type: "text", text: "test" }],
+          runtimePolicy: {
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: null,
+            ...(standingInstructions === undefined ? {} : { standingInstructions }),
+          },
+          modelSelection,
+        });
+      assert.isUndefined((yield* build()).additionalContext);
+      assert.deepEqual((yield* build("Merge when checks pass.")).additionalContext, {
+        t3_project_instructions_01: {
+          kind: "application",
+          value: standingInstructionsBlock("Merge when checks pass.") ?? "",
+        },
+      });
+      // Two-byte characters overflow one entry; the entries stay under Codex's cap, in order.
+      const long = "é".repeat(STANDING_INSTRUCTIONS_MAX_LENGTH);
+      const entries = Object.entries((yield* build(long)).additionalContext ?? {});
+      assert.deepEqual(
+        entries.map(([key]) => key),
+        ["t3_project_instructions_01", "t3_project_instructions_02", "t3_project_instructions_03"],
+      );
+      for (const [, entry] of entries) {
+        assert.isAtMost(
+          new TextEncoder().encode(entry.value).length,
+          CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
+        );
+      }
+      assert.equal(
+        entries.map(([, entry]) => entry.value).join(""),
+        standingInstructionsBlock(long),
+      );
     }),
   );
 });

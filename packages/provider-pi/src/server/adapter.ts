@@ -599,6 +599,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             extensionPath,
             sessionPath,
             runtimeMode: input.runtimePolicy.runtimeMode,
+            standingInstructions: input.runtimePolicy.standingInstructions,
           });
           const scopedLaunch = yield* agentScope.wrap({
             command: options.settings.binaryPath || "pi",

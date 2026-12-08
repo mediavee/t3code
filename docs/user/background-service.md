@@ -72,6 +72,14 @@ stay. A machine running an older T3
 Code can't tell when a problem clears, so there only the timed choices are
 offered and a swipe hides the pill for an hour.
 
+To stop one agent from taking the memory others need, set **Settings → Maintenance → Agent
+memory ceiling** (Linux with a systemd user session only). Each agent and the commands it runs
+then share that much memory, without swap; past it the agent is stopped and its turn fails with
+a message naming the ceiling. Each thread's agent also gets `TMPDIR` set to its own folder,
+`userdata/thread-tmp/<thread>` in the T3 home folder, on disk rather than in a RAM-backed `/tmp`.
+Archiving or deleting the thread deletes that folder. A `TMPDIR` set in a provider's environment
+variables takes precedence.
+
 ## Troubleshooting
 
 Run `t3 service status` on the host to see the log path and health checks:

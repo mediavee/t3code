@@ -114,6 +114,7 @@ import {
   claudeCompactionCutPoint,
   claudePreparedCompactionTail,
 } from "./claudePreparedCompaction.ts";
+import { standingInstructionsBlock } from "@t3tools/provider-core/server/runtimeInstructions";
 
 const layerAdapterTest = AdapterHarness.testLayer();
 
@@ -1006,6 +1007,92 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     );
   });
 
+
+  it("gives the session and its native subagents the project's standing instructions", async () => {
+    const standing = standingInstructionsBlock("Merge when checks pass.") ?? "";
+    const build = (input: {
+      readonly mcp: boolean;
+      readonly deviceToolsAvailable: boolean;
+      readonly standingInstructions?: string;
+    }) =>
+      ClaudeAdapter.makeClaudeQueryOptions({
+        modelSelection: {
+          instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
+          model: "claude-opus-5-5",
+        },
+        nativeThreadId: "native-thread-claude-standing",
+        resume: false,
+        cwd: "/workspace",
+        ...(input.mcp
+          ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
+          : {}),
+        deviceToolsAvailable: input.deviceToolsAvailable,
+        browserToolsAvailable: false,
+        agentFeedback: "off",
+        environment: {},
+        ...(input.standingInstructions === undefined
+          ? {}
+          : { standingInstructions: input.standingInstructions }),
+      });
+    const append = (input: Parameters<typeof build>[0]) =>
+      (build(input).systemPrompt as { readonly append?: string }).append ?? "";
+    // Subagents start from their task prompt, not the parent's system prompt.
+    const subagentContext = (input: Parameters<typeof build>[0]) =>
+      Promise.all(
+        (build(input).hooks?.SubagentStart ?? []).flatMap((matcher) =>
+          matcher.hooks.map((hook) =>
+            hook(
+              {
+                hook_event_name: "SubagentStart",
+                agent_id: "agent-1",
+                agent_type: "general-purpose",
+                session_id: "native-thread-claude-standing",
+                transcript_path: "/transcript.jsonl",
+                cwd: "/workspace",
+              },
+              undefined,
+              { signal: new AbortController().signal },
+            ),
+          ),
+        ),
+      );
+    assert.include(append({ mcp: false, deviceToolsAvailable: false }), "<runtime_info>");
+    assert.notInclude(
+      append({ mcp: false, deviceToolsAvailable: false }),
+      "<project_standing_instructions>",
+    );
+    assert.include(
+      append({
+        mcp: false,
+        deviceToolsAvailable: false,
+        standingInstructions: "Merge when checks pass.",
+      }),
+      standing,
+    );
+    assert.deepEqual(
+      await subagentContext({
+        mcp: true,
+        deviceToolsAvailable: true,
+        standingInstructions: "Merge when checks pass.",
+      }),
+      [
+        {
+          hookSpecificOutput: {
+            hookEventName: "SubagentStart",
+            additionalContext: `${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n\n${standing}`,
+          },
+        },
+      ],
+    );
+    assert.deepEqual(
+      await subagentContext({
+        mcp: false,
+        deviceToolsAvailable: false,
+        standingInstructions: "Merge when checks pass.",
+      }),
+      [{ hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: standing } }],
+    );
+  });
   it.effect(
     "sends append launch arguments after T3 instructions and merges --settings with user tools",
     () =>
