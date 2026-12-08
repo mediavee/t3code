@@ -433,6 +433,7 @@ import {
 } from "./server.ts";
 import {
   HostResourcesSnapshot,
+  ServerGetHostResourcesInput,
   ResourceTelemetryHistory,
   ResourceTelemetryHistoryInput,
   ResourceTelemetryRetryResult,
@@ -1288,7 +1289,7 @@ const WsServerGetProcessDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetProcessDia
 });
 
 const WsServerGetHostResourcesRpc = Rpc.make(WS_METHODS.serverGetHostResources, {
-  payload: Schema.Struct({}),
+  payload: ServerGetHostResourcesInput,
   success: HostResourcesSnapshot,
   error: EnvironmentAuthorizationError,
 });
