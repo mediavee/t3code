@@ -26,6 +26,7 @@ import {
   snapshotComposerSend,
   resolveProactiveSubagentsOfferRevision,
   resolveProactiveTurnDiffRevision,
+  latestComputerScreenRunId,
 } from "./ChatView.logic";
 import {
   deriveProactiveSubagentsKey,
@@ -1288,5 +1289,73 @@ describe("reconcileProjectedSubagent", () => {
     expect(reconciled?.startedAt).toBe("2026-03-29T00:00:12.000Z");
     expect(reconciled?.completedAt).toBe("2026-03-29T00:00:20.000Z");
     expect(reconciled?.result).toBeNull();
+  });
+});
+
+describe("latestComputerScreenRunId", () => {
+  const activeRun = RunId.make("run-active");
+  const olderRun = RunId.make("run-older");
+
+  it("matches direct and provider-prefixed computer_* calls in the active run", () => {
+    for (const toolName of [
+      "computer_screenshot",
+      "mcp__t3-code__computer_click",
+      "t3-code:computer_screen_info",
+      "t3-code-direct.computer_type",
+      "mcp_t3-code_computer_drag",
+      "t3-code-thread_1_computer_key",
+    ]) {
+      expect(
+        latestComputerScreenRunId([
+          { item: { type: "dynamic_tool", runId: activeRun, toolName, input: {} } },
+        ]),
+      ).toBe(activeRun);
+    }
+  });
+
+  it("matches deferred tool_call invocations targeting computer_* tools", () => {
+    expect(
+      latestComputerScreenRunId([
+        {
+          item: {
+            type: "dynamic_tool",
+            runId: activeRun,
+            toolName: "mcp__t3-code__tool_call",
+            input: { name: "computer_screenshot", arguments: {} },
+          },
+        },
+      ]),
+    ).toBe(activeRun);
+  });
+
+  it("looks past non-computer tools and foreign MCP servers", () => {
+    expect(
+      latestComputerScreenRunId([
+        {
+          item: {
+            type: "dynamic_tool",
+            runId: olderRun,
+            toolName: "mcp__t3-code__computer_screenshot",
+            input: {},
+          },
+        },
+        {
+          item: {
+            type: "dynamic_tool",
+            runId: activeRun,
+            toolName: "mcp__other-server__computer_screenshot",
+            input: {},
+          },
+        },
+        {
+          item: {
+            type: "dynamic_tool",
+            runId: activeRun,
+            toolName: "mcp__t3-code__tool_call",
+            input: { name: "preview_open", arguments: {} },
+          },
+        },
+      ]),
+    ).toBe(olderRun);
   });
 });
