@@ -13984,5 +13984,32 @@
   "5a6ecd53c23f1ef1": [["address"], " · pareado diretamente"],
   "d26940b4c84bc412": "Não foi possível parear diretamente",
   "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento.",
-  "20102b1884591f73": "Nenhum agente ainda"
+  "20102b1884591f73": "Nenhum agente ainda",
+  "a6accb76b7718260": "Outra máquina",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegado de ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa"],
+        "other": [["count"], " tarefas"]
+      }
+    ]
+  ]
 }

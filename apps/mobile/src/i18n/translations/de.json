@@ -14038,5 +14038,32 @@
   "5a6ecd53c23f1ef1": [["address"], " · direkt gekoppelt"],
   "d26940b4c84bc412": "Direkte Kopplung fehlgeschlagen",
   "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
-  "20102b1884591f73": "Noch keine Agenten"
+  "20102b1884591f73": "Noch keine Agenten",
+  "a6accb76b7718260": "Anderer Rechner",
+  "8885c9d62a51634b": [
+    ["title"],
+    ", delegiert von ",
+    ["machine"],
+    ", ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ],
+  "fbc38159d62c69e1": [
+    ["machine"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Aufgabe"],
+        "other": [["count"], " Aufgaben"]
+      }
+    ]
+  ]
 }
