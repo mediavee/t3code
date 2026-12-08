@@ -2873,8 +2873,6 @@
   "c3634a39f8c033a6": "Révoquer",
   "fffe0c4762768026": "Tout réinitialiser",
   "87fb3f6be3f8e816": ["Révoquer l’autorisation de ", ["tool"]],
-  "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
-  "a3fb8ed4e97fd182": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "35aeafc51ae40ad1": "Branche par défaut",
   "5dd232f61ab522d2": "Pull automatique",
   "6c4bb78722352f63": "Maintient la branche par défaut à jour quand il n’y a pas de modifications locales.",
@@ -14215,6 +14213,8 @@
       { "one": [["count"], " attend une réponse"], "other": [["count"], " attendent une réponse"] }
     ]
   ],
+  "816e849866a6ba68": "Retirer les crédits d’agent des pull requests",
+  "dac4ef5e7f25fa57": "Retire les lignes de crédit d’agent reconnues des descriptions de pull request que T3 écrit ou lie, et des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "bbf04c5214fca9bb": "Envoi",
   "cb6e80b32c4159b4": "File d’attente",
   "a49146194dd37d55": "Attend la fin du tour en cours, puis démarre un nouveau tour.",
