@@ -165,6 +165,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
     ) => Effect.Effect<void>;
     readonly forwardDispatch?: boolean;
     readonly onDispatch?: (command: OrchestrationV2ServerCommand) => void;
+    readonly refuseDispatch?: (command: OrchestrationV2ServerCommand) => boolean;
   }
 
   const makeHarnessLayer = (options: HarnessOptions) => {
@@ -262,6 +263,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
               return snapshot;
             }),
           dispatch: (command) => {
+            if (options.refuseDispatch?.(command as OrchestrationV2ServerCommand) === true) {
+              return Effect.die("dispatch refused");
+            }
             options.onDispatch?.(command as OrchestrationV2ServerCommand);
             if (options.forwardDispatch === false) {
               return Effect.succeed({ sequence: 2, storedEvents: [] });
@@ -629,41 +633,53 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           makeThread("explicit", { linkedPullRequest: reference }),
         ].map((thread) => ({ ...thread, branch: "staging" }));
         const project = defaultProject({ id: reference.projectId });
-        const activation = yield* Deferred.make<void>();
-        const sweepStarted = yield* Deferred.make<void>();
-        const commands: Array<OrchestrationV2ServerCommand> = [];
-        const dependencies = makeHarnessLayer({
-          projects: [project],
-          threads,
-          onPullRequestSnapshot: () =>
-            Deferred.succeed(sweepStarted, undefined).pipe(Effect.asVoid),
-          onDispatch: (command) => {
-            commands.push(command);
-          },
-          gitManager: {
-            branchPullRequest: () => Effect.succeed(detected),
-            checkedOutPullRequest: () => Effect.succeed(checkedOut),
-          },
-          pullRequestService: {
-            summary: () =>
-              Effect.succeed({
-                ...detected,
-                ...reference,
-                provider: SourceControlProviderKind.make("github"),
-                baseBranch: detected.baseRef,
-                headBranch: detected.headRef,
-              }),
-          },
-          resolveRepositoryIdentity: () => Effect.succeed(acmeIdentity),
-          activation: Deferred.await(activation),
+        const creditCleanups: Array<unknown> = [];
+        const sweep = Effect.fn(function* (
+          sweptThreads: ReadonlyArray<OrchestrationV2AppThread>,
+          refusedThread?: string,
+        ) {
+          const activation = yield* Deferred.make<void>();
+          const sweepStarted = yield* Deferred.make<void>();
+          const commands: Array<OrchestrationV2ServerCommand> = [];
+          const dependencies = makeHarnessLayer({
+            projects: [project],
+            threads: sweptThreads,
+            onPullRequestSnapshot: () =>
+              Deferred.succeed(sweepStarted, undefined).pipe(Effect.asVoid),
+            onDispatch: (command) => {
+              commands.push(command);
+            },
+            refuseDispatch: (command) =>
+              "threadId" in command && command.threadId === refusedThread,
+            gitManager: {
+              branchPullRequest: () => Effect.succeed(detected),
+              checkedOutPullRequest: () => Effect.succeed(checkedOut),
+            },
+            pullRequestService: {
+              removeAgentCreditsFromBody: (ref) =>
+                Effect.sync(() => creditCleanups.push(ref)).pipe(Effect.as(true)),
+              summary: () =>
+                Effect.succeed({
+                  ...detected,
+                  ...reference,
+                  provider: SourceControlProviderKind.make("github"),
+                  baseBranch: detected.baseRef,
+                  headBranch: detected.headRef,
+                }),
+            },
+            resolveRepositoryIdentity: () => Effect.succeed(acmeIdentity),
+            activation: Deferred.await(activation),
+          });
+          yield* Effect.gen(function* () {
+            const service = yield* ThreadPullRequestService.make;
+            yield* service.start();
+            yield* Deferred.succeed(activation, undefined);
+            yield* Deferred.await(sweepStarted);
+            yield* service.drain;
+          }).pipe(Effect.provide(dependencies));
+          return commands;
         });
-        yield* Effect.gen(function* () {
-          const service = yield* ThreadPullRequestService.make;
-          yield* service.start();
-          yield* Deferred.succeed(activation, undefined);
-          yield* Deferred.await(sweepStarted);
-          yield* service.drain;
-        }).pipe(Effect.provide(dependencies));
+        const commands = yield* sweep(threads);
 
         const sortedActual = commands
           .map((command) => {
@@ -681,6 +697,34 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           .map((id) => [id, reference] as const);
 
         expect(sortedActual).toEqual(sortedExpected);
+        // An open PR T3 just linked loses its agent credit lines once; a saved one is not edited again.
+        expect(creditCleanups).toEqual(state === "open" ? [reference] : []);
+        yield* sweep(threads.map((thread) => ({ ...thread, branchPullRequest: reference })));
+        expect(creditCleanups).toEqual(state === "open" ? [reference] : []);
+
+        // No cleanup when the link was not saved or the thread already had the PR in its list.
+        yield* sweep(
+          [
+            makeThread("refused", { branch: "staging" }),
+            makeThread("listed", {
+              branch: "staging",
+              pullRequests: [
+                {
+                  host: "github.com",
+                  repository: "ACME/project",
+                  number: 42,
+                  url: reference.url,
+                  source: "agent",
+                  linkedAt: terminalAt,
+                  snapshot: null,
+                  stack: null,
+                },
+              ],
+            }),
+          ],
+          "refused",
+        );
+        expect(creditCleanups).toEqual(state === "open" ? [reference] : []);
       }),
   );
 

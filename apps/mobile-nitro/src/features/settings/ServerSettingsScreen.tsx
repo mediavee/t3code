@@ -810,10 +810,10 @@ export function ServerSettingsScreen() {
             <GroupedSection title={m(msg("Pull requests"))}>
               {toggle(
                 "removeAgentCreditsOnMerge",
-                m(msg("Remove agent credits when merging")),
+                m(msg("Remove agent credits from pull requests")),
                 m(
                   msg(
-                    "Remove recognized agent credits from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
+                    "Remove recognized agent credit lines, keeping human co-authors, from pull request descriptions T3 writes or links and from merge and squash messages on hosts that support it. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
                   ),
                 ),
               )}
