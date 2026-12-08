@@ -291,7 +291,7 @@ export function filterPullRequestList<
     if (controls.projectEnvironmentId && entry.environmentId !== controls.projectEnvironmentId)
       return false;
     const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
-    const viewer = viewers[viewerKey];
+    const viewer = entry.viewer ?? viewers[viewerKey];
     if (controls.involvement === "reviewing" && !entry.viewerReviewRequested) return false;
     if (
       controls.involvement === "authored" &&
@@ -336,7 +336,7 @@ export function filterPullRequestList<
       if (coveredViewers !== undefined) {
         if (!viewerScoped) continue;
         const viewerKey = entry.environmentId ? `${entry.environmentId} ${entry.host}` : entry.host;
-        const entryViewer = viewers[viewerKey]?.trim().toLowerCase();
+        const entryViewer = (entry.viewer ?? viewers[viewerKey])?.trim().toLowerCase();
         if (entryViewer && coveredViewers.has(entryViewer)) continue;
       }
     }
@@ -410,6 +410,7 @@ export function pullRequestListRowsAreEqual(
       previous.checksState === next.checksState &&
       previous.reviewDecision === next.reviewDecision &&
       previous.viewerReviewRequested === next.viewerReviewRequested &&
+      previous.viewer === next.viewer &&
       previous.author?.login === next.author?.login &&
       previous.author?.avatarUrl === next.author?.avatarUrl &&
       previous.stack?.position === next.stack?.position &&

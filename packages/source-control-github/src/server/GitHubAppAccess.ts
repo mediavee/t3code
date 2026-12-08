@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 
@@ -202,13 +203,16 @@ export const make = Effect.gen(function* () {
 
   const credentialFor: GitHubAppAccess["Service"]["credentialFor"] = Effect.fn(
     "GitHubAppAccess.credentialFor",
-  )(function* (host, repository) {
-    // Pinned work cannot be handed on, so only confirmed app access keeps the app credential.
-    if ((yield* coverageFor(host, repository)) === "covered") return yield* api.credential(host);
-    return yield* api
-      .credential(host, { personal: true })
-      .pipe(Effect.catch(() => api.credential(host)));
-  });
+  )(
+    function* (host, repository) {
+      // Pinned work cannot be handed on, so only confirmed app access keeps the app credential.
+      if ((yield* coverageFor(host, repository)) === "covered") return yield* api.credential(host);
+      return yield* api
+        .credential(host, { personal: true })
+        .pipe(Effect.catch(() => api.credential(host)));
+    },
+    (effect, _host, repository) => GitHubCredentials.forRepository(repository)(effect),
+  );
 
   return GitHubAppAccess.of({ reach, viewer, credentialFor });
 });
