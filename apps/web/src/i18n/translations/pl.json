@@ -19246,10 +19246,8 @@
   "f3615838d74a4416": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "0cea10482d460bc6": "Resetuj automatyczny pull do wyłączenia",
   "4151c479194b4590": "Domyślny automatyczny pull",
-  "afcc7d5b90debb54": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "ad503706e1739f5f": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "657c5f528413deee": "Zachowuj wkład agentów",
-  "e2c145d54ad3df58": "Usuń wkład agentów przy scalaniu",
   "48d82f4386068679": "Pull requesty w tym projekcie zaczynają od tej metody.",
   "55c39062c69ac536": "Pull requesty zaczynają od tej metody. Ostatnio wybrane ponownie używa tego, co ostatnio wybrałeś na tym urządzeniu.",
   "e75beb9a442dee19": "Resetuj domyślną metodę scalania pull requestów do wartości domyślnej",
@@ -24767,5 +24765,7 @@
         "other": [["count"], " czeka na odpowiedź"]
       }
     ]
-  ]
+  ],
+  "dac4ef5e7f25fa57": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
+  "816e849866a6ba68": "Usuń wkład agentów z pull requestów"
 }

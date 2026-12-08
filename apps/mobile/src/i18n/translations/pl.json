@@ -2919,8 +2919,6 @@
   "330452831840724c": "We wszystkich środowiskach",
   "3a974b8cdd5bd597": "Auto-settle defaults differ",
   "5c596848e31e0797": "Zastosuj domyślne automatyczne dokańczanie",
-  "e2c145d54ad3df58": "Usuwaj informacje o autorstwie agentów przy scalaniu",
-  "a3fb8ed4e97fd182": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów.",
   "35aeafc51ae40ad1": "Domyślna gałąź",
   "5dd232f61ab522d2": "Automatycznie pulluj",
   "6c4bb78722352f63": "Utrzymuj domyślną gałąź na bieżąco, gdy nie ma lokalnych zmian.",
@@ -15073,5 +15071,7 @@
         "other": [["count"], " czeka na odpowiedź"]
       }
     ]
-  ]
+  ],
+  "816e849866a6ba68": "Usuń wkład agentów z pull requestów",
+  "dac4ef5e7f25fa57": "Usuwa rozpoznane linie wkładu agenta, zachowując ludzkich współautorów, z opisów pull requestów, które T3 pisze lub podpina, oraz z wiadomości merge i squash na hostach, które to obsługują. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów."
 }
