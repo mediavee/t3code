@@ -116,6 +116,12 @@ export function installCommandPaletteCommands(
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({ to: "/board" });
       },
+      "schedules.open": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        dispatchCommandPalette({ _tag: "SetOpen", open: false });
+        void router.navigate({ to: "/schedules", search: {} });
+      },
       "thread.nextNeedingYou": (event) => {
         consume(event);
         if (event.repeat) return;
