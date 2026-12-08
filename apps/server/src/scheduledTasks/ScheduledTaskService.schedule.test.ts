@@ -330,6 +330,126 @@ it.effect("keeps one queued occurrence of a recurring task while its bound threa
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+it.effect("a fresh-session task queued behind its thread's run records the skip", () =>
+  Effect.gen(function* () {
+    const startIso = "2026-07-01T09:00:00.000Z";
+    const startAt = DateTime.makeUnsafe(startIso);
+    yield* TestClock.setTime(Date.parse(startIso));
+
+    const threadId = ThreadId.make("thread:busy");
+    const projectId = ProjectId.make("project-busy-thread");
+    const modelSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.4",
+    } as const;
+    const runDueWork = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+    const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+    const serviceLayer = makeScheduledTaskServiceLayer({
+      adapters: [
+        makeCapturingCodexAdapter(capturedTurns, {
+          response: "ok",
+          modelSelection,
+          holdTurn: Effect.never,
+        }),
+      ],
+      scheduler: {
+        register: (name, work) =>
+          name !== "scheduled-tasks"
+            ? Effect.void
+            : Effect.context<Effect.Services<typeof work>>().pipe(
+                Effect.flatMap((context) =>
+                  Ref.set(runDueWork, work.pipe(Effect.provideContext(context), Effect.ignore)),
+                ),
+              ),
+      },
+      decorateLaunch: (real) => ({
+        ...real,
+        isNonGitProject: () => Effect.succeed(false),
+      }),
+    });
+
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const effectWorker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("seed:fresh-busy:thread"),
+            type: "thread.created",
+            threadId,
+            occurredAt: startAt,
+            payload: makeThread(threadId, startAt, { projectId }),
+          },
+        ],
+      });
+      yield* threadManagement.sendToThread({
+        commandId: CommandId.make("command:seed-fresh-busy-turn"),
+        projectId,
+        threadId,
+        messageId: MessageId.make("message:fresh-busy-active"),
+        text: "Working on task",
+        attachments: [],
+        modelSelection,
+        createdBy: "user",
+        creationSource: "web",
+        mode: "auto",
+      });
+      yield* effectWorker.drain();
+      yield* threadManagement
+        .streamStoredEventsFrom({
+          threadId,
+          afterSequence: 0,
+          eventType: "provider-turn.updated",
+        })
+        .pipe(
+          Stream.filter(
+            ({ event }) =>
+              event.type === "provider-turn.updated" && event.payload.status === "running",
+          ),
+          Stream.runHead,
+        );
+
+      const { task } = yield* service.upsert(
+        yield* decodeUpsertInput({
+          id: "scheduled-task:fresh-busy",
+          title: "Triage",
+          prompt: "Triage",
+          enabled: true,
+          schedule: { type: "interval", everyMs: 60_000 },
+          projectId,
+          threadId,
+          threadMode: "fresh_session",
+          workspaceStrategy: { type: "root" },
+          modelSelection: { instanceId: "codex", model: "gpt-5.4" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        }),
+      );
+      yield* service.runNow({ id: task.id });
+      const before = (yield* service.list()).tasks[0];
+      yield* TestClock.adjust("61 seconds");
+      yield* Effect.flatten(Ref.get(runDueWork));
+      yield* service.subscribeList().pipe(
+        Stream.filter(
+          ({ tasks }) =>
+            tasks[0] !== undefined &&
+            tasks[0].lastRunStatus !== "running" &&
+            tasks[0].nextRunAt !== before?.nextRunAt,
+        ),
+        Stream.runHead,
+      );
+      const [skipped] = (yield* service.list()).tasks;
+      expect(skipped?.lastRunStatus).toBe("failed");
+      expect(skipped?.lastRunError).toMatch(/^Skipped: the previous run is still active/);
+      const { runs } = yield* threadManagement.getThreadRecords(threadId, ["runs"]);
+      expect(runs.filter((run) => run.status === "queued")).toHaveLength(1);
+    }).pipe(Effect.provide(serviceLayer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect(
   "idle polls still wake for tasks saved later, recorded due times, and beside far-future tasks",
   () =>
