@@ -18,6 +18,7 @@ import {
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
+import { applyForkIndexes, forkIndexesPending } from "./Migrations/ForkIndexes.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
@@ -131,6 +132,52 @@ describe("runMigrations", () => {
         migrationManifest.filter(([id]) => id <= 84),
       );
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect.each(["fresh", "numbered-head", "fork-recorded", "fork-recorded-behind"] as const)(
+    "creates the fork indexes without ledger rows on a %s database",
+    (state) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        if (state === "numbered-head") {
+          yield* runMigrations();
+          yield* sql`DROP INDEX IF EXISTS orchestration_v2_projection_subagents_remote_parent_done_idx`;
+          yield* sql`DROP INDEX IF EXISTS orchestration_v2_projection_turn_items_transient_failure_idx`;
+        }
+        // An earlier fork build stopped at upstream 102, created its indexes and numbered them.
+        if (state === "fork-recorded") {
+          yield* runMigrations({ toMigrationInclusive: 102 });
+          yield* applyForkIndexes();
+        }
+        // The rows must be gone before the highest recorded id decides which migrations run.
+        if (state === "fork-recorded-behind") yield* runMigrations({ toMigrationInclusive: 101 });
+        if (state === "fork-recorded" || state === "fork-recorded-behind") {
+          yield* sql`
+            INSERT INTO effect_sql_migrations (migration_id, name)
+            VALUES (103, 'RemoteParentDoneIndex'), (104, 'TransientFailureIndex')
+          `;
+          assert.isTrue(yield* forkIndexesPending());
+        }
+
+        yield* runMigrations();
+
+        const indexes = yield* sql<{ readonly name: string }>`
+          SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (
+            'orchestration_v2_projection_subagents_remote_parent_done_idx',
+            'orchestration_v2_projection_turn_items_transient_failure_idx'
+          ) ORDER BY name
+        `;
+        assert.deepStrictEqual(
+          indexes.map(({ name }) => name),
+          [
+            "orchestration_v2_projection_subagents_remote_parent_done_idx",
+            "orchestration_v2_projection_turn_items_transient_failure_idx",
+          ],
+        );
+        const recorded = yield* history;
+        assert.deepStrictEqual(recorded, migrationManifest);
+        assert.isFalse(yield* forkIndexesPending());
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("rejects unknown migrations but permits a lower partial target", () =>
