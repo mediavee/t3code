@@ -395,6 +395,9 @@ it.effect("a launch steps an inherited mode down to the provider's, and refuses 
 
     const inherited = yield* launchPi();
     expect(inherited.launched[0]?.runtimeMode).toBe("auto-accept-edits");
+    expect(inherited.result).toMatchObject({
+      runtimeModeSteppedDown: { asked: "auto", applied: "auto-accept-edits" },
+    });
 
     const requested = yield* launchPi("auto");
     expect(requested.result).toMatchObject({ code: "invalid_request" });
@@ -402,6 +405,7 @@ it.effect("a launch steps an inherited mode down to the provider's, and refuses 
 
     const offered = yield* launchPi("approval-required");
     expect(offered.launched[0]?.runtimeMode).toBe("approval-required");
+    expect(offered.result).not.toHaveProperty("runtimeModeSteppedDown");
   }),
 );
 
@@ -531,6 +535,12 @@ it.effect("a launch with a model its provider does not advertise creates no thre
     expect(String(yield* launchWith("claudeAgent", "claude-opus", { effort: "max" }))).toContain(
       'Unknown key "effort" in modelSelection.',
     );
+    // A record-form value the coercion would drop is refused before the advertised-options check.
+    for (const effort of [3, ""]) {
+      expect(
+        String(yield* launchWith("claudeAgent", "claude-opus", { options: { effort } })),
+      ).toContain('Option "effort" in modelSelection.options needs');
+    }
     expect(launched).toHaveLength(0);
 
     expect(yield* launchWith("claudeAgent", "Opus")).toMatchObject({
@@ -1141,5 +1151,59 @@ it.effect("an agent cannot delete the built-in scratch project, even with force"
       code: "invalid_request",
       message: expect.stringMatching(/scratch|no project/i),
     });
+  }),
+);
+it.effect("a project's default model refuses a setting it would drop", () =>
+  Effect.gen(function* () {
+    const harness = clientLaunchHarness({ runtimeModeCeiling: "full-access", launched: [] });
+    const updates: Array<unknown> = [];
+    const dependencies = Layer.merge(
+      harness.dependencies,
+      Layer.mock(Project.ProjectService)({
+        update: (input) =>
+          Effect.sync(() => {
+            updates.push(input.defaultModelSelection);
+            return {
+              id: input.projectId,
+              title: "Updated",
+              workspaceRoot: "/projects/updated",
+              defaultModelSelection: input.defaultModelSelection ?? null,
+              scripts: [],
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+              deletedAt: null,
+            } as never;
+          }),
+      }),
+    );
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
+      ),
+    );
+    const update = (
+      defaultModelSelection: Record<string, string | Record<string, string | number>>,
+    ) =>
+      toolkit
+        .handle("t3_project_update", { projectId: harness.projectId, defaultModelSelection })
+        .pipe(
+          Stream.unwrap,
+          Stream.runCollect,
+          Effect.map((result) => String(result.at(-1)?.result)),
+          Effect.provide(dependencies),
+        );
+
+    expect(yield* update({ instanceId: "codex", model: "gpt-5.4", effort: "max" })).toContain(
+      'Unknown key "effort" in modelSelection. Accepted keys: provider, instanceId, model, options.',
+    );
+    expect(
+      yield* update({ instanceId: "codex", model: "gpt-5.4", options: { effort: 3 } }),
+    ).toContain('Option "effort" in modelSelection.options needs');
+    expect(updates).toEqual([]);
+
+    yield* update({ instanceId: "codex", model: "gpt-5.4", options: { effort: "max" } });
+    expect(updates).toEqual([
+      { instanceId: "codex", model: "gpt-5.4", options: [{ id: "effort", value: "max" }] },
+    ]);
   }),
 );
