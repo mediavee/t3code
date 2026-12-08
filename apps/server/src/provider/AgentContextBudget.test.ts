@@ -80,6 +80,7 @@ import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReview
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
+import * as KnownSecrets from "../secrets/KnownSecrets.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHost.ts";
@@ -183,6 +184,7 @@ const layerRoot = Layer.mergeAll(
 
 const layerBase = Layer.mergeAll(
   ProcessRunner.layer,
+  KnownSecrets.layerTest(),
   SqlitePersistence.layerMemory,
   BackgroundPolicy.layer.pipe(Layer.provide(layerHostPowerMonitor)),
   SecretResolverCore.layer({ drivers: [], secretProviders: Effect.succeed({}) }),

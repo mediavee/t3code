@@ -35,3 +35,14 @@ On web and desktop, paste one key per line, on its own or as `NAME=value`. Recog
 - **Paste as is** puts the full key in your draft after confirmation. **Ctrl+Shift+V** (**Cmd+Shift+V** on macOS) skips detection entirely.
 - If the agent is asking for a secret, pasting a single key fills an empty hidden field on that request. You still choose whether to save it.
 - If a question requires a minimum number of selections, pasted keys stay in your thread draft. Review them after you answer the question.
+
+## Secrets in tool output
+
+A command an agent runs can still print a secret, for example `cat .env`. T3 Code replaces these with `[redacted]` in the command and tool output it saves and shows (file and web search results and file edits included), on every device, in the provider event logs, and in the result a task delegated to another environment sends back:
+
+- values you gave through a secret request card, from when you answer until the server restarts (a card field shown in clear, such as an email, is not masked)
+- values read from a secret reference, and provider environment variables marked sensitive
+- private key blocks (`-----BEGIN … PRIVATE KEY-----`)
+- the password in a URL, such as `mysql://user:password@host`
+
+Anything else is not masked: a `password=` line in a config file, a token T3 Code was never given, the agent's own messages, and output saved before the secret was known or while the setting was off. The agent itself still sees the command's real output. Turn masking off in **Settings → Maintenance → Secrets in tool output**.
