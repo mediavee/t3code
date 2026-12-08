@@ -75,6 +75,8 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
   maxRuntimeMode: Schema.optional(RuntimeMode),
   /** The project's standing instructions; adapters deliver them beside T3 Code's own instructions. */
   standingInstructions: Schema.optional(Schema.String),
+  /** Bot identity & layered memory reference for bot-owned threads; absent on ordinary threads. */
+  botContext: Schema.optional(Schema.String),
   workspace: Schema.optional(ProviderAdapterV2RuntimeWorkspace),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;

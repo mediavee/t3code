@@ -2733,6 +2733,7 @@ export function makeClaudeQueryOptions(input: {
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
   readonly standingInstructions?: string;
+  readonly botContext?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
 }): ClaudeAgentSdkQueryOptions {
@@ -2887,6 +2888,7 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           standingInstructions: input.standingInstructions,
+          botContext: input.botContext,
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
@@ -15121,6 +15123,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(turnInput.runtimePolicy.standingInstructions === undefined
               ? {}
               : { standingInstructions: turnInput.runtimePolicy.standingInstructions }),
+            ...(turnInput.runtimePolicy.botContext === undefined
+              ? {}
+              : { botContext: turnInput.runtimePolicy.botContext }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
           });
           if (shouldResume) {

@@ -11138,6 +11138,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             harness: flavor.runtimeHarness ?? driver,
             model: turnInput.modelSelection.model,
             standingInstructions: turnInput.runtimePolicy.standingInstructions,
+            botContext: turnInput.runtimePolicy.botContext,
             runtimePolicy: turnInput.runtimePolicy,
             pullRequestLinking:
               sessionSetup === null ||

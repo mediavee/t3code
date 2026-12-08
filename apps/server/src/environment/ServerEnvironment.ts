@@ -310,7 +310,9 @@ export const make = Effect.gen(function* () {
       threadGroups: true,
       forkHub: {
         board: 1,
+        bots: 1,
         machineLoadHistory: 1,
+        ...(hostPlatform === "darwin" ? { computerUse: 1 } : {}),
       },
       mcpModeLimitHeader: true,
       linkFence: true,

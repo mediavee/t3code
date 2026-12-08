@@ -16,6 +16,8 @@ import * as Schema from "effect/Schema";
 
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
+import { readBotRuntimeContext } from "../bots/botRuntimeRead.ts";
+import * as ForkHubDatabase from "../forkHub/ForkHubDatabase.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -145,6 +147,7 @@ export const layerFromProjectStore: Layer.Layer<
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const forkHubDb = yield* Effect.serviceOption(ForkHubDatabase.ForkHubDatabase);
     const { managedPolicy } = serverSettings;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
@@ -206,12 +209,16 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
+        const botContext = Option.isSome(forkHubDb)
+          ? yield* readBotRuntimeContext(forkHubDb.value, input.thread.id)
+          : undefined;
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(standingInstructions === "" ? {} : { standingInstructions }),
+          ...(botContext === undefined ? {} : { botContext }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });
       }),

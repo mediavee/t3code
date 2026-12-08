@@ -1,4 +1,28 @@
 import {
+  BotCreateInput,
+  BotDispatchMessageInput,
+  BotDocument,
+  BotDocumentReadInput,
+  BotDocumentRef,
+  BotDocumentWriteInput,
+  BotEnsureMainThreadResult,
+  BotError,
+  BotIdInput,
+  BotMemorySearchHit,
+  BotRecord,
+  BotRoutine,
+  BotRoutineIdInput,
+  BotRoutineToggleInput,
+  BotRoutineUpsertInput,
+  BotRunPlaybookInput,
+  BotRunResult,
+  BotSearchMemoryInput,
+  BotSetArchivedInput,
+  BotStreamEvent,
+  BotTemplate,
+  BotUpdateInput,
+} from "./bots.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -705,6 +729,29 @@ export const WS_METHODS = {
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
+
+  botsSubscribe: "bots.subscribe",
+  botsList: "bots.list",
+  botsGet: "bots.get",
+  botsCreate: "bots.create",
+  botsUpdate: "bots.update",
+  botsSetArchived: "bots.setArchived",
+  botsDelete: "bots.delete",
+  botsEnsureMainThread: "bots.ensureMainThread",
+  botsListDocuments: "bots.listDocuments",
+  botsReadDocument: "bots.readDocument",
+  botsWriteDocument: "bots.writeDocument",
+  botsRevertDocument: "bots.revertDocument",
+  botsDeleteDocument: "bots.deleteDocument",
+  botsSearchMemory: "bots.searchMemory",
+  botsListRoutines: "bots.listRoutines",
+  botsUpsertRoutine: "bots.upsertRoutine",
+  botsToggleRoutine: "bots.toggleRoutine",
+  botsDeleteRoutine: "bots.deleteRoutine",
+  botsRunPlaybook: "bots.runPlaybook",
+  botsRunRoutineNow: "bots.runRoutineNow",
+  botsDispatchMessage: "bots.dispatchMessage",
+  botsListTemplates: "bots.listTemplates",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2679,6 +2726,139 @@ const WsScheduledTasksGetWebhookDeliveryRpc = Rpc.make(
   },
 );
 
+const WsBotsSubscribeRpc = Rpc.make(WS_METHODS.botsSubscribe, {
+  payload: Schema.Struct({}),
+  success: BotStreamEvent,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsBotsListRpc = Rpc.make(WS_METHODS.botsList, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(BotRecord),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsGetRpc = Rpc.make(WS_METHODS.botsGet, {
+  payload: BotIdInput,
+  success: BotRecord,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsCreateRpc = Rpc.make(WS_METHODS.botsCreate, {
+  payload: BotCreateInput,
+  success: BotRecord,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsUpdateRpc = Rpc.make(WS_METHODS.botsUpdate, {
+  payload: BotUpdateInput,
+  success: BotRecord,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsSetArchivedRpc = Rpc.make(WS_METHODS.botsSetArchived, {
+  payload: BotSetArchivedInput,
+  success: BotRecord,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteRpc = Rpc.make(WS_METHODS.botsDelete, {
+  payload: BotIdInput,
+  success: Schema.Struct({ deleted: Schema.Boolean }),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsEnsureMainThreadRpc = Rpc.make(WS_METHODS.botsEnsureMainThread, {
+  payload: BotIdInput,
+  success: BotEnsureMainThreadResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsListDocumentsRpc = Rpc.make(WS_METHODS.botsListDocuments, {
+  payload: BotIdInput,
+  success: Schema.Array(BotDocumentRef),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsReadDocumentRpc = Rpc.make(WS_METHODS.botsReadDocument, {
+  payload: BotDocumentReadInput,
+  success: Schema.NullOr(BotDocument),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsWriteDocumentRpc = Rpc.make(WS_METHODS.botsWriteDocument, {
+  payload: BotDocumentWriteInput,
+  success: BotDocument,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsRevertDocumentRpc = Rpc.make(WS_METHODS.botsRevertDocument, {
+  payload: BotDocumentReadInput,
+  success: BotDocument,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteDocumentRpc = Rpc.make(WS_METHODS.botsDeleteDocument, {
+  payload: BotDocumentReadInput,
+  success: Schema.Struct({ deleted: Schema.Boolean }),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsSearchMemoryRpc = Rpc.make(WS_METHODS.botsSearchMemory, {
+  payload: BotSearchMemoryInput,
+  success: Schema.Array(BotMemorySearchHit),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsListRoutinesRpc = Rpc.make(WS_METHODS.botsListRoutines, {
+  payload: BotIdInput,
+  success: Schema.Array(BotRoutine),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsUpsertRoutineRpc = Rpc.make(WS_METHODS.botsUpsertRoutine, {
+  payload: BotRoutineUpsertInput,
+  success: BotRoutine,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsToggleRoutineRpc = Rpc.make(WS_METHODS.botsToggleRoutine, {
+  payload: BotRoutineToggleInput,
+  success: BotRoutine,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDeleteRoutineRpc = Rpc.make(WS_METHODS.botsDeleteRoutine, {
+  payload: BotRoutineIdInput,
+  success: Schema.Struct({ deleted: Schema.Boolean }),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsRunPlaybookRpc = Rpc.make(WS_METHODS.botsRunPlaybook, {
+  payload: BotRunPlaybookInput,
+  success: BotRunResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsRunRoutineNowRpc = Rpc.make(WS_METHODS.botsRunRoutineNow, {
+  payload: BotRoutineIdInput,
+  success: BotRunResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsDispatchMessageRpc = Rpc.make(WS_METHODS.botsDispatchMessage, {
+  payload: BotDispatchMessageInput,
+  success: BotRunResult,
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
+const WsBotsListTemplatesRpc = Rpc.make(WS_METHODS.botsListTemplates, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(BotTemplate),
+  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   payload: Schema.Struct({}),
   success: AuthAccessStreamEvent,
@@ -2807,6 +2987,28 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
+  WsBotsSubscribeRpc,
+  WsBotsListRpc,
+  WsBotsGetRpc,
+  WsBotsCreateRpc,
+  WsBotsUpdateRpc,
+  WsBotsSetArchivedRpc,
+  WsBotsDeleteRpc,
+  WsBotsEnsureMainThreadRpc,
+  WsBotsListDocumentsRpc,
+  WsBotsReadDocumentRpc,
+  WsBotsWriteDocumentRpc,
+  WsBotsRevertDocumentRpc,
+  WsBotsDeleteDocumentRpc,
+  WsBotsSearchMemoryRpc,
+  WsBotsListRoutinesRpc,
+  WsBotsUpsertRoutineRpc,
+  WsBotsToggleRoutineRpc,
+  WsBotsDeleteRoutineRpc,
+  WsBotsRunPlaybookRpc,
+  WsBotsRunRoutineNowRpc,
+  WsBotsDispatchMessageRpc,
+  WsBotsListTemplatesRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

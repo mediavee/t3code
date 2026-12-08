@@ -2221,6 +2221,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                       model: session.model ?? undefined,
                       reasoningEffort: effort,
                       standingInstructions: turnInput.runtimePolicy.standingInstructions,
+                      botContext: turnInput.runtimePolicy.botContext,
                       runtimePolicy: turnInput.runtimePolicy,
                     }),
                   },
