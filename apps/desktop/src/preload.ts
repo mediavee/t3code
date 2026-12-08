@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off - Electron sandboxed preload runs outside an Effect runtime.
 import type {
   DesktopBridge,
   DesktopPreviewAnnotationVoiceEvent,
@@ -89,6 +90,46 @@ if (!primaryPasteEnabled) {
   );
 }
 
+const LOCAL_ENVIRONMENTS_CACHE_TTL_MS = 5 * 60_000;
+const localEnvironmentsChangedListeners = new Set<() => void>();
+let cachedLocalEnvironmentBootstraps:
+  | {
+      readonly value: ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+      readonly cachedAtMs: number;
+    }
+  | undefined;
+let cachedLocalEnvironmentEnabled: boolean | undefined;
+
+function invalidateLocalEnvironmentsCache() {
+  cachedLocalEnvironmentBootstraps = undefined;
+  cachedLocalEnvironmentEnabled = undefined;
+}
+
+ipcRenderer.on(IpcChannels.LOCAL_ENVIRONMENTS_CHANGED_CHANNEL, () => {
+  invalidateLocalEnvironmentsCache();
+  for (const listener of localEnvironmentsChangedListeners) {
+    try {
+      listener();
+    } catch {}
+  }
+});
+
+const powerStateChangedListeners = new Set<(onBattery: boolean) => void>();
+let cachedOnBatteryPower: boolean | undefined;
+
+ipcRenderer.on(
+  IpcChannels.POWER_STATE_CHANGED_CHANNEL,
+  (_event: Electron.IpcRendererEvent, onBattery: unknown) => {
+    if (typeof onBattery !== "boolean") return;
+    cachedOnBatteryPower = onBattery;
+    for (const listener of powerStateChangedListeners) {
+      try {
+        listener(onBattery);
+      } catch {}
+    }
+  },
+);
+
 function unwrapEnsureSshEnvironmentResult(result: unknown) {
   if (
     typeof result === "object" &&
@@ -104,9 +145,6 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
   }
   return result as Awaited<ReturnType<DesktopBridge["ensureSshEnvironment"]>>;
 }
-
-// Toggling this setting relaunches the app; cache per window to avoid repeated sync IPC.
-let cachedLocalEnvironmentEnabled: boolean | undefined;
 
 contextBridge.exposeInMainWorld("desktopBridge", {
   connectConfig: __T3CODE_BUILD_CONNECT_CONFIG__,
@@ -160,22 +198,46 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return Array.isArray(result) ? result.filter((tag) => typeof tag === "string") : [];
   },
   getLocalEnvironmentBootstraps: () => {
+    const now = Date.now();
+    if (
+      cachedLocalEnvironmentBootstraps !== undefined &&
+      now - cachedLocalEnvironmentBootstraps.cachedAtMs < LOCAL_ENVIRONMENTS_CACHE_TTL_MS
+    ) {
+      return cachedLocalEnvironmentBootstraps.value;
+    }
     const result = ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL);
     if (!Array.isArray(result)) {
       return [];
     }
-    return result as ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+    const bootstraps = result as ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+    cachedLocalEnvironmentBootstraps = { value: bootstraps, cachedAtMs: now };
+    return bootstraps;
   },
   getLocalEnvironmentBearerToken: () =>
     ipcRenderer.invoke(IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL),
   getLocalEnvironmentEnabled: () => {
-    cachedLocalEnvironmentEnabled ??=
-      ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL) !== false;
-    return cachedLocalEnvironmentEnabled;
+    if (cachedLocalEnvironmentEnabled !== undefined) {
+      return cachedLocalEnvironmentEnabled;
+    }
+    const result = ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL);
+    if (typeof result === "boolean") {
+      cachedLocalEnvironmentEnabled = result;
+      return result;
+    }
+    return true;
   },
-  setLocalEnvironmentEnabled: (enabled) => {
-    cachedLocalEnvironmentEnabled = undefined;
-    return ipcRenderer.invoke(IpcChannels.SET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL, enabled);
+  setLocalEnvironmentEnabled: async (enabled) => {
+    try {
+      return await ipcRenderer.invoke(IpcChannels.SET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL, enabled);
+    } finally {
+      invalidateLocalEnvironmentsCache();
+    }
+  },
+  onLocalEnvironmentsChanged: (listener) => {
+    localEnvironmentsChangedListeners.add(listener);
+    return () => {
+      localEnvironmentsChangedListeners.delete(listener);
+    };
   },
   getHostEnvironmentId: () => ipcRenderer.invoke(IpcChannels.GET_HOST_ENVIRONMENT_ID_CHANNEL),
   getClientSettings: () => ipcRenderer.invoke(IpcChannels.GET_CLIENT_SETTINGS_CHANNEL),
@@ -344,6 +406,28 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   getWindowFullscreenState: () =>
     ipcRenderer.sendSync(IpcChannels.GET_WINDOW_FULLSCREEN_STATE_CHANNEL) === true,
   getWindowZoomFactor: () => webFrame.getZoomFactor(),
+  getOnBatteryPower: async () => {
+    if (cachedOnBatteryPower !== undefined) {
+      return cachedOnBatteryPower;
+    }
+    try {
+      const result: unknown = await ipcRenderer.invoke(IpcChannels.GET_ON_BATTERY_POWER_CHANNEL);
+      if (typeof result === "boolean") {
+        // Push events may have updated cachedOnBatteryPower while invoke was in flight.
+        if (cachedOnBatteryPower === undefined) {
+          cachedOnBatteryPower = result;
+        }
+        return cachedOnBatteryPower;
+      }
+    } catch {}
+    return false;
+  },
+  onPowerStateChanged: (listener) => {
+    powerStateChangedListeners.add(listener);
+    return () => {
+      powerStateChangedListeners.delete(listener);
+    };
+  },
   onWindowFullscreenStateChange: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, fullscreen: unknown) => {
       if (typeof fullscreen !== "boolean") return;
