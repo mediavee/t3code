@@ -128,6 +128,7 @@ function LabsSettings() {
         <BackgroundCompactionRow />
         <McpGatewayRow />
         <SimlockHostsRow />
+        <DesktopScreenRow />
         <FastWorktreeCheckoutRow />
       </SettingsSection>
     </SettingsPageContainer>
@@ -501,6 +502,40 @@ function SimlockHostsRow() {
             updateSettings({ simlockDeviceHostsEnabled: Boolean(checked) })
           }
           aria-label={gt`Simlock device hosts`}
+        />
+      }
+    />
+  );
+}
+
+/** Shows only when every machine in scope supports the desktop screen driver. */
+function DesktopScreenRow() {
+  const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.desktopScreen !== true,
+    )
+  )
+    return null;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("desktop-screen")}
+      settingKeys={["desktopScreenEnabled"]}
+      description={gt`Stream this machine's desktop into the right panel with live control takeover, and expose computer_* tools to agents running in full-access mode. Turning it off closes active screen streams and stops the native driver immediately.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["desktopScreenEnabled"]}
+          checked={settings.desktopScreenEnabled}
+          onCheckedChange={(checked) => updateSettings({ desktopScreenEnabled: Boolean(checked) })}
+          aria-label={gt`Remote screen`}
         />
       }
     />

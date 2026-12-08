@@ -40,7 +40,8 @@ type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled"
-  | "mcpGatewayEnabled";
+  | "mcpGatewayEnabled"
+  | "desktopScreenEnabled";
 
 const updateSettings = (environmentId: EnvironmentId, patch: ServerSettingsPatch) =>
   void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
@@ -162,6 +163,9 @@ function LabsSettings() {
   const fastCheckout = environments.filter(
     (entry) => entry.config.environment.capabilities.fastWorktreeCheckout === true,
   );
+  const desktopScreen = environments.filter(
+    (entry) => entry.config.environment.capabilities.desktopScreen === true,
+  );
   return (
     <SettingsPage>
       <GroupedSection
@@ -203,6 +207,25 @@ function LabsSettings() {
               key={entry.environmentId}
               environment={entry}
               setting="threadGroupsEnabled"
+            />
+          ))}
+        </GroupedSection>
+      )}
+      {desktopScreen.length === 0 ? null : (
+        <GroupedSection
+          key="desktop-screen"
+          title={m(msg`Beta: ${{ feature: m(msg("Remote screen")) }}`)}
+          footer={m(
+            msg(
+              "Stream a machine's desktop with live control takeover and expose computer_* tools to agents in full-access mode. Turning it off closes active screen streams immediately.",
+            ),
+          )}
+        >
+          {desktopScreen.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="desktopScreenEnabled"
             />
           ))}
         </GroupedSection>
