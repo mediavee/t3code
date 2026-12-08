@@ -25,7 +25,7 @@ export function setMediaAudible(source: string | HTMLAudioElement, audible: bool
 
 function readActivity(view: Window, previous: DocumentActivity): DocumentActivity {
   const visible = view.document.visibilityState === "visible";
-  const focused = view.document.hasFocus();
+  const focused = typeof view.document.hasFocus === "function" ? view.document.hasFocus() : true;
   return previous.visible === visible && previous.focused === focused
     ? previous
     : { visible, focused };
