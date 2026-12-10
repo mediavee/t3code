@@ -19,6 +19,7 @@ import {
   type OrchestratorMcpDelegateTaskResult,
   type OrchestratorMcpThreadWaitResult,
   type OrchestrationV2RemoteTaskChild,
+  type OrchestrationV2RemoteTaskWorktree,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type ProjectId,
@@ -184,13 +185,16 @@ export class RemoteDelegation extends Context.Service<
       },
     ) => Effect.Effect<OrchestratorMcpTaskCancelResult, OrchestratorMcpFailure>;
     /**
-     * The status of the task's run there, or null when it cannot be read: an
-     * unreachable machine reads as no news rather than failing the read here.
+     * The status of the task's run there and the checkout it has there of its own, or null when
+     * it cannot be read: an unreachable machine reads as no news rather than failing the read here.
      */
-    readonly runStatus: (
+    readonly readThere: (
       scope: ThreadScope,
       task: OrchestrationV2Subagent,
-    ) => Effect.Effect<OrchestratorMcpThreadRun["status"] | null>;
+    ) => Effect.Effect<{
+      readonly status: OrchestratorMcpThreadRun["status"] | null;
+      readonly worktree: OrchestrationV2RemoteTaskWorktree | null;
+    } | null>;
     /**
      * Follows every open remote task until it ends, including after a
      * restart, and a finished one again when a Stop here owes it a stop there.
@@ -441,6 +445,36 @@ const make = Effect.gen(function* () {
     return chosen.providerInstanceId;
   });
 
+  /**
+   * The new checkout's base, resolved and checked there: a commit only this checkout has would
+   * not resolve there, and an older peer would silently put the task in the shared checkout.
+   */
+  const remoteWorktreeBase = Effect.fn("RemoteDelegation.remoteWorktreeBase")(function* (
+    scope: ThreadScope,
+    environmentId: EnvironmentId,
+    projectId: ProjectId,
+    baseRef: string | undefined,
+  ) {
+    const base = yield* forwarding.worktreeBase(scope, environmentId, {
+      projectId,
+      ...(baseRef === undefined ? {} : { baseRef }),
+    });
+    if (base.outcome === "resolved") {
+      return {
+        type: "worktree" as const,
+        baseRef: base.baseRef,
+        startFromOrigin: base.startFromOrigin,
+      };
+    }
+    return yield* new OrchestratorMcpFailure({
+      code: base.outcome === "refused" ? "capability_denied" : "invalid_request",
+      message:
+        base.outcome === "base_not_found" && baseRef !== undefined
+          ? `${base.message} No task was started. A commit that exists only here is not there: push it, or omit baseRef to start from that project's default branch.`
+          : `${base.message} No task was started.`,
+    });
+  });
+
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
     function* (scope, input) {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
@@ -468,6 +502,12 @@ const make = Effect.gen(function* () {
       }
       const parentNodeId = parentRun.rootNodeId;
       const { target } = input;
+      if (input.baseRef !== undefined && input.isolation !== "worktree") {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: 'baseRef starts a new checkout there, so it needs isolation "worktree".',
+        });
+      }
       // The provider and model inherit as they do for a task here. Another
       // provider there has no model to inherit, so the caller names one.
       const inherited = parent.thread.modelSelection;
@@ -527,23 +567,27 @@ const make = Effect.gen(function* () {
         parent.thread.projectId,
         target.projectId,
       );
+      const workspaceStrategy =
+        input.isolation === "worktree"
+          ? yield* remoteWorktreeBase(scope, target.environmentId, projectId, input.baseRef)
+          : undefined;
       // One key for the launch there and the record here, so a retry finds both.
       // Both are scoped to the provider session, as every key a caller passes is:
       // the forwarder scopes the launch's, and the record's names it.
       const key = input.clientRequestId ?? (yield* random.uuidV4());
       const task = taskPrompt(input);
       const title = input.title ?? parent.thread.title;
-      const launched = yield* forwarding
-        .call(scope, ProjectToolkit.tools.t3_thread_launch, target.environmentId, {
+      const launched = yield* forwarding.call(
+        scope,
+        ProjectToolkit.tools.t3_thread_launch,
+        target.environmentId,
+        {
           projectId,
           title,
           modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
           ...(runtimeMode === undefined ? {} : { runtimeMode }),
           ...(interactionMode === undefined ? {} : { interactionMode }),
-          // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
-          ...(input.isolation === "worktree"
-            ? { workspaceStrategy: { type: "worktree" as const, startFromOrigin: true } }
-            : {}),
+          ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
           message: task,
           clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
           // The thread there shows it is this thread's subagent, with a way back.
@@ -552,21 +596,8 @@ const make = Effect.gen(function* () {
             threadId: parent.thread.id,
             title: parent.thread.title,
           },
-        })
-        .pipe(
-          Effect.catchIf(
-            (error) =>
-              input.isolation === "worktree" &&
-              error.code === "invalid_request" &&
-              error.message.includes("baseRef"),
-            () =>
-              new OrchestratorMcpFailure({
-                code: "invalid_request",
-                message:
-                  'This linked environment does not yet support isolation "worktree" on delegate_task. Update the peer, omit isolation, or use t3_thread_launch with environmentId and an explicit workspaceStrategy.baseRef.',
-              }),
-          ),
-        );
+        },
+      );
       const link = yield* links.get(target.environmentId).pipe(
         Effect.map(Option.getOrUndefined),
         Effect.orElseSucceed(() => undefined),
@@ -801,6 +832,7 @@ const make = Effect.gen(function* () {
       readonly runId: RunId;
       readonly executedModel: string | undefined;
     },
+    worktree?: OrchestrationV2RemoteTaskWorktree,
   ) {
     const attempt = yield* random.uuidV4();
     yield* threads
@@ -815,6 +847,7 @@ const make = Effect.gen(function* () {
         ...(stopCount === undefined ? {} : { stopCount }),
         ...(answer === undefined ? {} : { remoteResultRunId: answer.runId }),
         ...(answer?.executedModel === undefined ? {} : { executedModel: answer.executedModel }),
+        ...(worktree === undefined ? {} : { worktree }),
       })
       .pipe(
         Effect.catch((error) =>
@@ -957,7 +990,9 @@ const make = Effect.gen(function* () {
     failed = false,
     probeSuccess = true,
   ) {
-    if (isHere(remote)) return yield* lastReplyHere(remote, runId, failed);
+    // A task here has no checkout there to report.
+    if (isHere(remote))
+      return { ...(yield* lastReplyHere(remote, runId, failed)), worktree: undefined };
     let reply: OrchestratorMcpThreadTimelineItem | undefined;
     let error: OrchestratorMcpThreadTimelineItem | undefined;
     // Linked peers read newest first without a cursor, so this scan runs forward. It starts
@@ -968,6 +1003,7 @@ const make = Effect.gen(function* () {
     let remainingItems = 0;
     let tailProbed = false;
     let backgroundTasks: ReadonlyArray<OrchestratorMcpThreadBackgroundTask> = [];
+    let worktree: OrchestrationV2RemoteTaskWorktree | undefined;
     while (true) {
       const read = yield* forwarding.readThread(scope, remote.environmentId, {
         threadId: remote.threadId,
@@ -980,7 +1016,13 @@ const make = Effect.gen(function* () {
         afterPosition,
       });
       run ??= read.recentRuns.find((candidate) => candidate.runId === runId);
-      if (afterPosition === undefined) backgroundTasks = read.thread.pendingBackgroundTasks ?? [];
+      if (afterPosition === 0) {
+        backgroundTasks = read.thread.pendingBackgroundTasks ?? [];
+        worktree =
+          read.thread.worktreePath === null
+            ? undefined
+            : { path: read.thread.worktreePath, branch: read.thread.branch };
+      }
       reply =
         read.items.findLast(
           (item) => item.type === "assistant_message" && (runId === null || item.runId === runId),
@@ -1017,7 +1059,7 @@ const make = Effect.gen(function* () {
     }
     reply = error ?? reply;
     const executedModel = run?.executedModel ?? undefined;
-    if (reply === undefined) return { text: undefined, executedModel };
+    if (reply === undefined) return { text: undefined, executedModel, worktree };
     let text = reply.text ?? "";
     let textOffset = reply.textTruncated ? (reply.nextTextOffset ?? null) : null;
     while (textOffset !== null) {
@@ -1038,6 +1080,7 @@ const make = Effect.gen(function* () {
     return {
       text: run === undefined ? text : withExecutedModelNote(text, run.model, run.executedModel),
       executedModel,
+      worktree,
     };
   });
 
@@ -1436,6 +1479,9 @@ const make = Effect.gen(function* () {
         reply.text === undefined ? "failed" : "completed",
         reply.text ?? noRun(remote),
         "ran-out",
+        undefined,
+        undefined,
+        reply.worktree,
       );
       return yield* settled(parentThreadId, taskId);
     }
@@ -1485,7 +1531,11 @@ const make = Effect.gen(function* () {
         const reply =
           owner?.result == null
             ? yield* lastReply(scope, remote, runId, status === "failed", status === "completed")
-            : { text: owner.result, executedModel: owner.executedModel };
+            : {
+                text: owner.result,
+                executedModel: owner.executedModel,
+                worktree: owner.remoteChild?.worktree,
+              };
         yield* complete(
           parentThreadId,
           taskId,
@@ -1494,6 +1544,7 @@ const make = Effect.gen(function* () {
           "ran-out",
           undefined,
           { runId, executedModel: reply.executedModel },
+          reply.worktree,
         );
       }),
     );
@@ -1762,21 +1813,31 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const runStatus = Effect.fn("RemoteDelegation.runStatus")(
+  const readThere = Effect.fn("RemoteDelegation.readThere")(
     function* (scope: ThreadScope, task: OrchestrationV2Subagent) {
       const remote = task.remoteChild;
-      if (remote?.runId === undefined) return null;
+      if (remote === undefined) return null;
       if (isHere(remote)) {
+        if (remote.runId === undefined) return null;
         const { runs } = yield* threads.getThreadRecords(remote.threadId, ["runs"]);
         const run = runs.find((candidate) => candidate.id === remote.runId);
-        return run === undefined ? null : runOutcome(run);
+        return { status: run === undefined ? null : runOutcome(run), worktree: null };
       }
       const read = yield* forwarding.readThread(
         followScope(scope.thread, remote),
         remote.environmentId,
         { threadId: remote.threadId, limit: 1, runLimit: 50 },
       );
-      return read.recentRuns.find((run) => run.runId === remote.runId)?.status ?? null;
+      return {
+        status:
+          remote.runId === undefined
+            ? null
+            : (read.recentRuns.find((run) => run.runId === remote.runId)?.status ?? null),
+        worktree:
+          read.thread.worktreePath === null
+            ? null
+            : { path: read.thread.worktreePath, branch: read.thread.branch },
+      };
     },
     Effect.orElseSucceed(() => null),
   );
@@ -1838,7 +1899,7 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.ignoreCause({ log: true })),
     );
 
-  return RemoteDelegation.of({ delegate, adoptLocal, followUp, cancel, runStatus, start });
+  return RemoteDelegation.of({ delegate, adoptLocal, followUp, cancel, readThere, start });
 });
 
 /** A defect, logged, as a failure, so a retry covers it. */
