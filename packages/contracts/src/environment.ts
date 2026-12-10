@@ -220,6 +220,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Takes a delegating environment's word that a task's parent there is done
       (`/api/peer-link/parent-done`), from a link session bound to that environment. */
   linkParentDone: Schema.optionalKey(Schema.Boolean),
+  /** Resolves the base of a linked environment's delegated task worktree
+      (`/api/peer-link/worktree-base`), so that task can run in its own checkout. */
+  linkWorktreeBase: Schema.optionalKey(Schema.Boolean),
   /** The same route also mints a pairing code for a link from another environment. */
   linkPairingForLink: Schema.optionalKey(Schema.Boolean),
   /** `t3_thread_wait` with `untilDelegatedWorkSettled` names the waited run's own answer as

@@ -78,6 +78,7 @@ import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolv
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
@@ -98,9 +99,13 @@ const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box", {
   runScopedThreadWait: true,
   linkParentDone: true,
+  linkWorktreeBase: true,
 });
 /** The box on a version whose thread waits name the thread's latest answer, whoever sent it. */
-const olderBox = descriptorOf("environment-box", "Box", { linkParentDone: true });
+const olderBox = descriptorOf("environment-box", "Box", {
+  linkParentDone: true,
+  linkWorktreeBase: true,
+});
 const boxProject = ProjectId.make("project:box");
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -186,6 +191,12 @@ interface BoxThread {
   readonly afterLaunch: Ref.Ref<Effect.Effect<void>>;
   /** Once set, the box's thread calls go to this real orchestration. */
   readonly real: Ref.Ref<ThreadManagement.ThreadManagementService["Service"] | null>;
+  /** The checkout the launch there asked for. */
+  readonly launchedIn: Ref.Ref<ThreadLaunch.ThreadLaunchInput["workspaceStrategy"] | null>;
+  /** Each worktree base the box checked, which fetches it there. */
+  readonly baseChecks: Ref.Ref<ReadonlyArray<string>>;
+  /** The thread's own checkout there, once its worktree is ready. */
+  readonly worktree: Ref.Ref<{ readonly path: string; readonly branch: string } | null>;
   /** Each time the laptop told it its parent is done, with the parent it named. */
   readonly parentDone: Ref.Ref<
     ReadonlyArray<{ readonly threadId: ThreadId; readonly parent: unknown }>
@@ -245,6 +256,9 @@ const makeBoxThread = Effect.gen(function* () {
     queuedStarted: yield* Deferred.make<void>(),
     afterLaunch: yield* Ref.make<Effect.Effect<void>>(Effect.void),
     real: yield* Ref.make<ThreadManagement.ThreadManagementService["Service"] | null>(null),
+    launchedIn: yield* Ref.make<ThreadLaunch.ThreadLaunchInput["workspaceStrategy"] | null>(null),
+    baseChecks: yield* Ref.make<ReadonlyArray<string>>([]),
+    worktree: yield* Ref.make<{ readonly path: string; readonly branch: string } | null>(null),
     parentDone: yield* Ref.make<
       ReadonlyArray<{ readonly threadId: ThreadId; readonly parent: unknown }>
     >([]),
@@ -290,8 +304,8 @@ const boxProjects: ReadonlyArray<Project> = [
 ];
 
 const serveBox = (thread: BoxThread, managedPolicy?: ManagedPolicySummary) => {
-  const { tools, threads } = boxToolkitLayer(thread);
-  return servePeer(box, tools, Layer.empty, threads, managedPolicy);
+  const { tools, threads, worktrees } = boxToolkitLayer(thread);
+  return servePeer(box, tools, Layer.empty, threads, worktrees, managedPolicy);
 };
 
 const linksOffPolicy: ManagedPolicySummary = {
@@ -300,6 +314,9 @@ const linksOffPolicy: ManagedPolicySummary = {
   limits: { linkedEnvironments: false },
 };
 const linksOffMessage = managedPolicyDeniedMessage("Example Corp", "linked environments");
+
+/** A base only the laptop has: the box never received the commit. */
+const unpushedBase = "feature/only-on-the-laptop";
 
 const boxRunId = RunId.make("run:box");
 const boxLaterRunId = RunId.make("run:box-later");
@@ -314,10 +331,12 @@ const boxToolkitLayer = (thread: BoxThread) => {
     Effect.gen(function* () {
       if ((yield* Ref.get(thread.launched)) !== threadId) return null;
       const linkOrigin = yield* Ref.get(thread.linkOrigin);
+      const worktree = yield* Ref.get(thread.worktree);
       return {
         ...liveThreadShell(threadId, { runtimeMode: "full-access" }),
         projectId: boxProject,
         ...(linkOrigin === null ? {} : { linkOrigin }),
+        ...(worktree === null ? {} : { worktreePath: worktree.path, branch: worktree.branch }),
       };
     });
   const runOf = (status: OrchestrationV2Run["status"]) =>
@@ -733,6 +752,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
             Effect.andThen(Ref.set(thread.linkOrigin, input.linkOrigin ?? null)),
             Effect.andThen(Ref.set(thread.delegatedFrom, input.delegatedFrom ?? null)),
             Effect.andThen(Ref.set(thread.message, input.initialMessage?.text ?? null)),
+            Effect.andThen(Ref.set(thread.launchedIn, input.workspaceStrategy)),
             Effect.andThen(
               Ref.set(thread.launchedWith, {
                 modelSelection: input.modelSelection,
@@ -766,6 +786,43 @@ const boxToolkitLayer = (thread: BoxThread) => {
           ),
         ),
       ),
+    checkWorktreeBase: ({ projectId, workspaceStrategy: strategy }) =>
+      strategy.type !== "worktree"
+        ? Effect.void
+        : Ref.update(thread.baseChecks, (seen) => [...seen, strategy.baseRef]).pipe(
+            Effect.andThen(
+              strategy.baseRef === unpushedBase
+                ? Effect.fail(
+                    new ThreadLaunch.ThreadLaunchBaseRefError({
+                      projectId,
+                      projectTitle: "app",
+                      workspaceRoot: "/srv/app",
+                      baseRef: unpushedBase,
+                    }),
+                  )
+                : Effect.void,
+            ),
+          ),
+    isNonGitProject: () => Effect.succeed(false),
+  });
+  // Its project tracks origin, whose default branch is main.
+  const layerBoxGit = Layer.mock(GitVcsDriver.GitVcsDriver)({
+    resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+    resolveDefaultBranchName: () => Effect.succeed("main"),
+    resolveCommit: ({ revision }) =>
+      revision === "refs/remotes/origin/main"
+        ? Effect.succeed({ commitSha: "a".repeat(40) })
+        : Effect.die(`The box has no ${revision}`),
+  });
+  const layerBoxProjects = Layer.mock(ProjectService.ProjectService)({
+    getById: (id) =>
+      Effect.succeed(Option.fromNullishOr(boxProjects.find((project) => project.id === id))),
+    // More than a page, so finding the project with this repository pages.
+    listPage: ({ cursor, limit }) =>
+      Effect.succeed({
+        projects: boxProjects.slice(cursor, cursor + limit),
+        nextCursor: cursor + limit < boxProjects.length ? cursor + limit : null,
+      }),
   });
   const tools = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
@@ -814,18 +871,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
         Layer.mock(ThreadSearch.ThreadSearch)({}),
       ),
     ),
-    Layer.provide(
-      Layer.mock(ProjectService.ProjectService)({
-        getById: (id) =>
-          Effect.succeed(Option.fromNullishOr(boxProjects.find((project) => project.id === id))),
-        // More than a page, so finding the project with this repository pages.
-        listPage: ({ cursor, limit }) =>
-          Effect.succeed({
-            projects: boxProjects.slice(cursor, cursor + limit),
-            nextCursor: cursor + limit < boxProjects.length ? cursor + limit : null,
-          }),
-      }),
-    ),
+    Layer.provide(layerBoxProjects),
     Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
     Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
     Layer.provide(ServerSettings.layerTest()),
@@ -846,7 +892,11 @@ const boxToolkitLayer = (thread: BoxThread) => {
       };
     }),
   ).pipe(Layer.provide(layerBoxThreads));
-  return { tools, threads: layerRouteThreads };
+  return {
+    tools,
+    threads: layerRouteThreads,
+    worktrees: Layer.mergeAll(layerBoxProjects, layerBoxLaunches, layerBoxGit),
+  };
 };
 
 const mcpClient = McpSchema.McpServerClient.of({
@@ -1827,6 +1877,157 @@ it.effect("a task naming another driver there never runs its model on the parent
       expect((yield* Ref.get(thread.launchedWith))?.modelSelection.instanceId).toBe(
         boxClaude.instanceId,
       );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect.each([
+  ["that project's default branch, freshly fetched", undefined, "origin/main"],
+  ["the base the caller names", "release/1.2", "release/1.2"],
+] as const)(
+  "a worktree task there starts in its own checkout from %s, and names it once ready",
+  ([, baseRef, expectedBase]) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "auto");
+        yield* seedParent(a);
+
+        const result = yield* a.call("delegate_task", {
+          task: "Fix the flaky test on the box.",
+          target: { environmentId: box.environmentId },
+          isolation: "worktree",
+          ...(baseRef === undefined ? {} : { baseRef }),
+        });
+        expect(result.isError, JSON.stringify(result.content)).toBe(false);
+        expect(yield* Ref.get(thread.launchedIn)).toEqual({
+          type: "worktree",
+          baseRef: expectedBase,
+          startFromOrigin: true,
+        });
+        const { taskId } = result.structuredContent as { taskId: NodeId };
+        expect(result.structuredContent).not.toHaveProperty("worktree");
+
+        const worktree = { path: "/srv/app/.t3/worktrees/fix-flaky", branch: "t3code/fix-flaky" };
+        yield* Ref.set(thread.worktree, worktree);
+        const status = yield* a.call("task_status", { taskId });
+        expect(status.structuredContent).toMatchObject({ status: "running", worktree });
+
+        // The checkout its result was read in stays with the finished task.
+        yield* Ref.set(thread.reply, "Fixed on t3code/fix-flaky.");
+        yield* Ref.set(thread.status, "completed");
+        yield* Deferred.succeed(thread.finished, undefined);
+        yield* taskResult(a, taskId);
+        yield* Ref.set(thread.worktree, null);
+        const done = yield* a.call("task_status", { taskId });
+        expect(done.structuredContent).toMatchObject({ status: "completed", worktree });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect.each([
+  [
+    "a base only this checkout has",
+    { isolation: "worktree", baseRef: unpushedBase },
+    "push it, or omit baseRef",
+  ],
+  [
+    "a box on a version without worktree isolation",
+    { isolation: "worktree" },
+    "does not support worktree isolation",
+  ],
+  ["a base without a checkout of its own", { baseRef: "main" }, "so it needs isolation"],
+  // A worktree here starts from the parent's commit, so a base would be ignored.
+  [
+    "a base for a task here",
+    { isolation: "worktree", baseRef: "main", target: { projectId: laptopProject } },
+    "baseRef is for a task in another environment",
+  ],
+  // With the project named, nothing reaches the box before the base is asked for.
+  [
+    "a thread a link started, which may not use this environment's links",
+    { isolation: "worktree", target: { environmentId: box.environmentId, projectId: boxProject } },
+    "use this environment's links",
+  ],
+  [
+    "a worktree there over a read-only link",
+    { isolation: "worktree", target: { environmentId: box.environmentId, projectId: boxProject } },
+    "A read-only link cannot start work in a new checkout here.",
+  ],
+  [
+    "a worktree there while a policy turns linked environments off here",
+    { isolation: "worktree", target: { environmentId: box.environmentId, projectId: boxProject } },
+    "capability_denied",
+  ],
+] as const)("refuses %s before launching anything", ([name, request, refusal]) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+      yield* linkTo(
+        Context.get(linking, PeerLinks.PeerLinks),
+        b,
+        name === "a worktree there over a read-only link" ? "read-only" : "auto",
+      );
+      // Linked before the policy came, which keeps the link but refuses to use it.
+      const a = yield* makeLaptop(
+        database,
+        offers,
+        name === "a worktree there while a policy turns linked environments off here"
+          ? yield* layerLinkingEnvironment(
+              laptop,
+              Layer.succeed(
+                ServerSecretStore.ServerSecretStore,
+                Context.get(linking, ServerSecretStore.ServerSecretStore),
+              ),
+              Layer.succeed(SqlClient.SqlClient, Context.get(linking, SqlClient.SqlClient)),
+              ServerSettings.layerTest({}, linksOffPolicy),
+            ).pipe(Layer.build)
+          : linking,
+      );
+      // Linked before the box could resolve a worktree base, as an older box still answers.
+      if (name === "a box on a version without worktree isolation") {
+        yield* Ref.set(
+          b.descriptor,
+          descriptorOf("environment-box", "Box", { linkParentDone: true }),
+        );
+      }
+      const gatedHere =
+        name === "a thread a link started, which may not use this environment's links" ||
+        name === "a worktree there while a policy turns linked environments off here";
+      yield* seedParent(
+        a,
+        modelSelection,
+        name === "a thread a link started, which may not use this environment's links"
+          ? { sessionId: "session:fenced-link", label: "Fenced link" }
+          : undefined,
+      );
+      const sentBefore = (yield* Ref.get(b.bearers)).length;
+
+      const result = yield* a.call("delegate_task", {
+        task: "Fix the flaky test on the box.",
+        target: { environmentId: box.environmentId },
+        ...request,
+      });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(refusal);
+      expect(yield* Ref.get(thread.launched)).toBeNull();
+      if (gatedHere) {
+        expect((yield* Ref.get(b.bearers)).length).toBe(sentBefore);
+        expect(yield* Ref.get(thread.baseChecks)).toEqual([]);
+      }
+      expect((yield* a.orchestrator.getThreadProjection(parentThreadId)).subagents).toHaveLength(0);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -3507,6 +3708,144 @@ it.effect("the parent-done route refuses every link while a policy turns links o
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect(
+  "the worktree-base route takes only a link that may start work there, and renews only it",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const links = Context.get(
+          yield* layerLinkingEnvironment(laptop).pipe(Layer.build),
+          PeerLinks.PeerLinks,
+        );
+        yield* linkTo(links, b, "full-access");
+        const linked = (yield* links.resolve(box.environmentId)).token;
+        const ask = (
+          bearer: string,
+          headers: Record<string, string> = {},
+          baseRef: string = "release/1.2",
+        ) =>
+          HttpClient.execute(
+            HttpClientRequest.post(`${b.url}/api/peer-link/worktree-base`).pipe(
+              HttpClientRequest.setHeaders({ authorization: `Bearer ${bearer}`, ...headers }),
+              HttpClientRequest.setBody(
+                HttpBody.text(
+                  JSON.stringify({ projectId: boxProject, baseRef }),
+                  "application/json",
+                ),
+              ),
+            ),
+          ).pipe(
+            Effect.flatMap((response) =>
+              response.text.pipe(Effect.map((body) => ({ status: response.status, body }))),
+            ),
+            Effect.provide(FetchHttpClient.layer),
+          );
+        const readOnly = yield* b.auth.issueMcpClientSession({
+          label: "T3 Code · Laptop",
+          access: "read-only",
+          peerLink: true,
+          peerEnvironmentId: laptop.environmentId,
+          client: { deviceType: "bot" },
+        });
+        const linkedId = (yield* b.linkedSessions).find(
+          (session) => session.sessionId !== readOnly.sessionId,
+        )!.sessionId;
+        const expiries = b.auth
+          .listSessions()
+          .pipe(
+            Effect.map((sessions) =>
+              Object.fromEntries(
+                sessions.map((session) => [
+                  session.sessionId,
+                  DateTime.toEpochMillis(session.expiresAt),
+                ]),
+              ),
+            ),
+          );
+        // Renewing needs a day's step, so each refusal below would show if it renewed.
+        yield* TestClock.adjust(Duration.days(2));
+        const before = yield* expiries;
+
+        expect((yield* ask(linked, { origin: "https://example.com" })).status).toBe(403);
+        const owner = yield* b.auth.issueSession({ scopes: AuthStandardClientScopes });
+        expect((yield* ask(owner.token)).status).toBe(401);
+        const agent = yield* b.auth.issueMcpClientSession({
+          label: "Outside agent",
+          access: "full-access",
+          peerLink: false,
+          client: { deviceType: "bot" },
+        });
+        expect((yield* ask(agent.token)).status).toBe(401);
+        // Resolving a base fetches it, which a read-only link may not make the box do.
+        expect((yield* ask(readOnly.token)).status).toBe(403);
+        const refused = yield* expiries;
+        for (const id of [linkedId, readOnly.sessionId]) {
+          expect(refused[id], id).toBe(before[id]);
+        }
+        expect(yield* Ref.get(thread.baseChecks)).toEqual([]);
+
+        expect(JSON.parse((yield* ask(linked)).body)).toEqual({
+          outcome: "resolved",
+          baseRef: "release/1.2",
+          startFromOrigin: true,
+        });
+        expect((yield* expiries)[linkedId]).toBe(
+          before[linkedId]! + Duration.toMillis(Duration.days(2)),
+        );
+        // The box's folders stay on the box.
+        const missing = yield* ask(linked, {}, unpushedBase);
+        expect(JSON.parse(missing.body)).toMatchObject({ outcome: "base_not_found" });
+        expect(missing.body).not.toContain("/srv/app");
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("the worktree-base route refuses every link while a policy turns links off there", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread, linksOffPolicy);
+      const link = yield* b.auth.issueMcpClientSession({
+        label: "T3 Code · Laptop",
+        access: "full-access",
+        peerLink: true,
+        peerEnvironmentId: laptop.environmentId,
+        client: { deviceType: "bot" },
+      });
+      const expiry = b.auth
+        .listSessions()
+        .pipe(
+          Effect.map((sessions) =>
+            DateTime.toEpochMillis(
+              sessions.find((session) => session.sessionId === link.sessionId)!.expiresAt,
+            ),
+          ),
+        );
+      // Renewing needs a day's step, so the refusal would show if it renewed.
+      yield* TestClock.adjust(Duration.days(2));
+      const before = yield* expiry;
+
+      const response = yield* HttpClient.execute(
+        HttpClientRequest.post(`${b.url}/api/peer-link/worktree-base`).pipe(
+          HttpClientRequest.setHeaders({ authorization: `Bearer ${link.token}` }),
+          HttpClientRequest.setBody(
+            HttpBody.text(
+              JSON.stringify({ projectId: boxProject, baseRef: "release/1.2" }),
+              "application/json",
+            ),
+          ),
+        ),
+      ).pipe(Effect.provide(FetchHttpClient.layer));
+      expect(response.status).toBe(403);
+      expect(yield* response.text).toContain(linksOffMessage);
+      expect(yield* expiry).toBe(before);
+      expect(yield* Ref.get(thread.baseChecks)).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("an expired link holds the parent's end until it is linked again", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -4430,4 +4769,3 @@ it.effect("t3_fleet reads every child of the parent, here and there, in one call
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
-
