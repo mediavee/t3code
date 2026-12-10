@@ -16,6 +16,8 @@ import {
   type PeerLinkParentDoneResult,
   type PeerLinkSummary,
   PeerLinkError,
+  type PeerLinkWorktreeBaseRequest,
+  type PeerLinkWorktreeBaseResult,
 } from "@t3tools/contracts/peerLink";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Arr from "effect/Array";
@@ -71,6 +73,8 @@ const LIST_PROBE_TIMEOUT = Duration.seconds(3);
  * It must still outlast a network drop of up to 0.4 s, or a live peer lists as unreachable.
  */
 const LIST_PROBE_RETRY_DELAY = Duration.millis(500);
+/** A worktree base there may be fetched from its remote first. */
+const WORKTREE_BASE_TIMEOUT = Duration.seconds(60);
 
 /** Node's TLS verification code in a failed request's cause chain, if any. */
 const certificateErrorCode = (error: unknown) => {
@@ -155,6 +159,17 @@ export class PeerLinks extends Context.Service<
       environmentId: EnvironmentId,
       request: PeerLinkParentDoneRequest,
     ) => Effect.Effect<PeerLinkParentDoneResult["outcome"] | "refused", PeerLinkError>;
+    /**
+     * The base a delegated task's worktree in a project there starts from, checked there.
+     * `refused`: that environment does not let this link start work in a new checkout there.
+     */
+    readonly worktreeBase: (
+      environmentId: EnvironmentId,
+      request: PeerLinkWorktreeBaseRequest,
+    ) => Effect.Effect<
+      PeerLinkWorktreeBaseResult | { readonly outcome: "refused"; readonly message: string },
+      PeerLinkError
+    >;
   }
 >()("t3/peer/PeerLinks") {}
 
@@ -1050,6 +1065,46 @@ const make = Effect.gen(function* () {
       );
   });
 
+  const worktreeBase: PeerLinks["Service"]["worktreeBase"] = Effect.fn("PeerLinks.worktreeBase")(
+    function* (environmentId, request) {
+      const peer = yield* resolve(environmentId);
+      const { label } = peer.link;
+      if (peer.capabilities.linkWorktreeBase !== true) {
+        return yield* new PeerLinkError({
+          reason: "incompatible",
+          message: `${label} runs a T3 Code version that does not support worktree isolation for a delegated task. Update it, or omit isolation to run in that project's checkout.`,
+        });
+      }
+      const client = yield* clientFor(peer.url);
+      return yield* client.peerLink
+        .worktreeBase({ headers: { authorization: `Bearer ${peer.token}` }, payload: request })
+        .pipe(
+          Effect.timeout(WORKTREE_BASE_TIMEOUT),
+          Effect.catchTags({
+            EnvironmentHttpForbiddenError: (error) =>
+              Effect.succeed({
+                outcome: "refused" as const,
+                message: `${label}: ${error.message}`,
+              }),
+            EnvironmentHttpUnauthorizedError: () =>
+              Effect.fail(
+                new PeerLinkError({
+                  reason: "expired",
+                  message: `${label} no longer accepts this link's session for this. Link it again with a new pairing code from ${label}.`,
+                }),
+              ),
+          }),
+          Effect.catchIf(
+            (error) => !isPeerLinkError(error),
+            () =>
+              Effect.fail(
+                new PeerLinkError({ reason: "unreachable", message: `${label} did not answer.` }),
+              ),
+          ),
+        );
+    },
+  );
+
   return PeerLinks.of({
     disabled,
     link,
@@ -1062,6 +1117,7 @@ const make = Effect.gen(function* () {
     recordOutcome,
     recordExpiry,
     tellParentDone,
+    worktreeBase,
   });
 });
 

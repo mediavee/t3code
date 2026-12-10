@@ -81,6 +81,7 @@ const layerFixedPeerLink = (
       tellParentDone: () => Effect.die("unused"),
       recordOutcome: () => Effect.void,
       recordExpiry: () => Effect.void,
+      worktreeBase: () => Effect.die("unused"),
       ...overrides,
     }),
   );

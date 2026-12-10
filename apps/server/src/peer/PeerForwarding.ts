@@ -9,7 +9,11 @@ import {
   OrchestratorMcpThreadWaitResult,
   type OrchestratorMcpEnvironmentLinksResult,
 } from "@t3tools/contracts/orchestratorMcp";
-import type { PeerLinkError } from "@t3tools/contracts/peerLink";
+import type {
+  PeerLinkError,
+  PeerLinkWorktreeBaseRequest,
+  PeerLinkWorktreeBaseResult,
+} from "@t3tools/contracts/peerLink";
 import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -76,6 +80,18 @@ export class PeerForwarding extends Context.Service<
       input: OrchestratorMcpThreadWaitInput,
       questionCursor?: string,
     ) => Effect.Effect<OrchestratorMcpThreadWaitResult, OrchestratorMcpFailure>;
+    /**
+     * The base a delegated task's new worktree in a project there starts from, resolved and
+     * checked there. Starts work, so it holds to the same gates as a launch there.
+     */
+    readonly worktreeBase: (
+      scope: Scope,
+      environmentId: EnvironmentId,
+      request: PeerLinkWorktreeBaseRequest,
+    ) => Effect.Effect<
+      PeerLinkWorktreeBaseResult | { readonly outcome: "refused"; readonly message: string },
+      OrchestratorMcpFailure
+    >;
     /** The environments this one links to, as an agent sees them. */
     readonly links: (
       scope: Scope,
@@ -353,8 +369,25 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const worktreeBase: PeerForwarding["Service"]["worktreeBase"] = Effect.fn(
+    "PeerForwarding.worktreeBase",
+  )(function* (scope, environmentId, request) {
+    yield* requireEnabled;
+    yield* forwardingCaller(scope);
+    return yield* links.worktreeBase(environmentId, request).pipe(
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({
+            code: error.reason === "incompatible" ? "invalid_request" : "orchestration_error",
+            message: error.message,
+          }),
+      ),
+    );
+  });
+
   return PeerForwarding.of({
     call,
+    worktreeBase,
     readThread,
     interruptThread,
     waitForThread,
