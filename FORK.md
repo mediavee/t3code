@@ -36,7 +36,7 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
      (`T3_UPSTREAM_REF=<T> T3_UPDATE_UPSTREAM_MIGRATIONS=1 vp test run apps/server/src/persistence/upstreamMigrations.test.ts`)
      and `agentContextBudget.json` (the repo's tool; label `agent-context-increase` when it grows); then runs
      the i18n check and the checks with `T3_UPSTREAM_REF=<T>` so the manifest is compared with the tag;
-   - runs the full checks in a clean environment (`env -i`, Node 26.13.1 under
+   - runs the full checks in a clean environment (`env -i`, the Node `package.json` `engines.node` pins, under
      `/home/agent/t3-fork-builds/toolchain`, non-hidden `TMPDIR`); a failure that also fails on `<T>` itself
      is upstream's and does not block;
    - migrates a copy of dev2's database (`sqlite3 -readonly … ".backup"` to a non-tmpfs directory) with the
