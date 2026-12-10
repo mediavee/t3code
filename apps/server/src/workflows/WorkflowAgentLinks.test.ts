@@ -38,6 +38,8 @@ const peerLinksLayer = (disabled?: string) =>
       resolve: unexpectedPeerLink("resolve"),
       recordOutcome: unexpectedPeerLink("recordOutcome"),
       recordExpiry: unexpectedPeerLink("recordExpiry"),
+      tellParentDone: unexpectedPeerLink("tellParentDone"),
+      worktreeBase: unexpectedPeerLink("worktreeBase"),
     }),
   );
 
