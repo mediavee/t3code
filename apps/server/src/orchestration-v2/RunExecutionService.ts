@@ -34,6 +34,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -403,6 +404,12 @@ export function makeProviderEventRoutingState(input: {
     rootProviderTurnId: input.providerTurnId,
   };
 }
+
+// With no root turn seen yet, an unanswered request may still have started one,
+// so continuing the run could start it twice.
+const wrapsUnansweredCodexRequest = (error: unknown): boolean =>
+  Predicate.isTagged(error, "CodexAppServerUnresponsiveError") ||
+  (Predicate.hasProperty(error, "cause") && wrapsUnansweredCodexRequest(error.cause));
 
 export function routeProviderEvent(
   event: ProviderAdapter.ProviderAdapterV2Event,
@@ -2235,7 +2242,14 @@ export const layer: Layer.Layer<
                             knownProviderFailureMessage(squashed) ??
                             userFacingDatabaseErrorMessage(squashed),
                           class: "unknown",
-                          retryable: runtimeLost ? true : null,
+                          retryable:
+                            runtimeLost &&
+                            !(
+                              routing.rootProviderTurnId === null &&
+                              wrapsUnansweredCodexRequest(squashed)
+                            )
+                              ? true
+                              : null,
                         }),
                         latestItemOrdinal + 1,
                       ),

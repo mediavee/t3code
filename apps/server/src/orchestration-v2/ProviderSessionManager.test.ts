@@ -3408,9 +3408,13 @@ it.effect.each(["a runtime whose tasks can outlive it", "server shutdown"] as co
 );
 
 // regression: #40147 a provider process exit lost settled runs' background work with no note or wake
-it.effect.each(["stream failure", "detach"] as const)(
+it.effect.each([
+  "stream failure",
+  "detach",
+  "stream failure with the command's item open",
+] as const)(
   "ProviderSessionManagerV2 notes and wakes the run whose background work a %s cancels",
-  (release) =>
+  (scenario) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const effect = Effect.gen(function* () {
@@ -3454,19 +3458,51 @@ it.effect.each(["stream failure", "detach"] as const)(
             },
           ],
         });
+        const release = scenario === "detach" ? "detach" : "stream failure";
+        // The roster and the command's own item name one command; the note lists it once.
+        const commandItem = {
+          ...seededToolCalls.cutOff,
+          id: idAllocator.derive.turnItemFromProviderItem({
+            driver: CODEX_DRIVER,
+            nativeItemId: "dev-server",
+          }),
+          nodeId: null,
+          nativeItemRef: { driver: CODEX_DRIVER, nativeId: "dev-server", strength: "strong" },
+          ordinal: 2,
+          type: "command_execution",
+          input: "python3 -m http.server",
+        } satisfies OrchestrationV2TurnItem;
+        if (scenario === "stream failure with the command's item open") {
+          yield* eventSink.write({
+            events: [
+              {
+                id: yield* idAllocator.allocate.event({ threadId }),
+                type: "turn-item.updated",
+                threadId,
+                driver: CODEX_DRIVER,
+                occurredAt: now,
+                payload: commandItem,
+              },
+            ],
+          });
+        }
         const afterSequence = yield* eventSink.latestSequence({ threadId });
-        const expectedWork: ReadonlyArray<OrchestrationV2RestartCancelledBackgroundWork> = [
-          {
-            kind: "shell",
-            label: "python3 -m http.server (id dev-server)",
-            id: "dev-server",
-          },
-          {
-            kind: "task",
-            label: "mcp__t3-code__t3_worktree_handoff",
-            id: seededToolCalls.cutOff.id,
-          },
-        ];
+        const cutOffWork = {
+          kind: "task",
+          label: "mcp__t3-code__t3_worktree_handoff",
+          id: seededToolCalls.cutOff.id,
+        } as const;
+        const expectedWork: ReadonlyArray<OrchestrationV2RestartCancelledBackgroundWork> =
+          scenario === "stream failure with the command's item open"
+            ? [cutOffWork, { kind: "shell", label: "python3 -m http.server", id: commandItem.id }]
+            : [
+                {
+                  kind: "shell",
+                  label: "python3 -m http.server (id dev-server)",
+                  id: "dev-server",
+                },
+                cutOffWork,
+              ];
         const continuation = outbox.get(`effect:restart-continuation:${runId}`);
         if (release === "detach") {
           yield* manager.detach({ providerSessionId, threadId, detail: "Workspace changed." });
@@ -3474,11 +3510,7 @@ it.effect.each(["stream failure", "detach"] as const)(
         } else {
           yield* Queue.end((yield* Ref.get(state)).eventQueues.get(String(providerSessionId))!);
           yield* eventSink.stream({ threadId, afterSequence }).pipe(
-            Stream.filter(
-              ({ event }) =>
-                event.type === "run.background-work-cancelled" &&
-                event.payload.restartCancelledBackgroundWork.length === expectedWork.length,
-            ),
+            Stream.filter(({ event }) => event.type === "run.background-work-cancelled"),
             Stream.take(1),
             Stream.runDrain,
           );
