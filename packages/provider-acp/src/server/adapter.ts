@@ -320,6 +320,8 @@ export type AcpAdapterNativeLogging = Pick<
 export interface AcpAdapterUserInputRequest {
   readonly nativeItemId: string;
   readonly nativeRequestId: string;
+  /** The ACP session that asks; omitted means the root session. */
+  readonly nativeSessionId?: string;
   readonly questions: ReadonlyArray<OrchestrationV2UserInputQuestion>;
 }
 
@@ -2689,6 +2691,7 @@ type AcpCarryoverSubagents = {
 
 type PendingRuntimeRequest = {
   readonly generation: number;
+  readonly nativeSessionId: string | undefined;
   readonly nativeResponseAcknowledgement: Deferred.Deferred<void, EffectAcpErrors.AcpError>;
   readonly transportRequestId: string;
   readonly requestId: RuntimeRequestId;
@@ -3890,7 +3893,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           // Only a session no run reads stores the roster itself.
           const sessionScoped = turn === null && !rosterHeldThreadIds.has(providerThread.id);
           if (roster === "") rosterHeldThreadIds.delete(providerThread.id);
-          if (sessionScoped && providerThread.status === "active") {
+          if (turn === null && providerThread.status === "active") {
             // The settled turn's snapshot is still cached as active; no turn runs now.
             const idle = { ...providerThread, status: "idle" as const };
             yield* Ref.update(providerThreadByNativeSessionId, (current) =>
@@ -9232,6 +9235,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             updated.set(String(requestId), {
               type: "approval",
               generation,
+              nativeSessionId: params.sessionId,
               nativeResponseAcknowledgement,
               requestId,
               transportRequestId,
@@ -9359,6 +9363,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             updated.set(String(requestId), {
               type: "user_input",
               generation,
+              nativeSessionId: request.nativeSessionId,
               nativeResponseAcknowledgement,
               requestId,
               transportRequestId,
@@ -10540,6 +10545,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     return {
                       nativeItemId: nativeRequestId,
                       nativeRequestId,
+                      ...("sessionId" in params && typeof params.sessionId === "string"
+                        ? { nativeSessionId: params.sessionId }
+                        : {}),
                       questions: form.questions,
                     };
                   }),
@@ -11861,11 +11869,23 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               (followsAgentWorkState &&
                 rootSessionId !== null &&
                 hasWorkingDescendant(rootSessionId)));
+          const subagentsRequiringCarryover = [...context.subagents.values()].filter(
+            acpSubagentHasPendingBackgroundWork,
+          );
+          const carriesSubagents = subagentsRequiringCarryover.length > 0 && !directStopQuarantine;
+          const carriedSessionIds = new Set(
+            carriesSubagents
+              ? subagentsRequiringCarryover.map((subagent) => subagent.childSessionId)
+              : [],
+          );
           // An agent that ends its turn has given up on its open questions; kept, they would
-          // decline every later steer in this session.
+          // decline every later steer in this session. A subagent it carries over still asks.
           if (!childTurnsContinue) {
             yield* cancelRuntimeRequests(
-              (request) => request.runtimeRequest.providerTurnId === context.providerTurnId,
+              (request) =>
+                request.runtimeRequest.providerTurnId === context.providerTurnId &&
+                (request.nativeSessionId === undefined ||
+                  !carriedSessionIds.has(request.nativeSessionId)),
             );
           }
           yield* emitProviderEvent(
@@ -11902,10 +11922,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   threadDisposition,
                 },
           );
-          const subagentsRequiringCarryover = [...context.subagents.values()].filter(
-            acpSubagentHasPendingBackgroundWork,
-          );
-          if (subagentsRequiringCarryover.length > 0 && !directStopQuarantine) {
+          if (carriesSubagents) {
             const sessionId = yield* Ref.get(activeSessionId);
             if (sessionId !== null) {
               yield* Ref.set(carryoverSubagents, {

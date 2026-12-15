@@ -5780,6 +5780,79 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("a terminal exit after a completed turn keeps its thread idle", () =>
+    Effect.gen(function* () {
+      const roster = yield* openTerminalRosterHarness();
+      const turn = yield* roster.acp.thread.startTurn("start the server");
+      const terminal = yield* turn.awaitTerminal();
+      assert.equal(terminal.status, "completed");
+      const leftRunning = roster.rostersThrough(terminal).at(-1)
+        ?.providerThread.pendingBackgroundTasks;
+      assert.lengthOf(leftRunning ?? [], 1);
+
+      yield* roster.stopCommand("prompt");
+      const exited = yield* roster.nextRoster((tasks) => tasks.length === 0);
+      // The turn's run still reads this exit and writes the thread with it.
+      assert.isUndefined(exited.sessionScoped);
+      assert.equal(exited.providerThread.status, "idle");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("a completed root turn keeps the open request of a subagent it carries over", () =>
+    Effect.gen(function* () {
+      const childSessionId = "carryover-child-session";
+      const asked = yield* Deferred.make<void>();
+      const answered = yield* Deferred.make<void>();
+      const acp = yield* openAcpHarness({
+        runtimeMode: "approval-required",
+        continuation: true,
+        flavor: {
+          enablePostSettleContinuation: true,
+          extractSubagentUpdate: makeBgSubagentExtractor(() => "spawn", childSessionId),
+        },
+        runtime: {
+          // The root starts a background subagent that asks, then ends its own turn.
+          onPrompt: Effect.fn("carryoverRequest.onPrompt")(function* (_p, _o, ctrl) {
+            yield* ctrl.emitSessionUpdate(
+              u.tc("tool-call-generic-1", "spawn_subagent", "other", "completed", {
+                rawInput: { prompt: "background subagent" },
+              }),
+            );
+            yield* ctrl
+              .requestPermission({
+                sessionId: childSessionId,
+                toolCall: { toolCallId: "child-tool-call" },
+                options: [{ optionId: "allow-once", name: "Allow once", kind: "allow_once" }],
+              })
+              .pipe(
+                Effect.exit,
+                Effect.andThen(Deferred.succeed(answered, undefined)),
+                Effect.forkDetach,
+              );
+            yield* Deferred.await(asked);
+            return END_TURN;
+          }),
+        },
+      });
+      const t1 = yield* acp.thread.startTurn("go");
+      yield* acp.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "approval_request",
+      );
+      yield* Deferred.succeed(asked, undefined);
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("1 second");
+      assert.equal((yield* t1.awaitTerminal()).status, "completed");
+      assert.isTrue(acp.eventsOf("subagent.updated").some((e) => e.subagent.status === "running"));
+      assert.isFalse(
+        acp
+          .eventsOf("runtime_request.updated")
+          .some((e) => e.runtimeRequest.status === "cancelled"),
+      );
+      assert.isFalse(yield* Deferred.isDone(answered));
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("a replacement session clears the commands its provider thread listed", () =>
     Effect.gen(function* () {
       const roster = yield* openTerminalRosterHarness();
