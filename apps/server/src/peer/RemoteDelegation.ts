@@ -42,6 +42,7 @@ import * as Stream from "effect/Stream";
 import * as Tool from "effect/ai/Tool";
 import {
   delegatedTaskReportRuns,
+  SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
   withExecutedModelNote,
 } from "@t3tools/provider-core/server/subagentProjection";
@@ -314,7 +315,7 @@ const make = Effect.gen(function* () {
       {
         messageRunIds: resultRunIds,
         turnItemRunIds: resultRunIds,
-        turnItemTypes: ["assistant_message", "error", "system_notice"],
+        turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
         providerTurnAttemptIds: resultRuns.flatMap((candidate) =>
           candidate.activeAttemptId === null ? [] : [candidate.activeAttemptId],
         ),
