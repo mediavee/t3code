@@ -51,6 +51,18 @@ export function cliReleaseDownloadBaseUrl(
   return `${(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v${version}`;
 }
 
+/**
+ * Why a mediavee/t3code build must not install a release from `releaseBaseUrl`: with none set
+ * (no release base URL, no mirror), the default is upstream's, which would replace the fork.
+ */
+export function forkUpstreamUpdateRefusal(
+  currentVersion: string,
+  releaseBaseUrl: string | undefined,
+): string | undefined {
+  if (!currentVersion.includes("-mediavee.") || releaseBaseUrl?.trim()) return undefined;
+  return `t3@${currentVersion} is a mediavee/t3code fork build; installing a release from ${CLI_RELEASE_REPOSITORY} would replace the fork with upstream. Set ${CLI_RELEASE_BASE_URL_ENV} to the fork's release downloads.`;
+}
+
 /** `segments` added to `baseUrl`'s path, keeping its query, such as a signed mirror URL's token. */
 export function releaseAssetUrl(baseUrl: string, ...segments: ReadonlyArray<string>): string {
   const url = new URL(baseUrl);
