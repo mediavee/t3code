@@ -6691,6 +6691,180 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.live("a terminal exit after a completed turn keeps its thread idle", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeTerminalRosterHarness("completed");
+      const { runtime, providerThread, kill, nextRoster } = harness;
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId: harness.threadId,
+          providerThread,
+          instanceId: harness.instanceId,
+          runtimePolicy: harness.runtimePolicy,
+          now: yield* DateTime.now,
+        }),
+      );
+      const ended = Array.from(
+        yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.runCollect,
+        ),
+      );
+      const terminal = ended.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" ? terminal.status : null, "completed");
+      const listed = ended.findLast(
+        (event) =>
+          event.type === "provider_thread.updated" && event.providerThread.id === providerThread.id,
+      );
+      if (listed?.type !== "provider_thread.updated")
+        return yield* Effect.die("Expected the settled thread with its command");
+      const leftRunning = listed.providerThread.pendingBackgroundTasks ?? [];
+      assert.lengthOf(leftRunning, 1);
+
+      yield* kill(leftRunning[0]!.taskId);
+      const exited = yield* nextRoster((tasks) => tasks.length === 0);
+      // The turn's run still reads this exit and writes the thread with it.
+      assert.isUndefined(exited.sessionScoped);
+      assert.equal(exited.providerThread.status, "idle");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.live("a completed root turn keeps the open request of a subagent it carries over", () =>
+    Effect.gen(function* () {
+      type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+      let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
+      let requestPermission: Parameters<RuntimeService["handleRequestPermission"]>[0] | undefined;
+      const childSessionId = "carryover-child-session";
+      const asked = yield* Deferred.make<void>();
+      const answer = yield* Deferred.make<unknown>();
+      const instanceId = ProviderInstanceId.make("acp-test-carryover-request");
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        continuationRequests: { offer: () => Effect.void },
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          enablePostSettleContinuation: true,
+          extractSubagentUpdate: (toolCall) =>
+            toolCall.toolCallId !== "spawn-child"
+              ? undefined
+              : {
+                  nativeTaskId: "task-child",
+                  prompt: "background subagent",
+                  title: "background subagent",
+                  model: null,
+                  status: "running",
+                  childSessionId,
+                  result: null,
+                },
+          makeRuntime: makeMockRuntime({
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            mockAgentPath: yield* bundledMockAgentPath,
+            wrapRuntime: (runtime) => ({
+              ...runtime,
+              handleSessionUpdate: (handler) =>
+                Effect.sync(() => {
+                  sessionUpdate = handler;
+                }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+              handleRequestPermission: (handler) =>
+                Effect.sync(() => {
+                  requestPermission = handler;
+                }).pipe(Effect.andThen(runtime.handleRequestPermission(handler))),
+              // The root starts a background subagent that asks, then ends its own turn.
+              prompt: () =>
+                Effect.gen(function* () {
+                  yield* sessionUpdate!({
+                    sessionId: "mock-session-1",
+                    update: {
+                      sessionUpdate: "tool_call",
+                      toolCallId: "spawn-child",
+                      title: "spawn_subagent",
+                      kind: "other",
+                      status: "completed",
+                      rawInput: { prompt: "background subagent" },
+                    },
+                  });
+                  yield* requestPermission!(
+                    {
+                      sessionId: childSessionId,
+                      toolCall: { toolCallId: "child-tool-call" },
+                      options: [{ optionId: "allow-once", name: "Allow once", kind: "allow_once" }],
+                    },
+                    { requestId: "child-permission", method: "session/request_permission" },
+                  ).pipe(
+                    Effect.exit,
+                    Effect.flatMap((exit) => Deferred.succeed(answer, exit)),
+                    Effect.forkDetach,
+                  );
+                  yield* Deferred.await(asked);
+                  return { stopReason: "end_turn" } as const;
+                }),
+            }),
+          }),
+        },
+      });
+      const threadId = ThreadId.make("thread-acp-carryover-request");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-carryover-request"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const settled = yield* runtime.events.pipe(
+        Stream.tap((event) =>
+          Effect.sync(() => seen.push(event)).pipe(
+            Effect.andThen(
+              event.type === "turn_item.updated" && event.turnItem.type === "approval_request"
+                ? Deferred.succeed(asked, undefined)
+                : Effect.void,
+            ),
+          ),
+        ),
+        Stream.takeUntil((event) => event.type === "turn.terminal"),
+        Stream.runDrain,
+        Effect.forkChild,
+      );
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          instanceId,
+          runtimePolicy,
+          now: yield* DateTime.now,
+        }),
+      );
+      yield* Fiber.join(settled);
+
+      const terminal = seen.at(-1);
+      assert.equal(terminal?.type === "turn.terminal" ? terminal.status : null, "completed");
+      assert.isTrue(
+        seen.some(
+          (event) => event.type === "subagent.updated" && event.subagent.status === "running",
+        ),
+      );
+      assert.isFalse(
+        seen.some(
+          (event) =>
+            event.type === "runtime_request.updated" && event.runtimeRequest.status === "cancelled",
+        ),
+      );
+      assert.isFalse(yield* Deferred.isDone(answer));
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.live("a replacement session clears the commands its provider thread listed", () =>
     Effect.gen(function* () {
       const harness = yield* makeTerminalRosterHarness("replacement");
