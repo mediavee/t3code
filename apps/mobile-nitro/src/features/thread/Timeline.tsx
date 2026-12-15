@@ -23,6 +23,7 @@ import {
   threadReadTarget,
   toolCallLines,
   turnItemDetailRevision,
+  turnItemDetailsRemovedNote,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
 import {
@@ -1226,6 +1227,7 @@ function WorkRowDetail(props: {
   const fetched = props.fetched ?? AsyncResult.initial();
   const fetchedItem =
     AsyncResult.isSuccess(fetched) && fetched.value !== null ? (fetched.value.item ?? null) : null;
+  const removedNote = turnItemDetailsRemovedNote(row.projectedItem.item, m);
   const reasoning = row.projectedItem.item.type === "reasoning" ? row.projectedItem.item : null;
   if (reasoning) {
     const fetchedReasoning = fetchedItem?.type === "reasoning" ? fetchedItem : null;
@@ -1240,6 +1242,7 @@ function WorkRowDetail(props: {
             : m(msg("Loading output…"));
     return (
       <View layout={{ paddingLeft: 28, paddingTop: 4, paddingBottom: 4, gap: 6 }}>
+        {removedNote ? <DetailText text={removedNote} /> : null}
         {text ? <MessageMarkdown threadRef={threadRef} text={text} /> : null}
         {status ? <DetailText text={status} /> : null}
       </View>
@@ -1293,6 +1296,7 @@ function WorkRowDetail(props: {
     : [];
   return (
     <View layout={{ paddingLeft: 28, paddingTop: 2, paddingBottom: 4, gap: 6 }}>
+      {removedNote ? <DetailText text={removedNote} /> : null}
       {lines.map((line) => (
         <DetailText key={line} text={line} tone="foreground" />
       ))}
