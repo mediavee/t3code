@@ -2917,6 +2917,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         );
         // A failed open is discarded, so the next turn spawns the updated binary.
         if (adapterOptions.compatibility !== undefined) yield* ensureInitialized;
+        const rootProviderThreads = new Map<string, OrchestrationV2ProviderThread>();
+        const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterEvent) =>
+          Queue.offer(events, event).pipe(Effect.asVoid);
+        // Commands a settled turn left running are the thread's background work. One that ended
+        // with a wake owed stays listed until a turn starts, so what it holds is not settled first.
+        const wakeOwedCommandsByNativeThread = new Map<string, Map<string, string>>();
         // Failing the event stream makes the session manager release this app-server.
         // Queue.fail lets readers take items already buffered before they see the failure.
         // Buffered events drain before the session manager drops this runtime; refuse work meanwhile.
@@ -3293,7 +3299,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         // Serialize native completion and interrupt timeout so only one publishes terminal events.
         const turnTerminalizationPermit = yield* Semaphore.make(1);
         const goalsByNativeThread = new Map<string, OrchestrationV2ProviderGoal | null>();
-        const rootProviderThreads = new Map<string, OrchestrationV2ProviderThread>();
         yield* Scope.addFinalizer(
           scope,
           Effect.sync(() => {
@@ -3391,9 +3396,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           (continuedRuns.get(context.providerTurnId) ?? [context]).some((ancestor) =>
             isDescendantCodexTurn(candidate, ancestor),
           );
-
-        const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterEvent) =>
-          Queue.offer(events, event).pipe(Effect.asVoid);
 
         // Every Codex thread shares this session, so a phase names the one thread it describes.
         // Once a turn opens Codex may answer without its servers, so only a thread still
@@ -3583,9 +3585,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           yield* emitGoalUpdate(nativeThreadId);
         });
 
-        // Commands a settled turn left running are the thread's background work. One that ended
-        // with a wake owed stays listed until a turn starts, so what it holds is not settled first.
-        const wakeOwedCommandsByNativeThread = new Map<string, Map<string, string>>();
         const syncRetainedCommandRoster = Effect.fnUntraced(function* (
           nativeThreadId: string,
           // Settled turns' events reach the run, which reads on while background work remains.
