@@ -46,6 +46,48 @@ it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
 );
 
 it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+  "leaves out the server's port and AppImage runtime variables",
+  () =>
+    withRunner((runner, dir) =>
+      Effect.gen(function* () {
+        vi.stubEnv("PORT", "3773");
+        vi.stubEnv("APPDIR", "/tmp/.mount_t3code");
+        vi.stubEnv("APPIMAGE", "/opt/T3Code.AppImage");
+        vi.stubEnv("PATH", "/tmp/.mount_t3code/usr/bin:/usr/bin:/bin");
+        const ran = yield* runner.run({
+          command: 'echo "${PORT-unset} ${APPDIR-unset} ${APPIMAGE-unset} $PATH"',
+          cwd: dir,
+          timeoutMs: 10_000,
+        });
+        expect(ran).toEqual({
+          _tag: "Exited",
+          code: 0,
+          stdout: "unset unset unset /usr/bin:/bin\n",
+          stderr: "",
+        });
+      }),
+    ),
+);
+
+it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+  "keeps the end of a stderr longer than the collection limit",
+  () =>
+    withRunner((runner, dir) =>
+      Effect.gen(function* () {
+        const ran = yield* runner.run({
+          command: "head -c 200000 /dev/zero | tr '\\0' x >&2; echo the-real-error >&2; exit 1",
+          cwd: dir,
+          timeoutMs: 10_000,
+        });
+        expect(ran).toMatchObject({ _tag: "Exited", code: 1 });
+        const stderr = ran._tag === "Exited" ? ran.stderr : "";
+        expect(stderr.slice(-16)).toBe("xthe-real-error\n");
+        expect(Buffer.byteLength(stderr)).toBe(64 * 1024);
+      }),
+    ),
+);
+
+it.live.skipIf(HostProcess.Platform.defaultValue() === "win32")(
   "a timeout kills the command's whole process group",
   () =>
     withRunner((runner, dir) =>
