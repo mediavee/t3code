@@ -8376,6 +8376,7 @@
   "08a665e9d68c0120": "Verbindung zur Live-Transkription fehlgeschlagen.",
   "e5dd1bc7e06d05c5": "Mikrofonaudio konnte nicht gesendet werden.",
   "2aa7bc5b038bc9b2": "Die Live-Transkription konnte nicht abgeschlossen werden.",
+  "f92f5fb746710158": "Details nach 7 Tagen im Archiv entfernt.",
   "35bce3e0c031e2f9": "Komprimieren des Kontexts fehlgeschlagen",
   "e6f8df86f9a695b1": "Komprimieren des Kontexts gestoppt",
   "652d49a870f94e28": ["Kontext komprimiert: ", ["before"], " → ", ["after"], " Tokens"],

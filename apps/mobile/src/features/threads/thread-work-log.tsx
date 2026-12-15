@@ -90,6 +90,7 @@ import {
   threadReadTarget,
   toolArgumentLanguage,
   toolCallLines,
+  turnItemDetailsRemovedNote,
   turnItemOutputImages,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
@@ -1245,6 +1246,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         : row.getFullDetail()
       : null;
   const outputImages = expanded && fetchedItem ? turnItemOutputImages(fetchedItem) : [];
+  const detailsRemovedNote = expanded
+    ? turnItemDetailsRemovedNote(row.projectedItem.item, messages)
+    : null;
   const viewedImagePath = workEntryViewedImagePath(row.workEntry);
   const fetchedOutput =
     !expanded || streamsOutput || reasoning !== null
@@ -1485,7 +1489,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       ) : null}
 
       {expanded &&
-      (reasoning ||
+      (detailsRemovedNote ||
+        reasoning ||
         fullDetail ||
         call ||
         fetchedOutput ||
@@ -1498,6 +1503,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           layout={WORK_LOG_LAYOUT_TRANSITION}
           className={reasoning ? "ml-7 py-1" : "pb-1 pt-0.5"}
         >
+          {detailsRemovedNote ? (
+            <Text className="pb-1 text-2xs italic leading-normal text-foreground-muted">
+              {detailsRemovedNote}
+            </Text>
+          ) : null}
           {history ? (
             <QuestionAnswerHistory environmentId={props.environmentId} entries={history.entries} />
           ) : null}
