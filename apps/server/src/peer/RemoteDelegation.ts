@@ -46,6 +46,7 @@ import * as Tool from "effect/ai/Tool";
 import {
   withExecutedModelNote,
   delegatedTaskReportRuns,
+  SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -327,7 +328,7 @@ const make = Effect.gen(function* () {
       {
         messageRunIds: resultRunIds,
         turnItemRunIds: resultRunIds,
-        turnItemTypes: ["assistant_message", "error", "system_notice"],
+        turnItemTypes: SUBAGENT_RESULT_TURN_ITEM_TYPES,
         providerTurnAttemptIds: resultRuns.flatMap((candidate) =>
           candidate.activeAttemptId === null ? [] : [candidate.activeAttemptId],
         ),
