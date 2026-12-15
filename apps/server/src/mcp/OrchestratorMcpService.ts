@@ -3630,6 +3630,7 @@ const make = Effect.gen(function* () {
               threadId: ThreadId.make(commandId),
               projectId: targetProject.id,
               title: childTitle,
+              ...(title === undefined ? {} : { titleRenamed: true }),
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,
@@ -3642,6 +3643,9 @@ const make = Effect.gen(function* () {
               },
               createdBy: "agent",
               creationSource: "mcp",
+              ...(parent.thread.toolOverrides === undefined
+                ? {}
+                : { toolOverrides: parent.thread.toolOverrides }),
               // A linked environment's fence follows its work into every thread it starts.
               ...(parent.thread.linkOrigin === undefined
                 ? {}
