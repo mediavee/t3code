@@ -3782,7 +3782,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               : event,
           ).pipe(Effect.asVoid);
         const publishCommandRoster = Effect.fnUntraced(function* (sessionId: string) {
-          const providerThread = (yield* Ref.get(providerThreadByNativeSessionId)).get(sessionId);
+          let providerThread = (yield* Ref.get(providerThreadByNativeSessionId)).get(sessionId);
           if (providerThread === undefined) return;
           const roster = rosterKey(commandRoster(sessionId));
           if ((publishedRosters.get(providerThread.id) ?? "") === roster) return;
@@ -3792,6 +3792,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           // Only a session no run reads stores the roster itself.
           const sessionScoped = turn === null && !rosterHeldThreadIds.has(providerThread.id);
           if (roster === "") rosterHeldThreadIds.delete(providerThread.id);
+          if (sessionScoped && providerThread.status === "active") {
+            // The settled turn's snapshot is still cached as active; no turn runs now.
+            const idle = { ...providerThread, status: "idle" as const };
+            yield* Ref.update(providerThreadByNativeSessionId, (current) =>
+              new Map(current).set(sessionId, idle),
+            );
+            providerThread = idle;
+          }
           yield* emitProviderEvent({
             type: "provider_thread.updated",
             driver,
@@ -9246,10 +9254,22 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (options.stopMcpCalls && runtimeMcpBridge !== undefined) {
             yield* runtimeMcpBridge.stopCalls;
           }
-          const requests = yield* Ref.modify(pendingRuntimeRequests, (current) => [
-            [...current.values()],
-            new Map<string, PendingRuntimeRequest>(),
-          ]);
+          yield* cancelRuntimeRequests(() => true);
+        });
+
+        const cancelRuntimeRequests = Effect.fnUntraced(function* (
+          cancels: (request: PendingRuntimeRequest) => boolean,
+        ) {
+          const requests = yield* Ref.modify(pendingRuntimeRequests, (current) => {
+            const kept = new Map(current);
+            const taken: Array<PendingRuntimeRequest> = [];
+            for (const [id, request] of current) {
+              if (!cancels(request)) continue;
+              taken.push(request);
+              kept.delete(id);
+            }
+            return [taken, kept];
+          });
           if (requests.length === 0) return;
 
           const now = yield* DateTime.now;
@@ -11600,6 +11620,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               (followsAgentWorkState &&
                 rootSessionId !== null &&
                 hasWorkingDescendant(rootSessionId)));
+          // An agent that ends its turn has given up on its open questions; kept, they would
+          // decline every later steer in this session.
+          if (!childTurnsContinue) {
+            yield* cancelRuntimeRequests(
+              (request) => request.runtimeRequest.providerTurnId === context.providerTurnId,
+            );
+          }
           yield* emitProviderEvent(
             settledStatus === "failed"
               ? {
