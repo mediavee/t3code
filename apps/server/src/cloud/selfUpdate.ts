@@ -26,6 +26,7 @@ import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
   crossesReleaseTrack,
+  forkUpstreamUpdateRefusal,
 } from "@t3tools/shared/cliRelease";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -149,7 +150,11 @@ export function trackSwitchBlockReason(input: {
     : null;
 }
 
-export const make = Effect.fn("cloud.server_self_update.make")(function* () {
+export const make = Effect.fn("cloud.server_self_update.make")(function* (options?: {
+  /** Defaults to this build's version. */
+  readonly currentVersion?: string | undefined;
+}) {
+  const currentVersion = options?.currentVersion ?? packageJson.version;
   const serverConfig = yield* ServerConfig.ServerConfig;
   const desktopAppUpdate = yield* DesktopAppUpdate.DesktopAppUpdate;
   const policy = yield* ManagedPolicy.ManagedPolicy;
@@ -179,7 +184,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
 
   const crossesTrackUnsafely = (input: ServerSelfUpdateInput) =>
     trackSwitchBlockReason({
-      serverVersion: packageJson.version,
+      serverVersion: currentVersion,
       targetVersion: input.targetVersion,
       targetDatabaseMigration: input.targetDatabaseMigration,
       databaseMigration: () => databaseMigrationHead(serverConfig.dbPath),
@@ -216,6 +221,8 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       );
     }
 
+    const forkRefusal = forkUpstreamUpdateRefusal(currentVersion, releaseBaseUrl);
+    if (forkRefusal !== undefined) return yield* failWith(forkRefusal);
     const unsafeCrossing = crossesTrackUnsafely(input);
     if (unsafeCrossing !== null) return yield* failWith(unsafeCrossing);
     const targetVersion = input.targetVersion.trim();
@@ -308,13 +315,16 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, false))));
   });
 
-  const channel = cliReleaseChannelOf(packageJson.version);
+  const channel = cliReleaseChannelOf(currentVersion);
   if (
     capability === "boot-service" &&
     launcher.protocol !== undefined &&
     serverConfig.devUrl === undefined &&
     channel !== "preview" &&
-    managedUpdateRefusal(policy.document, channel) === undefined
+    managedUpdateRefusal(policy.document, channel) === undefined &&
+    // A fork build finds its releases only through a managed mirror: the newest-version lookup
+    // reads upstream's release index even when a fork download base is set.
+    (mirror !== undefined || !currentVersion.includes("-mediavee."))
   ) {
     let staged: string | undefined;
     // A refused runtime is deleted, so staging it again would download it every hour.
@@ -327,7 +337,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       if (
         !isExactServiceVersion(targetVersion) ||
         targetVersion === refused ||
-        compareExactServiceVersions(targetVersion, staged ?? packageJson.version) <= 0
+        compareExactServiceVersions(targetVersion, staged ?? currentVersion) <= 0
       )
         return;
       yield* update({ targetVersion, stageOnly: true }).pipe(
