@@ -121,8 +121,11 @@ const make = Effect.gen(function* () {
     let page = 0;
     return Effect.gen(function* () {
       if (!(yield* readLayout).incrementalVacuum) return;
+      const initial = yield* sql<{ readonly freelist_count: number }>`PRAGMA freelist_count`;
+      // Deletes during the pass can free pages as fast as it returns them; later passes take those.
+      const limit = Math.min(maxPages, initial[0]?.freelist_count ?? 0);
       // The driver steps once per statement; incremental_vacuum frees one page per step. Yield between pages.
-      for (; page < maxPages; page++) {
+      for (; page < limit; page++) {
         const free = yield* sql<{ readonly freelist_count: number }>`PRAGMA freelist_count`;
         if ((free[0]?.freelist_count ?? 0) === 0) break;
         yield* sql`PRAGMA incremental_vacuum(1)`;
