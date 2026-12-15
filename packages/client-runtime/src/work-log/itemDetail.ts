@@ -21,6 +21,7 @@ import {
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { replaceThreadLinks, threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
+import { mFallback, msg, type M } from "gt-i18n";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
 
@@ -643,6 +644,15 @@ export function turnItemOutputImages(
     itemId: item.id,
     index,
   }));
+}
+
+export function turnItemDetailsRemovedNote(
+  item: OrchestrationV2TurnItem,
+  resolve: M = mFallback,
+): string | null {
+  return item.detailsRemoved === true
+    ? resolve(msg("Details removed after 7 days in the archive."))
+    : null;
 }
 
 export function turnItemHasDetail(item: OrchestrationV2TurnItem): boolean {
