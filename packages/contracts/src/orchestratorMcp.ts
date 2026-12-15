@@ -280,7 +280,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     }),
   ),
   baseRef: Schema.optional(
-    TrimmedNonEmptyString.annotate({
+    GitRefName.annotate({
       description:
         "With `target.environmentId` and isolation 'worktree': a branch, tag or commit there to start from. Push local commits first.",
     }),
