@@ -16,6 +16,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -50,6 +51,7 @@ interface HarnessOptions {
   readonly requestUpdate?: ServiceLauncherClient.ServiceLauncherClient["Service"]["requestUpdate"];
   readonly desktopAppUpdate?: DesktopAppUpdate.DesktopAppUpdate["Service"];
   readonly policy?: ManagedPolicyDocument;
+  readonly currentVersion?: string;
 }
 
 // Three full days before the test clock's start, so background staging runs.
@@ -187,7 +189,7 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
   );
   yield* secrets.set("environment-uptime", alwaysOnHistory);
   const refusedUpdates = yield* SubscriptionRef.make<ReadonlyArray<ServerUpdateRefusal>>([]);
-  const selfUpdate = yield* ServerSelfUpdate.make().pipe(
+  const selfUpdate = yield* ServerSelfUpdate.make({ currentVersion: options.currentVersion }).pipe(
     Effect.provideService(ServerSelfUpdate.RefusedUpdates, refusedUpdates),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
@@ -334,6 +336,42 @@ it.layer(NodeServices.layer)("server self update", (it) => {
       expect(urls.length).toBeGreaterThan(0);
       for (const url of urls)
         expect(url).toMatch(/^https:\/\/updates\.example\.com\/t3code\/v1\.[12]\.0\//);
+    }),
+  );
+
+  it.effect("keeps a fork build off upstream releases unless a mirror is set", () =>
+    Effect.gen(function* () {
+      const currentVersion = "1.0.0-mediavee.692292e686";
+      const upstream = yield* makeHarness({ currentVersion });
+      const refusal = (yield* upstream.selfUpdate
+        .update({ targetVersion: "1.1.0" })
+        .pipe(Effect.flip)).reason;
+      expect(refusal).toContain("mediavee/t3code fork build");
+      expect(upstream.order).toEqual([]);
+      // Nor does it look for one in the background, even with a fork download base set.
+      const based = yield* makeHarness({ currentVersion }).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              T3CODE_RELEASE_BASE_URL: "https://github.com/mediavee/t3code/releases/download",
+            }),
+          ),
+        ),
+      );
+      yield* TestClock.adjust("2 hours");
+      expect(upstream.urls).toEqual([]);
+      expect(based.urls).toEqual([]);
+      const mirrored = yield* makeHarness({
+        currentVersion,
+        policy: {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: { updates: { mode: "auto", feedUrl: "https://updates.example.com/t3code/" } },
+        },
+      });
+      expect((yield* mirrored.selfUpdate.update({ targetVersion: "1.1.0" })).updateId).toBe(
+        "launcher-id",
+      );
     }),
   );
 

@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
+import {
+  cliArchiveTarCommand,
+  forkUpstreamUpdateRefusal,
+  newestCliReleaseVersion,
+  parseChecksums,
+} from "./cliRelease.ts";
 
 describe("cliRelease", () => {
+  it("keeps a fork build off upstream releases unless a release base URL is set", () => {
+    const fork = "0.1.15-mediavee.692292e686";
+    expect(forkUpstreamUpdateRefusal(fork, undefined)).toContain("mediavee/t3code fork build");
+    expect(forkUpstreamUpdateRefusal(fork, "  ")).toBeDefined();
+    expect(forkUpstreamUpdateRefusal(fork, "https://mirror.example/t3code")).toBeUndefined();
+    expect(forkUpstreamUpdateRefusal("0.1.15", undefined)).toBeUndefined();
+    expect(forkUpstreamUpdateRefusal("0.1.15-nightly.20261201.3", undefined)).toBeUndefined();
+  });
+
   it("parses sha256sum output including binary-mode markers", () => {
     const checksums = parseChecksums(
       [
