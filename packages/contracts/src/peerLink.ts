@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
 import {
   EnvironmentId,
+  GitRefName,
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -266,14 +267,14 @@ export type PeerLinkParentDoneResult = typeof PeerLinkParentDoneResult.Type;
 export const PeerLinkWorktreeBaseRequest = Schema.Struct({
   projectId: ProjectId,
   /** Omitted: the project's default branch, fetched from its remote. */
-  baseRef: Schema.optional(TrimmedNonEmptyString),
+  baseRef: Schema.optional(GitRefName),
 });
 export type PeerLinkWorktreeBaseRequest = typeof PeerLinkWorktreeBaseRequest.Type;
 
 export const PeerLinkWorktreeBaseResult = Schema.Union([
   Schema.Struct({
     outcome: Schema.Literal("resolved"),
-    baseRef: TrimmedNonEmptyString,
+    baseRef: GitRefName,
     startFromOrigin: Schema.Boolean,
   }),
   Schema.Struct({
