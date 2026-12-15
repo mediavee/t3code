@@ -4,6 +4,7 @@ import {
   CLI_RELEASE_CHANNELS,
   cliReleaseIndexPageUrl,
   cliReleaseChannelOf,
+  forkUpstreamUpdateRefusal,
   newestCliReleaseVersion,
   releaseAssetUrl,
   updateFeedFileName,
@@ -89,6 +90,7 @@ const buildAuthenticatedUpdateCommand = (input: {
   readonly requestedVersion?: string | undefined;
   readonly channel?: CliReleaseChannel | undefined;
   readonly allowDowngrade?: boolean;
+  readonly allowUpstream?: boolean | undefined;
   readonly assumeYes?: boolean;
 }): string => {
   const parts = ["t3", "update"];
@@ -98,6 +100,7 @@ const buildAuthenticatedUpdateCommand = (input: {
     parts.push("--channel", input.channel);
   }
   if (input.allowDowngrade) parts.push("--allow-downgrade");
+  if (input.allowUpstream) parts.push("--allow-upstream");
   if (input.assumeYes) parts.push("--yes");
   parts.push("--github-token", "$(gh auth token)");
   return parts.join(" ");
@@ -349,6 +352,12 @@ const updateFlags = {
     Flag.withDescription("Allow moving to an older version than the one running."),
     Flag.withDefault(false),
   ),
+  allowUpstream: Flag.Boolean("allow-upstream").pipe(
+    Flag.withDescription(
+      "Let a mediavee/t3code fork build install a pingdotgg/t3code release, replacing the fork.",
+    ),
+    Flag.withDefault(false),
+  ),
   yes: Flag.Boolean("yes").pipe(
     Flag.withAlias("y"),
     Flag.withDescription(
@@ -390,6 +399,7 @@ export const updateCommand = Command.make("update", {
         channel: Option.getOrUndefined(flags.channel),
         requestedVersion: Option.getOrUndefined(flags.version),
         allowDowngrade: flags.allowDowngrade,
+        allowUpstream: flags.allowUpstream,
         assumeYes: flags.yes,
         githubToken: Option.getOrUndefined(flags.githubToken),
       }).pipe(
@@ -452,8 +462,11 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   readonly channel: CliReleaseChannel | undefined;
   readonly requestedVersion: string | undefined;
   readonly allowDowngrade: boolean;
+  readonly allowUpstream?: boolean | undefined;
   readonly assumeYes: boolean;
   readonly githubToken?: string | undefined;
+  /** Defaults to this build's version. */
+  readonly currentVersion?: string | undefined;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -467,7 +480,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   const mirror = managedUpdateMirror(policy.document);
   const githubToken = resolveGithubToken(input.githubToken, environment);
 
-  const currentVersion = packageJson.version;
+  const currentVersion = input.currentVersion ?? packageJson.version;
   const channel = input.channel ?? cliReleaseChannelOf(currentVersion);
   const refusal = managedUpdateRefusal(
     policy.document,
@@ -475,6 +488,16 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   );
   if (refusal !== undefined) {
     return yield* new CliUpdateError({ reason: refusal });
+  }
+  const releaseBaseUrl =
+    mirror?.feedUrl ?? (environment[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined);
+  const forkRefusal = input.allowUpstream
+    ? undefined
+    : forkUpstreamUpdateRefusal(currentVersion, releaseBaseUrl);
+  if (forkRefusal !== undefined) {
+    return yield* new CliUpdateError({
+      reason: `${forkRefusal} Pass --allow-upstream to install upstream anyway.`,
+    });
   }
   if (input.requestedVersion !== undefined && !isExactServiceVersion(input.requestedVersion)) {
     return yield* new CliUpdateError({
@@ -485,6 +508,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     requestedVersion: input.requestedVersion,
     channel: input.channel,
     allowDowngrade: input.allowDowngrade,
+    allowUpstream: input.allowUpstream,
     assumeYes: input.assumeYes,
   });
   const progress = createUpdateProgress();
@@ -597,8 +621,6 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     }
   }
 
-  const releaseBaseUrl =
-    mirror?.feedUrl ?? (environment[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined);
   const runtime = yield* ensurePinnedRuntimeInstalled({
     onProgress: progress.report,
     baseDir: input.baseDir,
