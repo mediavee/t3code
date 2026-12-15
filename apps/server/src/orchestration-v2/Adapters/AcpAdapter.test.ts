@@ -461,7 +461,9 @@ type ProviderThreadUpdated = Extract<
 >;
 
 /** An ACP session with client terminals whose prompt starts a command that runs until stopped. */
-const openTerminalRosterHarness = Effect.fn("openTerminalRosterHarness")(function* () {
+const openTerminalRosterHarness = Effect.fn("openTerminalRosterHarness")(function* (
+  options: { readonly promptEndsOnCancel?: boolean } = {},
+) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-acp-roster-" });
@@ -474,10 +476,17 @@ const openTerminalRosterHarness = Effect.fn("openTerminalRosterHarness")(functio
   let sessionId = SESSION_ID;
   const createCommand = (ctrl: FakeAcpRuntimeController, label: string) =>
     ctrl.createTerminal({ sessionId, command: process.execPath, args: commandArgs(label) });
+  const cancelled = yield* Deferred.make<void>();
   const acp = yield* openAcpHarness({
     clientTerminals: {},
     runtime: {
-      onPrompt: (_p, _o, ctrl) => createCommand(ctrl, "prompt").pipe(Effect.as(END_TURN)),
+      onCancel: () => Deferred.succeed(cancelled, undefined).pipe(Effect.asVoid),
+      onPrompt: Effect.fn("terminalRoster.onPrompt")(function* (_p, _o, ctrl) {
+        yield* createCommand(ctrl, "prompt");
+        if (options.promptEndsOnCancel !== true) return END_TURN;
+        yield* Deferred.await(cancelled);
+        return { stopReason: "cancelled" as const };
+      }),
     },
   });
   const startCommand = (label: string) => createCommand(acp.controller(), label);
@@ -5365,6 +5374,52 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("steers the next turn after the agent ends a turn without its question answered", () =>
+    Effect.gen(function* () {
+      const givenUp = yield* Deferred.make<void>();
+      const secondPrompt = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
+      let prompts = 0;
+      const acp = yield* openAcpHarness({
+        runtimeMode: "approval-required",
+        flavor: { steersWithPrompt: () => true },
+        runtime: {
+          onPrompt: Effect.fn("steerAfterAbandoned.onPrompt")(function* (_p, _o, ctrl) {
+            prompts += 1;
+            if (prompts === 1) {
+              yield* ctrl
+                .requestElicitation({
+                  sessionId: SESSION_ID,
+                  mode: "form",
+                  message: "Where does it go?",
+                  requestedSchema: { type: "object", properties: { name: { type: "string" } } },
+                })
+                .pipe(Effect.ignore, Effect.forkDetach);
+              // The agent gives up on its question and ends the turn.
+              yield* Deferred.await(givenUp);
+              return END_TURN;
+            }
+            if (prompts === 2) return yield* Deferred.await(secondPrompt);
+            yield* Deferred.succeed(secondPrompt, { stopReason: "cancelled" });
+            return END_TURN;
+          }),
+        },
+      });
+      const t1 = yield* acp.thread.startTurn("go");
+      yield* acp.harness.awaitEventOf(
+        "turn_item.updated",
+        (e) => e.turnItem.type === "user_input_request",
+      );
+      yield* Deferred.succeed(givenUp, undefined);
+      assert.equal((yield* t1.awaitTerminal()).status, "completed");
+
+      const t2 = yield* acp.thread.startTurn("second turn");
+      yield* t2.awaitStarted();
+      yield* t2.steer('Delegated task "fix" finished');
+      assert.equal((yield* t2.awaitTerminal()).status, "completed");
+      assert.lengthOf(acp.controller().prompts(), 3);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect.each(["refused", "stopped", "superseded"] as const)(
     "marks a prompt steer with the flavor's _meta and handles %s outcome",
     (outcome) =>
@@ -5706,6 +5761,22 @@ describe("AcpAdapter", () => {
       yield* nextRoster((tasks) => tasks.length === 0);
       assert.notEqual(orphan.terminalId, first.terminalId);
       assert.isFalse(yield* session.hasPendingBackgroundWork!);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("a terminal exit after an interrupted turn keeps its thread idle", () =>
+    Effect.gen(function* () {
+      const roster = yield* openTerminalRosterHarness({ promptEndsOnCancel: true });
+      const turn = yield* roster.acp.thread.startTurn("start the server");
+      yield* roster.nextRoster((tasks) => tasks.length === 1);
+      yield* turn.interrupt();
+      assert.equal((yield* turn.awaitTerminal()).status, "interrupted");
+
+      yield* roster.stopCommand("prompt");
+      const exited = yield* roster.nextRoster((tasks) => tasks.length === 0);
+      assert.isTrue(exited.sessionScoped);
+      // It is written straight to the projection, so it must not revive the interrupted turn.
+      assert.equal(exited.providerThread.status, "idle");
     }).pipe(Effect.provide(layerTest)),
   );
 
