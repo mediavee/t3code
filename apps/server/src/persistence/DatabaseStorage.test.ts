@@ -153,6 +153,61 @@ it.effect("a malformed payload does not stop the scheduled compaction", () =>
   }).pipe(Effect.provide(testConfig.pipe(Layer.provideMerge(NodeServices.layer)))),
 );
 
+it.effect("compaction finishes while concurrent deletes keep freeing pages", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = yield* ServerConfig.ServerConfig;
+    const timestampWritten = yield* Deferred.make<void>();
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`CREATE TABLE discarded (value BLOB)`;
+      yield* sql`INSERT INTO discarded VALUES (zeroblob(204800))`;
+      yield* sql`CREATE TABLE churn (value BLOB)`;
+      yield* sql`
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+        INSERT INTO churn SELECT zeroblob(8192) FROM n
+      `;
+      yield* sql`DROP TABLE discarded`;
+      // Each delete frees more pages than one reclaim step returns, so the freelist never shrinks.
+      yield* Effect.forkScoped(
+        Effect.forever(
+          sql`DELETE FROM churn WHERE rowid = (SELECT MIN(rowid) FROM churn)`.pipe(
+            Effect.andThen(Effect.yieldNow),
+          ),
+        ),
+      );
+      yield* TestClock.adjust("1 minute");
+      yield* Deferred.await(timestampWritten);
+      const [remaining] = yield* sql<{
+        readonly count: number;
+      }>`SELECT COUNT(*) AS count FROM churn`;
+      assert.isAbove(remaining?.count ?? 0, 0, "the pass must not wait for the deletes to stop");
+    }).pipe(
+      Effect.provide(
+        DatabaseStorage.layer.pipe(
+          Layer.provide(ProjectionMaintenance.layer),
+          Layer.provideMerge(Sqlite.layerMemory),
+        ),
+      ),
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        writeFileString: (file, content, options) =>
+          fs
+            .writeFileString(file, content, options)
+            .pipe(
+              Effect.ensuring(
+                file === path.join(path.dirname(config.dbPath), "compacted-at-v2")
+                  ? Deferred.succeed(timestampWritten, undefined)
+                  : Effect.void,
+              ),
+            ),
+      }),
+      Effect.scoped,
+    );
+  }).pipe(Effect.provide(testConfig.pipe(Layer.provideMerge(NodeServices.layer)))),
+);
+
 // NONE is a database from before automatic shrinking, which the repair converts.
 const reclaimLayer = (
   restart: Effect.Effect<void> | null,

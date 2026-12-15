@@ -913,12 +913,25 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
 
     const truncateOutputs = Effect.fnUntraced(function* (betweenPages: Effect.Effect<void>) {
       let truncated = 0;
-      const [bounds] = yield* sql<{ readonly item_row_id: number; readonly sequence: number }>`
+      // Start below the lowest row: pruning leaves long empty ranges at the bottom of both keys.
+      const [bounds] = yield* sql<{
+        readonly first_item_row_id: number;
+        readonly item_row_id: number;
+        readonly first_sequence: number;
+        readonly sequence: number;
+      }>`
         SELECT
+          COALESCE((SELECT MIN(rowid) FROM orchestration_v2_projection_turn_items) - 1, 0)
+            AS first_item_row_id,
           COALESCE((SELECT MAX(rowid) FROM orchestration_v2_projection_turn_items), 0) AS item_row_id,
+          COALESCE((SELECT MIN(sequence) FROM orchestration_events) - 1, 0) AS first_sequence,
           COALESCE((SELECT MAX(sequence) FROM orchestration_events), 0) AS sequence
       `.pipe(NodeSqliteClient.readOnly);
-      for (let cursor = 0; cursor < (bounds?.item_row_id ?? 0); cursor += SCAN_WINDOW) {
+      for (
+        let cursor = bounds?.first_item_row_id ?? 0;
+        cursor < (bounds?.item_row_id ?? 0);
+        cursor += SCAN_WINDOW
+      ) {
         const rows = yield* sql<{
           readonly row_id: number;
           readonly updated_at: string;
@@ -944,7 +957,11 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
         }
         yield* betweenPages;
       }
-      for (let cursor = 0; cursor < (bounds?.sequence ?? 0); cursor += SCAN_WINDOW) {
+      for (
+        let cursor = bounds?.first_sequence ?? 0;
+        cursor < (bounds?.sequence ?? 0);
+        cursor += SCAN_WINDOW
+      ) {
         const rows = yield* sql<{ readonly sequence: number; readonly output: string }>`
           SELECT sequence, json_extract(payload_json, '$.output') AS output
           FROM orchestration_events
