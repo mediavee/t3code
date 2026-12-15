@@ -17914,7 +17914,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const armedCommandHoldEnds = new Map<ThreadId, number>();
   const armCommandHold = Effect.fnUntraced(function* (
     child: Pick<DelegatedChildControls, "providerThreads"> & { readonly threadId: ThreadId },
-    parentThreadId: ThreadId,
     endsAt: DateTime.Utc | undefined,
   ): Effect.fn.Return<void> {
     const childThreadId = child.threadId;
@@ -17939,17 +17938,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* Effect.sleep(DateTime.distance(yield* DateTime.now, endsAt));
         armedCommandHoldEnds.delete(childThreadId);
         yield* threadReactions
-          .run(
-            childThreadId,
-            threadDispatch.withLock(parentThreadId, finalizeAppOwnedSubagent(childThreadId)).pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Failed to finalize a delegated child after its command hold", {
-                  threadId: childThreadId,
-                  cause,
-                }),
-              ),
-            ),
-          )
+          .run(childThreadId, updateDelegatedParentTask(childThreadId))
           .pipe(Effect.forkIn(orchestratorScope));
       }),
     );
@@ -18008,7 +17997,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     });
     yield* armCommandHold(
       { threadId: childThreadId, providerThreads: childControls.providerThreads },
-      parentThreadId,
       commandHoldEnds.reduce<DateTime.Utc | undefined>(
         (earliest, endsAt) =>
           earliest === undefined || DateTime.isLessThan(endsAt, earliest) ? endsAt : earliest,

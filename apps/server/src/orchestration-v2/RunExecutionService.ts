@@ -460,6 +460,12 @@ export function makeProviderSnapshotFilter(
   };
 }
 
+// With no root turn seen yet, an unanswered request may still have started one,
+// so continuing the run could start it twice.
+const wrapsUnansweredCodexRequest = (error: unknown): boolean =>
+  Predicate.isTagged(error, "CodexAppServerUnresponsiveError") ||
+  (Predicate.hasProperty(error, "cause") && wrapsUnansweredCodexRequest(error.cause));
+
 export function routeProviderEvent(
   event: ProviderAdapter.ProviderAdapterEvent,
   input: ProviderEventRouteIdentity,
@@ -2488,7 +2494,14 @@ export const layer: Layer.Layer<
                               knownProviderFailureMessage(squashed) ??
                               userFacingDatabaseErrorMessage(squashed),
                             class: "unknown",
-                            retryable: runtimeLost ? true : null,
+                            retryable:
+                              runtimeLost &&
+                              !(
+                                routing.rootProviderTurnId === null &&
+                                wrapsUnansweredCodexRequest(squashed)
+                              )
+                                ? true
+                                : null,
                           }),
                           latestItemOrdinal + 1,
                         ),
