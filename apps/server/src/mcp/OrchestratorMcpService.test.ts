@@ -2888,6 +2888,81 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       }),
   );
 
+  it.effect(
+    "starts a task in another project with the explicit title kept and the parent's tool overrides",
+    () =>
+      Effect.gen(function* () {
+        const otherProjectId = ProjectId.make("project:mcp-providers-other");
+        const toolOverrides = { mcpServers: { docs: false }, skills: { review: true } };
+        const launches: Array<ThreadLaunchService.ThreadLaunchInput> = [];
+        const parent = parentProjection([]);
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          yield* service
+            .delegateTask(scope, {
+              task: "Update the docs.",
+              title: "Docs update",
+              target: { projectId: otherProjectId },
+              mode: "async",
+              clientRequestId: "other-project-title-and-tools",
+            })
+            .pipe(Effect.exit);
+          assert.lengthOf(launches, 1);
+          assert.deepInclude(launches[0], {
+            projectId: otherProjectId,
+            title: "Docs update",
+            titleRenamed: true,
+            toolOverrides,
+          });
+        }).pipe(
+          Effect.provide(
+            layerOrchestratorMcp({
+              providers: [
+                providerSnapshot({
+                  instanceId: codexInstanceId,
+                  driver: ProviderDriverKind.make("codex"),
+                  model: "gpt-5.4",
+                }),
+              ],
+              adapterInstanceIds: [codexInstanceId],
+              wrapThreads: (real) =>
+                ThreadManagementService.ThreadManagementService.of({
+                  ...real,
+                  hasReceipt: () => Effect.succeed(false),
+                  getThreadRecords: () =>
+                    Effect.succeed({
+                      ...parent,
+                      thread: { ...parent.thread, toolOverrides },
+                    } as OrchestrationV2ThreadProjection),
+                }),
+              wrapProjects: (real) =>
+                ProjectService.ProjectService.of({
+                  ...real,
+                  getById: (id) =>
+                    Effect.succeedSome({
+                      id,
+                      title: id === otherProjectId ? "other" : "parent",
+                      workspaceRoot: id === otherProjectId ? "/work/other" : "/work/parent",
+                    } as never),
+                }),
+              wrapThreadLaunch: (real) =>
+                ThreadLaunchService.ThreadLaunchService.of({
+                  ...real,
+                  launch: (input) =>
+                    Effect.sync(() => {
+                      launches.push(input);
+                      return {
+                        threadId: input.threadId,
+                        projection: { thread: { modelSelection: input.modelSelection }, runs: [] },
+                      } as never;
+                    }),
+                }),
+            }),
+          ),
+        );
+      }),
+  );
+
   // docs/user/multi-repo-projects.md: each repository starts from the thread's base branch
   // where it has one, so the child's launch has to carry the parent's branch, not only its commit.
   it.effect(
