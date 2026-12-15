@@ -2676,6 +2676,27 @@ it.effect("refreshes pull requests after a provider stream exits with an error",
   }),
 );
 
+it.effect("does not mark a run retryable when its turn/start went unanswered", () =>
+  Effect.gen(function* () {
+    const { written } = yield* captureRootRunTermination({
+      key: "stream-error:turn-start-unanswered",
+      shouldFinalizeRun: () => Effect.succeed(true),
+      initialProviderTurnId: null,
+      events: () =>
+        Stream.fail(
+          new ProviderAdapter.ProviderAdapterEventStreamError({
+            driver,
+            providerSessionId: ProviderSessionId.make("session:unresponsive"),
+            cause: { _tag: "CodexAppServerUnresponsiveError", method: "turn/start" },
+          }),
+        ),
+    });
+    const error = written.find((item) => item.type === "error");
+    assert.isDefined(error);
+    assert.isNull(error?.failure.retryable);
+  }),
+);
+
 it.effect("records a provider's input rejection at turn start in the terminal error", () =>
   Effect.gen(function* () {
     const rejection = "goal objective must be at most 4000 characters";
