@@ -3551,7 +3551,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               : event,
           ).pipe(Effect.asVoid);
         const publishCommandRoster = Effect.fnUntraced(function* (sessionId: string) {
-          const providerThread = (yield* Ref.get(providerThreadByNativeSessionId)).get(sessionId);
+          let providerThread = (yield* Ref.get(providerThreadByNativeSessionId)).get(sessionId);
           if (providerThread === undefined) return;
           const roster = rosterKey(commandRoster(sessionId));
           if ((publishedRosters.get(providerThread.id) ?? "") === roster) return;
@@ -3561,6 +3561,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           // Only a session no run reads stores the roster itself.
           const sessionScoped = turn === null && !rosterHeldThreadIds.has(providerThread.id);
           if (roster === "") rosterHeldThreadIds.delete(providerThread.id);
+          if (sessionScoped && providerThread.status === "active") {
+            // The settled turn's snapshot is still cached as active; no turn runs now.
+            const idle = { ...providerThread, status: "idle" as const };
+            yield* Ref.update(providerThreadByNativeSessionId, (current) =>
+              new Map(current).set(sessionId, idle),
+            );
+            providerThread = idle;
+          }
           yield* emitProviderEvent({
             type: "provider_thread.updated",
             driver,
@@ -8656,10 +8664,22 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           if (options.stopMcpCalls && runtimeMcpBridge !== undefined) {
             yield* runtimeMcpBridge.stopCalls;
           }
-          const requests = yield* Ref.modify(pendingRuntimeRequests, (current) => [
-            [...current.values()],
-            new Map<string, PendingRuntimeRequest>(),
-          ]);
+          yield* cancelRuntimeRequests(() => true);
+        });
+
+        const cancelRuntimeRequests = Effect.fnUntraced(function* (
+          cancels: (request: PendingRuntimeRequest) => boolean,
+        ) {
+          const requests = yield* Ref.modify(pendingRuntimeRequests, (current) => {
+            const kept = new Map(current);
+            const taken: Array<PendingRuntimeRequest> = [];
+            for (const [id, request] of current) {
+              if (!cancels(request)) continue;
+              taken.push(request);
+              kept.delete(id);
+            }
+            return [taken, kept];
+          });
           if (requests.length === 0) return;
 
           const now = yield* DateTime.now;
@@ -10892,6 +10912,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               (followsAgentWorkState &&
                 rootSessionId !== null &&
                 hasWorkingDescendant(rootSessionId)));
+          // An agent that ends its turn has given up on its open questions; kept, they would
+          // decline every later steer in this session.
+          if (!childTurnsContinue) {
+            yield* cancelRuntimeRequests(
+              (request) => request.runtimeRequest.providerTurnId === context.providerTurnId,
+            );
+          }
           yield* emitProviderEvent(
             settledStatus === "failed"
               ? {
@@ -12192,13 +12219,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               }
               // An agent waiting on its own question or approval rejects another prompt and stays
               // stuck on that request, so the message waits for the turn to end instead.
-              if ((yield* Ref.get(pendingRuntimeRequests)).size > 0) {
-                return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
-                  driver,
-                  providerThreadId: turnInput.providerThread.id,
-                  providerTurnId: turnInput.providerTurnId,
-                });
-              }
+              const declined = new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                driver,
+                providerThreadId: turnInput.providerThread.id,
+                providerTurnId: turnInput.providerTurnId,
+              });
+              if ((yield* Ref.get(pendingRuntimeRequests)).size > 0) return yield* declined;
               const generation = yield* Ref.get(runtimeCallbackGeneration);
               const checkPromptOutcome =
                 flavor.watchPromptOutcome === undefined
@@ -12213,6 +12239,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 generation,
                 Effect.gen(function* () {
                   if (context.finalized || context.interrupted) return false;
+                  // A request admitted while the outcome watch started holds the agent too.
+                  if ((yield* Ref.get(pendingRuntimeRequests)).size > 0) return "declined";
                   const compactionMarker = (yield* Ref.get(compactionMarkers)).get(
                     context.nativeThreadId,
                   );
@@ -12427,6 +12455,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   return true;
                 }),
               );
+              if (Option.contains(steered, "declined")) return yield* declined;
               if (!Option.contains(steered, true)) return undefined;
               const promptDispatched = context.promptDispatched;
               // The provider prompt lives on if its caller stops waiting for dispatch.
