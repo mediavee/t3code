@@ -124,7 +124,12 @@ it.effect("reads the newest version from the update feed file a mirror publishes
 it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
   const runWithPolicy = (
     updates: ManagedUpdatesPolicy,
-    input: { readonly channel?: "stable" | "nightly"; readonly requestedVersion?: string } = {},
+    input: {
+      readonly channel?: "stable" | "nightly";
+      readonly requestedVersion?: string;
+      readonly currentVersion?: string;
+      readonly allowUpstream?: boolean;
+    } = {},
     httpClient = HttpClient.make(() => Effect.die("unexpected release lookup")),
   ) =>
     runUpdate({
@@ -135,7 +140,9 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
       channel: input.channel,
       requestedVersion: input.requestedVersion,
       allowDowngrade: false,
+      allowUpstream: input.allowUpstream,
       assumeYes: true,
+      currentVersion: input.currentVersion,
     }).pipe(
       Effect.flip,
       Effect.provide(
@@ -194,6 +201,37 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
       );
       assert.include(error.message, "from Example Corp's update mirror");
       assert.deepStrictEqual(requested, ["https://updates.example.com"]);
+    }),
+  );
+
+  it.effect("keeps a fork build off upstream releases unless forced or mirrored", () =>
+    Effect.gen(function* () {
+      const fork = "0.1.15-mediavee.692292e686";
+      const requested: string[] = [];
+      const recordingClient = HttpClient.make((request) => {
+        requested.push(new URL(request.url).origin);
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(request, new Response("", { status: 404 })),
+        );
+      });
+
+      const refused = yield* runWithPolicy({ mode: "auto" }, { currentVersion: fork });
+      assert.include(refused.message, "mediavee/t3code fork build");
+      assert.include(refused.message, "--allow-upstream");
+
+      const forced = yield* runWithPolicy(
+        { mode: "auto" },
+        { currentVersion: fork, allowUpstream: true },
+        recordingClient,
+      );
+      assert.equal(forced.message, "Could not list t3 releases.");
+      const mirrored = yield* runWithPolicy(
+        { mode: "auto", feedUrl: "https://updates.example.com/t3code" },
+        { currentVersion: fork },
+        recordingClient,
+      );
+      assert.include(mirrored.message, "from Example Corp's update mirror");
+      assert.deepStrictEqual(requested, ["https://api.github.com", "https://updates.example.com"]);
     }),
   );
 });
