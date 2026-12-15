@@ -3,9 +3,10 @@ import * as Effect from "effect/Effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import { scrubInternalEnv } from "../process/internalEnv.ts";
 import * as ProcessRunner from "../processRunner.ts";
 
-/** Collected per stream; the prompt keeps far less, but the hash and stderr tail see this much. */
+/** Kept per stream (stdout's head, stderr's tail); the prompt keeps far less. */
 const GATE_OUTPUT_LIMIT_BYTES = 64 * 1024;
 
 export interface GateRunInput {
@@ -30,24 +31,33 @@ export class ScheduledTaskGateRunner extends Context.Service<
   { readonly run: (input: GateRunInput) => Effect.Effect<GateRun> }
 >()("t3/scheduledTasks/gateRunner/ScheduledTaskGateRunner") {}
 
-// T3's own variables (ports, tokens, home) stay out of a command the owner wrote.
-const isInternalEnvKey = (key: string) => {
-  const upper = key.toUpperCase();
-  return (
-    upper.startsWith("T3CODE_") ||
-    upper.startsWith("VITE_") ||
-    upper === "ELECTRON_RUN_AS_NODE" ||
-    upper === "ELECTRON_RENDERER_PORT"
-  );
+/** Undefined values remove the key from the inherited environment. */
+const gateEnvironment = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const scrubbed = scrubInternalEnv(env);
+  return Object.fromEntries(Object.keys(env).map((key) => [key, scrubbed[key]]));
 };
 
-/** Undefined values remove the key from the inherited environment. */
-const gateEnvironment = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  Object.fromEntries(
-    Object.keys(env)
-      .filter(isInternalEnvKey)
-      .map((key) => [key, undefined]),
-  );
+/** Keeps the last `limit` bytes of a stream, which is where a failing command explains itself. */
+const makeTail = (limit: number) => {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  return {
+    push: (chunk: Uint8Array) => {
+      chunks.push(chunk);
+      bytes += chunk.byteLength;
+      while (chunks.length > 1 && bytes - chunks[0]!.byteLength >= limit) {
+        bytes -= chunks.shift()!.byteLength;
+      }
+    },
+    text: () => {
+      const buffer = Buffer.concat(chunks, bytes);
+      let start = Math.max(0, buffer.byteLength - limit);
+      // Skip UTF-8 continuation bytes so the cut never lands inside a character.
+      while (start < buffer.byteLength && (buffer[start]! & 0xc0) === 0x80) start++;
+      return buffer.subarray(start).toString("utf8");
+    },
+  };
+};
 
 const shellCommand = (command: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv) =>
   platform === "win32"
@@ -63,6 +73,7 @@ export const make = Effect.fn("ScheduledTaskGateRunner.make")(function* (
   );
   const run = Effect.fn("ScheduledTaskGateRunner.run")(function* (input: GateRunInput) {
     const env = yield* HostProcess.Environment;
+    const stderr = makeTail(GATE_OUTPUT_LIMIT_BYTES);
     const output = yield* runner
       .run({
         ...shellCommand(input.command, platform, env),
@@ -72,6 +83,7 @@ export const make = Effect.fn("ScheduledTaskGateRunner.make")(function* (
         timeoutBehavior: "timedOutResult",
         maxOutputBytes: GATE_OUTPUT_LIMIT_BYTES,
         outputMode: "truncate",
+        onStderrChunk: stderr.push,
       })
       .pipe(Effect.result);
     if (output._tag === "Failure") {
@@ -94,7 +106,7 @@ export const make = Effect.fn("ScheduledTaskGateRunner.make")(function* (
       _tag: "Exited",
       code: output.success.code,
       stdout: output.success.stdout,
-      stderr: output.success.stderr,
+      stderr: stderr.text(),
     } satisfies GateRun;
   });
   return ScheduledTaskGateRunner.of({ run });
