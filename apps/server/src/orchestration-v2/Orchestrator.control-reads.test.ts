@@ -21,6 +21,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import { DELEGATED_CHILD_COMMAND_HOLD_MS } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -2218,6 +2219,126 @@ it.effect("records a new thread and delegates work without reading the parent's 
     assert.isAtMost(readSteps(), shortSteps * 1.1);
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("retries settling a held task whose command hold expires during a failed read", () => {
+  let failChildReads: ThreadId | undefined;
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const parentThreadId = ThreadId.make("thread:hold-expiry-parent");
+    const now = yield* DateTime.now;
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-hold-expiry-parent"),
+      threadId: parentThreadId,
+      projectId: ProjectId.make("project:hold-expiry"),
+      title: "Parent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-hold-expiry-parent"),
+      threadId: parentThreadId,
+      messageId: MessageId.make("message:hold-expiry-parent"),
+      text: "Delegate the work",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const parent = yield* projections.getThreadRecords(parentThreadId, ["runs", "providerThreads"]);
+    const parentRun = parent.runs[0]!;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make("delegate-hold-expiry"),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task: "Start a dev server",
+      completionWake: "always",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const task = (yield* projections.getThreadRecords(parentThreadId, ["subagents"])).subagents[0]!;
+    const childThreadId = task.childThreadId!;
+    const childRun = (yield* projections.getThreadRecords(childThreadId, ["runs"])).runs[0]!;
+    const providerThreadId = ProviderThreadId.make("provider-thread:hold-expiry-child");
+    // The child's turn ended with a command it did not await, which holds its task.
+    yield* eventSink.write({
+      commandId: CommandId.make("command:runtime-reconcile:hold-expiry"),
+      events: [
+        {
+          id: EventId.make("event:hold-expiry:child-provider-thread"),
+          type: "provider-thread.updated",
+          threadId: childThreadId,
+          occurredAt: now,
+          payload: {
+            ...parent.providerThreads[0]!,
+            id: providerThreadId,
+            appThreadId: childThreadId,
+            pendingBackgroundTasks: [{ taskId: "dev-server", kind: "command" }],
+          },
+        },
+        {
+          id: EventId.make("event:hold-expiry:child-completed"),
+          type: "run.updated",
+          threadId: childThreadId,
+          runId: childRun.id,
+          occurredAt: now,
+          payload: { ...childRun, providerThreadId, status: "completed", completedAt: now },
+        },
+      ],
+    });
+    yield* orchestrator.recoverDelegatedTasks;
+    const heldTask = (yield* projections.getThreadRecords(parentThreadId, ["subagents"]))
+      .subagents[0];
+    assert.isNull(heldTask?.result);
+
+    const settled = yield* orchestrator.streamDomainEvents.pipe(
+      Stream.filter(
+        (event) =>
+          event.type === "subagent.updated" &&
+          event.payload.id === task.id &&
+          event.payload.result !== null,
+      ),
+      Stream.runHead,
+      Effect.forkChild({ startImmediately: true }),
+    );
+    // The first look when the hold runs out fails; a later one settles the task.
+    failChildReads = childThreadId;
+    yield* TestClock.adjust(DELEGATED_CHILD_COMMAND_HOLD_MS);
+    const waited = yield* Fiber.join(settled).pipe(
+      Effect.timeoutOption("1 minute"),
+      Effect.forkChild({ startImmediately: true }),
+    );
+    yield* TestClock.adjust("1 minute");
+    assert.isTrue(Option.isSome(yield* Fiber.join(waited)));
+    const finished = yield* projections.getThreadRecords(parentThreadId, ["subagents"]);
+    assert.equal(finished.subagents[0]?.status, "completed");
+    assert.include(finished.subagents[0]?.result ?? "", "dev-server");
+  }).pipe(
+    Effect.provide(
+      makeTestLayer((store) => ({
+        ...store,
+        getThreadRecords: (threadId, fields, filter) => {
+          if (threadId !== failChildReads) return store.getThreadRecords(threadId, fields, filter);
+          failChildReads = undefined;
+          return Effect.fail(new ProjectionStore.ProjectionStoreReadError({ threadId }));
+        },
+      })),
+    ),
+  );
+});
 
 it.effect("replays a thread.create receipt without changing the thread", () =>
   Effect.gen(function* () {
