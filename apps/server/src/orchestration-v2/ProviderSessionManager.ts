@@ -1612,18 +1612,41 @@ export const layerWithOptions = (
           );
           // Either this release or the run's consumer ended it; a late completion means it finished.
           const lostItemIds = new Set(lostItems.map((item) => item.id));
+          // The roster lists a command its item also names: record it once, keeping its wait.
+          const itemNativeIds = new Set<string>();
+          const lostItemWork = turnItems.flatMap((item) => {
+            const work = lostItemIds.has(item.id) ? cancelledTurnItemWork(item) : undefined;
+            const providerThreadId = awaitingProviderThreadId(item, runs);
+            if (work === undefined || providerThreadId == null) return [];
+            const nativeId = item.nativeItemRef?.nativeId;
+            if (nativeId == null) return [{ providerThreadId, work }];
+            itemNativeIds.add(nativeId);
+            const rosterTask =
+              item.type === "command_execution"
+                ? lostTasks.find(
+                    (task) => task.taskId === nativeId || task.nativeItemId === nativeId,
+                  )
+                : undefined;
+            if (rosterTask !== undefined) itemNativeIds.add(rosterTask.taskId);
+            return [
+              {
+                providerThreadId,
+                work: rosterTask?.awaited === true ? { ...work, awaited: true as const } : work,
+              },
+            ];
+          });
           const lost = [
-            ...lostTasks.map((task) => ({
-              providerThreadId: released.providerThreadId,
-              work: cancelledRosterTaskWork(task),
-            })),
-            ...turnItems.flatMap((item) => {
-              const work = lostItemIds.has(item.id) ? cancelledTurnItemWork(item) : undefined;
-              const providerThreadId = awaitingProviderThreadId(item, runs);
-              return work === undefined || providerThreadId == null
-                ? []
-                : [{ providerThreadId, work }];
-            }),
+            ...lostTasks
+              .filter(
+                (task) =>
+                  !itemNativeIds.has(task.taskId) &&
+                  (task.parentTaskId === undefined || !itemNativeIds.has(task.parentTaskId)),
+              )
+              .map((task) => ({
+                providerThreadId: released.providerThreadId,
+                work: cancelledRosterTaskWork(task),
+              })),
+            ...lostItemWork,
           ];
           const workByRun = new Map<RunId, { run: OrchestrationV2Run; work: Array<Work> }>();
           for (const { providerThreadId, work } of lost) {
