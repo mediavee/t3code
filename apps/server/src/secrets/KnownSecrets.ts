@@ -28,7 +28,28 @@ function sensitiveEnvironmentValues(settings: ServerSettings): string[] {
   );
 }
 
-/** `settings` undefined masks with no setting: on, without provider environments. */
+// Mirrors the variables `materializeMcpServerSecrets` fills back in, global and per project.
+function sensitiveMcpServerValues(settings: ServerSettings): string[] {
+  const entries = [
+    ...Object.values(settings.mcpServers),
+    ...Object.values(settings.projectSettingsOverrides).flatMap((overrides) =>
+      Object.values(overrides.mcpServers ?? {}),
+    ),
+  ];
+  return entries.flatMap(({ transport }) => {
+    if (transport === undefined) return [];
+    const variables =
+      transport.type === "stdio"
+        ? transport.env
+        : [
+            ...transport.headers,
+            ...(transport.oauth?.clientSecret ? [transport.oauth.clientSecret] : []),
+          ];
+    return variables.flatMap((variable) => (variable.sensitive ? [variable.value] : []));
+  });
+}
+
+/** `settings` undefined masks with no setting: on, without provider environments or MCP servers. */
 const make = (
   settings: Effect.Effect<ServerSettings | undefined>,
   initial: ReadonlyArray<string> = [],
@@ -52,7 +73,11 @@ const make = (
       if (cache?.settings !== snapshot) {
         cache = {
           settings: snapshot,
-          values: knownSecretValues([...remembered, ...sensitiveEnvironmentValues(snapshot)]),
+          values: knownSecretValues([
+            ...remembered,
+            ...sensitiveEnvironmentValues(snapshot),
+            ...sensitiveMcpServerValues(snapshot),
+          ]),
         };
       }
       return cache.values;
