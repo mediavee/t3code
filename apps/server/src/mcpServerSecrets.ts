@@ -274,6 +274,15 @@ export function forgetMissingMcpServerSecrets(
   return { settings: missing.length === 0 ? settings : next, missing };
 }
 
+/** Every sensitive variable's value, global and per project, for masking tool output. */
+export function sensitiveMcpServerValues(settings: ServerSettings): string[] {
+  const values: string[] = [];
+  for (const { variable } of variableSites(settings)) {
+    if (variable.sensitive) values.push(variable.value);
+  }
+  return values;
+}
+
 /** The secret names whose values `materializeMcpServerSecrets` needs. */
 export function mcpServerSecretNames(settings: ServerSettings): ReadonlyArray<string> {
   const names: string[] = [];
