@@ -1,13 +1,36 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
+  CommandId,
+  EnvironmentId,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import * as GitManager from "../git/GitManager.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
+import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as TerminalManager from "../terminal/Manager.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import * as PendingSettleScripts from "./PendingSettleScripts.ts";
+import * as ProjectStore from "./ProjectStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadSettlementService from "./ThreadSettlementService.ts";
 
@@ -432,4 +455,120 @@ describe("worktreeUsedByOtherThread", () => {
     const archivedParent = sibling("archived-parent", { archivedAt: at(-1) });
     expect(used([childOf(archivedParent.id)], [archivedParent])).toBe(false);
   });
+});
+
+describe("ThreadSettlementServiceV2 worker", () => {
+  const instanceId = ProviderInstanceId.make("codex");
+  const modelSelection = { instanceId, model: "gpt-5.4" };
+  const layerDatabase = SqlitePersistence.layerMemory;
+  // Only the orchestrator, stores and settings are real; the git, pull request and terminal
+  // boundaries answer as a project with none of them would.
+  const layerWorker = ProviderReplayHarness.layerWithRegistry(
+    { name: "thread-settlement" },
+    ProviderAdapterRegistry.layerFromAdapters([
+      {
+        instanceId,
+        driver: ProviderDriverKind.make("codex"),
+        getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+        planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+        openSession: () => Effect.die("No provider process needed for settlement"),
+      } as ProviderAdapter.ProviderAdapter["Service"],
+    ]),
+    { databaseLayer: layerDatabase, runEffectWorker: false },
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ProjectStore.layer,
+        PendingSettleScripts.layer,
+        ServerSettings.layerTest({
+          sidebarAutoSettleAfterDays: null,
+          sidebarAutoSettleOnMerge: false,
+        }),
+        Layer.succeed(GitManager.GitManager, {
+          branchPullRequest: () => Effect.succeed(null),
+          invalidateStatus: () => Effect.void,
+        } as unknown as GitManager.GitManager["Service"]),
+        Layer.succeed(PullRequestService.PullRequestService, {
+          summary: () => Effect.die("No pull request is linked"),
+          subscribeMerges: Effect.succeed(Stream.never),
+          subscribeRefreshes: Stream.never,
+        } as unknown as PullRequestService.PullRequestService["Service"]),
+        Layer.succeed(RepositoryIdentityResolver.RepositoryIdentityResolver, {
+          resolve: () => Effect.succeed(null),
+        } as unknown as RepositoryIdentityResolver.RepositoryIdentityResolver["Service"]),
+        Layer.succeed(TerminalManager.TerminalManager, {
+          hasActiveSubprocess: () => Effect.succeed(false),
+          closeOnSettle: () => Effect.void,
+        } as unknown as TerminalManager.TerminalManager["Service"]),
+        Layer.succeed(ProjectSetupScriptRunner.ProjectSetupScriptRunner, {
+          runForThread: () => Effect.succeed({ status: "no-script" as const }),
+        }),
+      ),
+    ),
+    Layer.provideMerge(Layer.mergeAll(layerDatabase, NodeServices.layer, NodeCrypto.layer)),
+  );
+
+  it.effect(
+    "settles a task delegated from a linked environment once its parent there is done, with auto-settle off",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const delegatedFrom = {
+          environmentId: EnvironmentId.make("environment:laptop"),
+          threadId: ThreadId.make("thread:parent-there"),
+          title: "Parent there",
+        };
+        const create = (name: string, delegated: boolean) =>
+          orchestrator
+            .dispatch({
+              type: "thread.create",
+              commandId: CommandId.make(`command:create:${name}`),
+              threadId: ThreadId.make(`thread:${name}`),
+              projectId: ProjectId.make("project:thread-settlement"),
+              title: name,
+              modelSelection,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              ...(delegated
+                ? {
+                    createdBy: "agent" as const,
+                    creationSource: "mcp" as const,
+                    linkOrigin: { sessionId: "session:laptop", label: "Laptop" },
+                    delegatedFrom,
+                  }
+                : { createdBy: "user" as const, creationSource: "web" as const }),
+            })
+            .pipe(Effect.as(ThreadId.make(`thread:${name}`)));
+        const parentDone = yield* create("delegated-parent-done", true);
+        // Its parent there is not done yet: it waits like any thread here, which settles never.
+        const parentWorking = yield* create("delegated-parent-working", true);
+        const ordinary = yield* create("ordinary", false);
+        yield* orchestrator.dispatch({
+          type: "thread.delegated-from.parent-done",
+          commandId: CommandId.make("command:parent-done"),
+          threadId: parentDone,
+          parent: delegatedFrom,
+        });
+
+        const settled = yield* orchestrator.streamDomainEvents.pipe(
+          Stream.filter(
+            (event) => event.type === "thread.settled" && event.threadId === parentDone,
+          ),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        const service = yield* ThreadSettlementService.make;
+        yield* service.start();
+        yield* Fiber.join(settled);
+        yield* service.drain;
+        const settledOverrides = yield* Effect.forEach(
+          [parentDone, parentWorking, ordinary],
+          (id) =>
+            orchestrator.getThreadShell(id).pipe(Effect.map((thread) => thread?.settledOverride)),
+        );
+        expect(settledOverrides).toEqual(["settled", null, null]);
+      }).pipe(Effect.provide(layerWorker)),
+  );
 });
