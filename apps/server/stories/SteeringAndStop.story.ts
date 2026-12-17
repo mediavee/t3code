@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  type OrchestrationV2ThreadProjection,
   ProviderInstanceId,
   RuntimeRequestId,
   ScheduledTaskId,
@@ -272,6 +273,69 @@ describe("Spec: Steering & Completion Races", () => {
       );
     },
   );
+
+  const expiring = {
+    expireOnTurnEnd: true,
+    createdBy: "agent",
+    creationSource: "mcp",
+  } as const;
+  const droppedSteers = (p: OrchestrationV2ThreadProjection) =>
+    p.turnItems.flatMap((item) =>
+      item.type === "user_message" && item.text === "late correction"
+        ? [item.status]
+        : item.type === "system_notice" && item.title === "Message dropped"
+          ? [item.type]
+          : [],
+    );
+
+  it.effect("drops a steer sent to expire with its turn once that turn ends unread", () => {
+    const t1 = Thread.ref("steer-expires-unread");
+    const sender = Thread.ref("steer-expires-sender");
+    return story(
+      Story.when(Thread.create(sender)),
+      Story.runningTurn(t1, "first"),
+      Story.when(Thread.steer(t1, "late correction", { ...expiring, senderThreadId: sender })),
+      Story.call(Provider.steerTurn, { threadId: t1 }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.steerUpdated(t1, { status: "pending" })),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.resumeQueuedRuns(),
+      Story.runs(t1, ["completed"]),
+      Story.projection(t1, (p) => {
+        assert.deepEqual(droppedSteers(p), ["cancelled", "system_notice"]);
+      }),
+      // The sender asked for the drop, so it is not told the steer may be lost.
+      Story.projection(sender, (p) => {
+        assert.isFalse(
+          p.messages.some((message) => message.text.includes("may not have been delivered")),
+        );
+      }),
+    );
+  });
+
+  it.effect("drops an expiring steer instead of restarting a turn that cannot take it live", () => {
+    const restartOnlyStory = Story.make({
+      name: "steer-expire-restart-only",
+      providers: {
+        codex: {
+          driver: "codex",
+          capabilities: {
+            turns: { supportsActiveSteering: false, supportsSteeringByInterruptRestart: true },
+          },
+        },
+      },
+    });
+    const t1 = Thread.ref("steer-expire-restart-only");
+    return restartOnlyStory(
+      Story.runningTurn(t1, "first"),
+      // No interruptTurn call: the running turn keeps going and the message is never recorded.
+      Story.when(Thread.steer(t1, "late correction", expiring)),
+      Story.runs(t1, ["running"]),
+      Story.projection(t1, (p) => {
+        assert.isUndefined(p.messages.find((message) => message.text === "late correction"));
+      }),
+    );
+  });
 
   it.effect("drains queued messages in FIFO order after each turn completes", () => {
     const t1 = Thread.ref("fifo-queue");
