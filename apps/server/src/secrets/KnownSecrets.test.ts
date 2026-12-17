@@ -105,6 +105,43 @@ it.effect("masks sensitive MCP server values, global and per project, not the ot
   ),
 );
 
+it.effect("masks an MCP server's OAuth client secret", () =>
+  Effect.gen(function* () {
+    const known = yield* KnownSecrets.KnownSecrets;
+    const values = yield* known.current;
+    assert.strictEqual(
+      redactSecrets("secret=fake-oauth-secret-8888 client=docs-client", values ?? []),
+      "secret=[redacted] client=docs-client",
+    );
+  }).pipe(
+    Effect.provide(
+      KnownSecrets.layer.pipe(
+        Layer.provide(
+          ServerSettings.layerTest({
+            mcpServers: {
+              docs: {
+                transport: {
+                  type: "http" as const,
+                  url: "https://mcp.example.test",
+                  headers: [],
+                  oauth: {
+                    clientId: "docs-client",
+                    clientSecret: {
+                      value: "fake-oauth-secret-8888",
+                      sensitive: true,
+                      valueRedacted: true,
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        ),
+      ),
+    ),
+  ),
+);
+
 it.effect("masks nothing once the setting is off", () =>
   Effect.gen(function* () {
     const known = yield* KnownSecrets.KnownSecrets;
