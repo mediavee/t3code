@@ -8,6 +8,7 @@ import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as Settings from "../serverSettings.ts";
 import { SECRET_REDACTED } from "../settingsSecrets.ts";
 import { knownSecretValues } from "./secretRedaction.ts";
+import { sensitiveMcpServerValues } from "../mcpServerSecrets.ts";
 
 export class KnownSecrets extends Context.Service<
   KnownSecrets,
@@ -26,27 +27,6 @@ function sensitiveEnvironmentValues(settings: ServerSettings): string[] {
         : [],
     ),
   );
-}
-
-// Mirrors the variables `materializeMcpServerSecrets` fills back in, global and per project.
-function sensitiveMcpServerValues(settings: ServerSettings): string[] {
-  const entries = [
-    ...Object.values(settings.mcpServers),
-    ...Object.values(settings.projectSettingsOverrides).flatMap((overrides) =>
-      Object.values(overrides.mcpServers ?? {}),
-    ),
-  ];
-  return entries.flatMap(({ transport }) => {
-    if (transport === undefined) return [];
-    const variables =
-      transport.type === "stdio"
-        ? transport.env
-        : [
-            ...transport.headers,
-            ...(transport.oauth?.clientSecret ? [transport.oauth.clientSecret] : []),
-          ];
-    return variables.flatMap((variable) => (variable.sensitive ? [variable.value] : []));
-  });
 }
 
 /** `settings` undefined masks with no setting: on, without provider environments or MCP servers. */
