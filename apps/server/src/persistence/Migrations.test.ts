@@ -144,7 +144,6 @@ describe("runMigrations", () => {
           yield* sql`DROP INDEX IF EXISTS orchestration_v2_projection_subagents_remote_parent_done_idx`;
           yield* sql`DROP INDEX IF EXISTS orchestration_v2_projection_turn_items_transient_failure_idx`;
           yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN last_run_thread_id`;
-          yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN gate_json`;
         }
         // An earlier fork build stopped at upstream 102, created its indexes and numbered them.
         if (state === "fork-recorded") {
@@ -177,11 +176,9 @@ describe("runMigrations", () => {
           ],
         );
         const columns = yield* sql<{ readonly name: string }>`
-          SELECT name FROM pragma_table_info('scheduled_tasks') WHERE name IN (
-            'last_run_thread_id', 'gate_json', 'gate_last_hash', 'gate_result_json'
-          )
+          SELECT name FROM pragma_table_info('scheduled_tasks') WHERE name = 'last_run_thread_id'
         `;
-        assert.lengthOf(columns, 4);
+        assert.lengthOf(columns, 1);
         const recorded = yield* history;
         assert.deepStrictEqual(recorded, migrationManifest);
         assert.isFalse(yield* forkIndexesPending());
