@@ -29,6 +29,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerHttp from "../http.ts";
+import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
@@ -80,6 +81,31 @@ export const layerEnvironmentAuth = (prefix: string, managedPolicy?: ManagedPoli
   );
 
 /**
+ * A peer's own threads, projects, launches and Git, on an in-memory database.
+ * Picked out of the base so its settings and auth never shadow the peer's.
+ */
+const layerPeerServices = Layer.effectContext(
+  Effect.context<
+    | ThreadManagement.ThreadManagementService
+    | ProjectService.ProjectService
+    | ThreadLaunch.ThreadLaunchService
+    | GitVcsDriver.GitVcsDriver
+  >().pipe(
+    Effect.map(
+      Context.pick(
+        ThreadManagement.ThreadManagementService,
+        ProjectService.ProjectService,
+        ThreadLaunch.ThreadLaunchService,
+        GitVcsDriver.GitVcsDriver,
+      ),
+    ),
+  ),
+).pipe(
+  Layer.provide(McpToolkitSupport.makeMcpTestBaseLayer({ name: "peer-link-peer" })),
+  Layer.orDie,
+);
+
+/**
  * The environment a link points at, as it runs: its descriptor, MCP OAuth,
  * and `/mcp` with `tools` behind the real client authenticator, on a real
  * socket. The descriptor can be swapped, as when its address comes to answer
@@ -91,17 +117,11 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
   /** More of its HTTP routes, whose handlers get the same auth and settings. */
   routes: Layer.Layer<never, E2, R2> = Layer.empty,
   /** Its threads, as the routes a link calls outside `/mcp` see them. */
-  threads: Layer.Layer<ThreadManagement.ThreadManagementService> = Layer.mock(
-    ThreadManagement.ThreadManagementService,
-  )({}),
+  threads: Layer.Layer<ThreadManagement.ThreadManagementService> = layerPeerServices,
   /** Its projects, launches and Git, as its worktree-base route sees them. */
   worktrees: Layer.Layer<
     ProjectService.ProjectService | ThreadLaunch.ThreadLaunchService | GitVcsDriver.GitVcsDriver
-  > = Layer.mergeAll(
-    Layer.mock(ProjectService.ProjectService)({}),
-    Layer.mock(ThreadLaunch.ThreadLaunchService)({}),
-    Layer.mock(GitVcsDriver.GitVcsDriver)({}),
-  ),
+  > = layerPeerServices,
   managedPolicy?: ManagedPolicySummary,
 ) =>
   Effect.gen(function* () {
