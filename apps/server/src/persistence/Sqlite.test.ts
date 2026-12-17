@@ -79,6 +79,48 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("restores dropped fork indexes when a database at head is opened", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-sqlite-fork-indexes-" });
+    const dbPath = path.join(tempDir, "state.sqlite");
+    const forkIndexes = [
+      "orchestration_v2_projection_subagents_remote_parent_done_idx",
+      "orchestration_v2_projection_turn_items_transient_failure_idx",
+    ];
+    const readSchema = Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* sql<{ readonly migration_id: number; readonly name: string }>`
+        SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
+      `;
+      const indexes = yield* sql<{ readonly name: string }>`
+        SELECT name FROM sqlite_schema WHERE type = 'index' AND name IN ${sql.in(forkIndexes)}
+        ORDER BY name
+      `;
+      return {
+        ledger: ledger.map((row) => [row.migration_id, row.name] as const),
+        indexes: indexes.map(({ name }) => name),
+      };
+    });
+
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      for (const name of forkIndexes) yield* sql.unsafe(`DROP INDEX ${name}`);
+      assert.deepStrictEqual((yield* readSchema).indexes, []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+
+    const reopened = yield* readSchema.pipe(
+      Effect.provide(
+        SqlitePersistence.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer)),
+      ),
+    );
+    assert.deepStrictEqual(reopened.indexes, forkIndexes);
+    assert.deepStrictEqual(reopened.ledger, migrationManifest);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 const ownT3Home = Effect.fn(function* () {
   const { serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
   // An empty home, so no boot service installed on this machine is read.
