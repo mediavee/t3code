@@ -7,6 +7,7 @@ import {
   EventId,
   NodeId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   PlanId,
   ProjectId,
@@ -22,6 +23,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { DELEGATED_CHILD_COMMAND_HOLD_MS } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -2486,6 +2488,153 @@ it.effect("retries settling a held task whose command hold expires during a fail
     ),
   );
 });
+
+// The restarted server never saw the roster change, so only its recovery can hold the task.
+it.effect.each([
+  { release: "past its bound, names its command", commandEnds: false },
+  { release: "once its command ends, settles without it", commandEnds: true },
+])("a task held by its child's command across a restart, $release", ({ commandEnds }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const server = ProviderReplayHarness.layerWithRegistry(
+      { name: "control-reads-restart" },
+      ProviderAdapterRegistry.layerFromAdapters([adapter]),
+      { databaseLayer: Layer.succeed(SqlClient.SqlClient, sql), runEffectWorker: false },
+    );
+    const parentThreadId = ThreadId.make("thread:restart-hold-parent");
+    const providerThreadId = ProviderThreadId.make("provider-thread:restart-hold-child");
+    const now = yield* DateTime.now;
+    const childProviderThread = (
+      providerThread: OrchestrationV2ProviderThread,
+      childThreadId: ThreadId,
+    ) => ({ ...providerThread, id: providerThreadId, appThreadId: childThreadId });
+
+    const seeded = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const runtime = yield* Layer.build(server);
+        const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
+        const projections = Context.get(runtime, ProjectionStore.ProjectionStoreV2);
+        const eventSink = Context.get(runtime, EventSink.EventSinkV2);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("create-restart-hold-parent"),
+          threadId: parentThreadId,
+          projectId: ProjectId.make("project:restart-hold"),
+          title: "Parent",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("start-restart-hold-parent"),
+          threadId: parentThreadId,
+          messageId: MessageId.make("message:restart-hold-parent"),
+          text: "Delegate the work",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const parent = yield* projections.getThreadRecords(parentThreadId, [
+          "runs",
+          "providerThreads",
+        ]);
+        const parentRun = parent.runs[0]!;
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("delegate-restart-hold"),
+          parentThreadId,
+          parentRunId: parentRun.id,
+          parentNodeId: parentRun.rootNodeId!,
+          task: "Start a dev server",
+          completionWake: "always",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        const task = (yield* projections.getThreadRecords(parentThreadId, ["subagents"]))
+          .subagents[0]!;
+        const childThreadId = task.childThreadId!;
+        const childRun = (yield* projections.getThreadRecords(childThreadId, ["runs"])).runs[0]!;
+        // The child's turn ends with a command it did not await as this server stops.
+        yield* eventSink.write({
+          commandId: CommandId.make("command:runtime-reconcile:restart-hold"),
+          events: [
+            {
+              id: EventId.make("event:restart-hold:child-provider-thread"),
+              type: "provider-thread.updated",
+              threadId: childThreadId,
+              occurredAt: now,
+              payload: {
+                ...childProviderThread(parent.providerThreads[0]!, childThreadId),
+                pendingBackgroundTasks: [{ taskId: "dev-server", kind: "command" }],
+              },
+            },
+            {
+              id: EventId.make("event:restart-hold:child-completed"),
+              type: "run.updated",
+              threadId: childThreadId,
+              runId: childRun.id,
+              occurredAt: now,
+              payload: { ...childRun, providerThreadId, status: "completed", completedAt: now },
+            },
+          ],
+        });
+        return { taskId: task.id, childThreadId, providerThread: parent.providerThreads[0]! };
+      }),
+    );
+    const runtime = yield* Layer.build(server);
+    const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
+    const projections = Context.get(runtime, ProjectionStore.ProjectionStoreV2);
+    const eventSink = Context.get(runtime, EventSink.EventSinkV2);
+    const taskOf = projections
+      .getThreadRecords(parentThreadId, ["subagents"])
+      .pipe(Effect.map(({ subagents }) => subagents.find((task) => task.id === seeded.taskId)));
+    yield* orchestrator.recoverDelegatedTasks;
+    assert.isNull((yield* taskOf)?.result);
+
+    const settled = yield* orchestrator.streamDomainEvents.pipe(
+      Stream.filter(
+        (event) =>
+          event.type === "subagent.updated" &&
+          event.payload.id === seeded.taskId &&
+          event.payload.result !== null,
+      ),
+      Stream.runHead,
+      Effect.forkChild({ startImmediately: true }),
+    );
+    if (commandEnds) {
+      yield* eventSink.write({
+        commandId: CommandId.make("command:runtime-reconcile:restart-hold-command-ended"),
+        events: [
+          {
+            id: EventId.make("event:restart-hold:child-command-ended"),
+            type: "provider-thread.updated",
+            threadId: seeded.childThreadId,
+            occurredAt: now,
+            payload: {
+              ...childProviderThread(seeded.providerThread, seeded.childThreadId),
+              pendingBackgroundTasks: [],
+            },
+          },
+        ],
+      });
+    } else {
+      yield* TestClock.adjust(DELEGATED_CHILD_COMMAND_HOLD_MS);
+    }
+    yield* Fiber.join(settled);
+    const finished = yield* taskOf;
+    assert.equal(finished?.status, "completed");
+    assert.equal(finished?.result?.includes("- dev-server"), !commandEnds);
+  }).pipe(Effect.provide(layerDatabase)),
+);
 
 it.effect("replays a thread.create receipt without changing the thread", () =>
   Effect.gen(function* () {
