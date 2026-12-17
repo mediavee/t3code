@@ -43,23 +43,6 @@ const forkColumns = [
     statement: "ALTER TABLE scheduled_tasks ADD COLUMN last_run_thread_id TEXT",
   },
   {
-    // An owner-set command run before each scheduled occurrence.
-    table: "scheduled_tasks",
-    column: "gate_json",
-    statement: "ALTER TABLE scheduled_tasks ADD COLUMN gate_json TEXT",
-  },
-  {
-    // The hash of the gate output that last started a run, so unchanged output skips.
-    table: "scheduled_tasks",
-    column: "gate_last_hash",
-    statement: "ALTER TABLE scheduled_tasks ADD COLUMN gate_last_hash TEXT",
-  },
-  {
-    table: "scheduled_tasks",
-    column: "gate_result_json",
-    statement: "ALTER TABLE scheduled_tasks ADD COLUMN gate_result_json TEXT",
-  },
-  {
     // When retention last dropped this archived thread's tool details; archiving again re-arms it.
     table: "orchestration_v2_projection_threads",
     column: "payload_trimmed_at",
