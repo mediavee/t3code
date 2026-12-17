@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { DELEGATED_CHILD_COMMAND_HOLD_MS } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Effect from "effect/Effect";
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
@@ -192,6 +194,69 @@ describe("Spec: Delegated Completion Delivery", () => {
       );
     },
   );
+
+  it.effect("holds each follow-up to its own bound on the commands its runs left running", () => {
+    const parent = Thread.ref("followup-bounds-parent");
+    const child = Thread.ref("followup-bounds-child");
+    const fromParent = {
+      senderThreadId: parent,
+      createdBy: "agent",
+      creationSource: "mcp",
+    } as const;
+    const taskResult = (prompt: string) => (p: OrchestrationV2ThreadProjection) =>
+      p.subagents.find((task) => task.prompt.includes(prompt))?.result ?? null;
+    return story(
+      Story.runningTurn(parent, "delegate a build"),
+      Story.when(Thread.delegate(parent, "build it", { as: child, completionWake: "always" })),
+      Story.turnStarts(child, /build it/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.assistantMessage(child, "BUILT")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /BUILT/),
+      Story.emit(Provider.turnCompleted(parent)),
+
+      // Follow-up A ends leaving a command running while follow-up B waits behind it.
+      Story.when(Thread.send(child, "Follow-up a", fromParent)),
+      Story.turnStarts(child, /Follow-up a/),
+      Story.when(Thread.queue(child, "Follow-up b", fromParent)),
+      Story.emit(
+        Provider.backgroundTasks(child, [
+          { taskId: "cmd-a", kind: "command", description: "pnpm gate" },
+        ]),
+      ),
+      Story.emit(Provider.assistantMessage(child, "A-REPLY")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(child, /Follow-up b/),
+      Story.projection(parent, (p) => assert.isNull(taskResult("Follow-up a")(p))),
+
+      // B ends later: its result names none of A's commands, and its turn does not move A's bound.
+      Story.advance("10 minutes"),
+      Story.emit(Provider.assistantMessage(child, "B-REPLY")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /B-REPLY/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.projection(parent, (p) => {
+        assert.isNull(taskResult("Follow-up a")(p));
+        assert.equal(taskResult("Follow-up b")(p), "B-REPLY");
+      }),
+
+      // A's bound runs from A's own turn: 15 minutes, not 15 after B's.
+      Story.advance(DELEGATED_CHILD_COMMAND_HOLD_MS - 10 * 60_000),
+      Story.turnStarts(parent, /A-REPLY/),
+      Story.projection(parent, (p) => {
+        assert.equal(
+          taskResult("Follow-up a")(p),
+          [
+            "A-REPLY",
+            "",
+            "Background commands still running, not awaited, when this result was sent:",
+            "- cmd-a: pnpm gate",
+          ].join("\n"),
+        );
+      }),
+      Story.emit(Provider.turnCompleted(parent)),
+    );
+  });
 
   it.effect("waits for a child's self-queued run before settling and waking the parent", () => {
     const parent = Thread.ref("self-queued-parent");

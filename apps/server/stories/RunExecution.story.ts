@@ -3,9 +3,12 @@ import {
   ChatAttachmentId,
   ChatFileAttachment,
   type OrchestrationV2ThreadProjection,
+  TurnItemId,
 } from "@t3tools/contracts";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import * as Quiescence from "@t3tools/shared/Quiescence";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { CodexAppServerRequestError } from "effect-codex-app-server/errors";
 import { vi } from "vite-plus/test";
@@ -203,6 +206,69 @@ describe("Spec: Run Execution", () => {
       );
     },
   );
+
+  it.effect("names a lost background command once when its own item is still open", () => {
+    const exitStory = Story.make({
+      name: "exit-note-open-command-item",
+      providers: {
+        claudeAgent: { driver: "claudeAgent", backgroundTasksEndWithProcess: true },
+      },
+    });
+    const t1 = Thread.ref("exit-note-open-command-item");
+    const taskId = "dev-server";
+    return exitStory(
+      Story.runningTurn(t1, "Serve the app in the background."),
+      Story.emit({
+        _tag: "ProviderEventBuilder",
+        label: `command ${taskId} item (running)`,
+        threadId: t1,
+        build: Effect.fn("Story.openCommandItem")(function* (turn) {
+          const now = yield* DateTime.now;
+          const itemId = TurnItemId.make(`item:${taskId}`);
+          return {
+            events: [
+              {
+                type: "turn_item.updated",
+                driver: turn.driver,
+                turnItem: {
+                  id: itemId,
+                  threadId: turn.threadId,
+                  runId: turn.runId,
+                  nodeId: turn.rootNodeId,
+                  providerThreadId: turn.providerThreadId,
+                  providerTurnId: turn.providerTurnId,
+                  nativeItemRef: { driver: turn.driver, nativeId: taskId, strength: "strong" },
+                  parentItemId: null,
+                  ordinal: turn.runOrdinal * 100 + 1,
+                  type: "command_execution",
+                  status: "running",
+                  title: null,
+                  input: "python3 -m http.server",
+                  startedAt: now,
+                  completedAt: null,
+                  updatedAt: now,
+                },
+              },
+            ],
+            ingested: (event) => event.type === "turn-item.updated" && event.payload.id === itemId,
+          };
+        }),
+      }),
+      Story.emit(
+        Provider.backgroundTasks(t1, [
+          { taskId, kind: "command", description: "python3 -m http.server" },
+        ]),
+      ),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.emit(Provider.streamFailed(t1, { cause: "provider process exited" })),
+      Story.runs(t1, ["completed"]),
+      Story.projection(t1, (p) => {
+        assert.deepEqual(p.runs[0]?.restartCancelledBackgroundWork, [
+          { kind: "shell", label: "python3 -m http.server", id: `item:${taskId}` },
+        ]);
+      }),
+    );
+  });
 
   it.effect("settles a run's native children when a workspace handoff ends its root turn", () => {
     const parent = Thread.ref("handoff-parent");
@@ -472,6 +538,48 @@ describe("Regressions: Run Execution", () => {
         Story.runs(t1, ["failed"]),
         Story.projection(t1, (p) => {
           assert.isTrue(errorText(p).some((message) => message.includes(rejection)));
+        }),
+      );
+    },
+  );
+
+  it.effect.each([
+    { name: "a lost runtime is retryable", cause: "provider process exited", retryable: true },
+    {
+      // Codex may have started the turn it never confirmed, so resuming could run it twice.
+      name: "an unanswered turn/start is not",
+      cause: { _tag: "CodexAppServerUnresponsiveError", method: "turn/start" },
+      retryable: null,
+    },
+  ])(
+    "fails a run whose stream dies before its root turn reports: $name",
+    ({ cause, retryable }) => {
+      const t1 = Thread.ref(`lost-before-root-${retryable === true ? "retryable" : "unanswered"}`);
+      return story(
+        Story.when(Thread.create(t1)),
+        Story.when(Thread.send(t1, "work")),
+        Story.call(Provider.startTurn, { threadId: t1 }),
+        Story.succeed(Provider.startTurn),
+        Story.emit({
+          _tag: "ProviderEventBuilder",
+          label: "event stream failed before the root turn",
+          threadId: t1,
+          build: (turn) =>
+            Effect.succeed({
+              events: [],
+              end: new ProviderAdapter.ProviderAdapterEventStreamError({
+                driver: turn.driver,
+                providerSessionId: turn.providerSessionId,
+                cause,
+              }),
+            }),
+        }),
+        Story.runs(t1, ["failed"]),
+        Story.projection(t1, (p) => {
+          const failures = p.turnItems.flatMap((item) =>
+            item.type === "error" ? [item.failure.retryable] : [],
+          );
+          assert.deepEqual(failures, [retryable]);
         }),
       );
     },
