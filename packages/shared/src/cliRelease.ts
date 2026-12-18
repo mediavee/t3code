@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { compareSemverVersions } from "./semver.ts";
 
 const CLI_RELEASE_REPOSITORY = "pingdotgg/t3code";
+export const FORK_RELEASE_REPOSITORY = "mediavee/t3code";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
@@ -43,24 +44,46 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
 }
 
 const CLI_RELEASE_DEFAULT_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;
+export const FORK_RELEASE_DEFAULT_BASE_URL = `https://github.com/${FORK_RELEASE_REPOSITORY}/releases/download`;
 
-export function cliReleaseDownloadBaseUrl(
-  version: string,
-  baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
-): string {
-  return `${(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v${version}`;
+export function isMediaveeForkVersion(version: string): boolean {
+  return version.includes("-mediavee.");
+}
+
+/** The GitHub repository whose releases a build of `version` updates from. */
+export function cliReleaseRepositoryFor(version: string | undefined): string {
+  return version !== undefined && isMediaveeForkVersion(version)
+    ? FORK_RELEASE_REPOSITORY
+    : CLI_RELEASE_REPOSITORY;
+}
+
+export function cliReleaseDownloadBaseUrl(version: string, baseUrl?: string | undefined): string {
+  const defaultBaseUrl = isMediaveeForkVersion(version)
+    ? FORK_RELEASE_DEFAULT_BASE_URL
+    : CLI_RELEASE_DEFAULT_BASE_URL;
+  return `${(baseUrl?.trim() || defaultBaseUrl).replace(/\/+$/, "")}/v${version}`;
 }
 
 /**
- * Why a mediavee/t3code build must not install a release from `releaseBaseUrl`: with none set
- * (no release base URL, no mirror), the default is upstream's, which would replace the fork.
+ * Why a mediavee/t3code build must not install a release from `releaseBaseUrl`: one pointing at
+ * upstream's releases would replace the fork. Unset, a fork build uses the fork's own releases.
  */
 export function forkUpstreamUpdateRefusal(
   currentVersion: string,
   releaseBaseUrl: string | undefined,
 ): string | undefined {
-  if (!currentVersion.includes("-mediavee.") || releaseBaseUrl?.trim()) return undefined;
-  return `t3@${currentVersion} is a mediavee/t3code fork build; installing a release from ${CLI_RELEASE_REPOSITORY} would replace the fork with upstream. Set ${CLI_RELEASE_BASE_URL_ENV} to the fork's release downloads.`;
+  if (!isMediaveeForkVersion(currentVersion)) return undefined;
+  const url = URL.parse(releaseBaseUrl?.trim() ?? "");
+  if (url === null) return undefined;
+  const upstreamPath = `/${CLI_RELEASE_REPOSITORY}`;
+  const path = url.pathname.toLowerCase();
+  const pointsAtUpstream =
+    ["github.com", "api.github.com"].includes(url.hostname.toLowerCase()) &&
+    (path === upstreamPath ||
+      path.startsWith(`${upstreamPath}/`) ||
+      path.startsWith(`/repos${upstreamPath}/`));
+  if (!pointsAtUpstream) return undefined;
+  return `t3@${currentVersion} is a mediavee/t3code fork build; installing a release from ${CLI_RELEASE_REPOSITORY} would replace the fork with upstream. Unset ${CLI_RELEASE_BASE_URL_ENV} to use ${FORK_RELEASE_REPOSITORY}'s releases.`;
 }
 
 /** `segments` added to `baseUrl`'s path, keeping its query, such as a signed mirror URL's token. */
@@ -97,7 +120,9 @@ export const CLI_RELEASE_CHANNELS: ReadonlyArray<CliReleaseChannel> = [
   "preview",
 ];
 
+/** Fork builds follow upstream's nightlies, so they share the Nightly track. */
 export function cliReleaseChannelOf(version: string): CliReleaseChannel {
+  if (/^[^-+]+-mediavee\.[0-9A-Za-z.-]+$/.test(version)) return "nightly";
   const channel = /^[^-+]+-(nightly|preview)\.\d{8}\.\d+$/.exec(version)?.[1];
   return channel === "nightly" || channel === "preview" ? channel : "stable";
 }
@@ -150,23 +175,29 @@ export function acceptsTrackSwitchRelease(
 }
 
 /** Page until the channel matches; nightlies can push preview/stable releases past the first page. */
-export function cliReleaseIndexPageUrl(page: number, pageSize = 100): string {
-  return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=${pageSize}&page=${page}`;
+export function cliReleaseIndexPageUrl(
+  page: number,
+  pageSize = 100,
+  repository = CLI_RELEASE_REPOSITORY,
+): string {
+  return `https://api.github.com/repos/${repository}/releases?per_page=${pageSize}&page=${page}`;
 }
 
-/** Draft assets are not publicly downloadable; include them only when authenticated. */
+/** Draft assets are not publicly downloadable; include them only when authenticated. `forkOnly`
+ * matches only mediavee/t3code fork builds; otherwise fork builds never match. */
 export function newestCliReleaseVersion(
   releases: ReadonlyArray<{
     readonly tag_name: string;
     readonly draft?: boolean | undefined;
   }>,
   channel: CliReleaseChannel,
-  options?: { readonly includeDrafts?: boolean },
+  options?: { readonly includeDrafts?: boolean; readonly forkOnly?: boolean },
 ): string | undefined {
   for (const release of releases) {
     if (release.draft && options?.includeDrafts !== true) continue;
     const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
     if (version === undefined) continue;
+    if (isMediaveeForkVersion(version) !== (options?.forkOnly === true)) continue;
     if (cliReleaseChannelOf(version) === channel) return version;
   }
   return undefined;
