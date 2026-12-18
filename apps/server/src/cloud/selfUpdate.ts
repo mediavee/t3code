@@ -24,8 +24,11 @@ import { HttpClient } from "effect/http";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
+  cliReleaseRepositoryFor,
   crossesReleaseTrack,
+  FORK_RELEASE_DEFAULT_BASE_URL,
   forkUpstreamUpdateRefusal,
+  isMediaveeForkVersion,
 } from "@t3tools/shared/cliRelease";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -162,9 +165,15 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (option
   const arch = yield* HostProcess.Architecture;
   const httpClient = yield* HttpClient.HttpClient;
   const mirror = managedUpdateMirror(policy.document);
-  const releaseBaseUrl =
+  const explicitReleaseBaseUrl =
     mirror?.feedUrl ??
-    Option.getOrUndefined(yield* Config.String(CLI_RELEASE_BASE_URL_ENV).pipe(Config.option));
+    (Option.getOrUndefined(
+      yield* Config.String(CLI_RELEASE_BASE_URL_ENV).pipe(Config.option),
+    )?.trim() ||
+      undefined);
+  const releaseBaseUrl =
+    explicitReleaseBaseUrl ??
+    (isMediaveeForkVersion(currentVersion) ? FORK_RELEASE_DEFAULT_BASE_URL : undefined);
   const installing = yield* Ref.make(false);
 
   yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: launcher.managed }).pipe(
@@ -217,7 +226,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (option
       );
     }
 
-    const forkRefusal = forkUpstreamUpdateRefusal(currentVersion, releaseBaseUrl);
+    const forkRefusal = forkUpstreamUpdateRefusal(currentVersion, explicitReleaseBaseUrl);
     if (forkRefusal !== undefined) return yield* failWith(forkRefusal);
     const unsafeCrossing = crossesTrackUnsafely(input);
     if (unsafeCrossing !== null) return yield* failWith(unsafeCrossing);
@@ -318,15 +327,18 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (option
     serverConfig.devUrl === undefined &&
     channel !== "preview" &&
     managedUpdateRefusal(policy.document, channel) === undefined &&
-    // A fork build finds its releases only through a managed mirror: the newest-version lookup
-    // reads upstream's release index even when a fork download base is set.
-    (mirror !== undefined || !currentVersion.includes("-mediavee."))
+    forkUpstreamUpdateRefusal(currentVersion, explicitReleaseBaseUrl) === undefined
   ) {
     let staged: string | undefined;
     const stageLatest = Effect.fn("cloud.server_self_update.stage_latest")(function* () {
       if (yield* Ref.get(installing)) return;
       const targetVersion = yield* mirror === undefined
-        ? resolveNewestVersion(channel)
+        ? resolveNewestVersion(
+            channel,
+            undefined,
+            undefined,
+            cliReleaseRepositoryFor(currentVersion),
+          )
         : resolveMirrorVersion(mirror, channel);
       if (
         !isExactServiceVersion(targetVersion) ||

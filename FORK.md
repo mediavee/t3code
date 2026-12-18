@@ -10,10 +10,15 @@ agent runs a day. Rebase, build and prerelease then run on their own; **deployme
 
 - Upstream owns every numbered migration (`apps/server/src/persistence/Migrations/NNN_*.ts`). Fork schema
   work goes in unnumbered idempotent hooks such as `Migrations/ForkIndexes.ts`; a test enforces it.
-- A `-mediavee.` build never updates itself from upstream (no desktop feed, no upstream self-update default);
-  a build check enforces it.
+- A `-mediavee.` build updates only from mediavee/t3code releases: the desktop feed is the fork's
+  `releases/latest/download`, `t3 update` and the server Update button list and download the fork's
+  releases. A build check refuses an upstream desktop feed, and an upstream `T3CODE_RELEASE_BASE_URL` is
+  refused unless `t3 update --allow-upstream` asks to replace the fork.
 - Never open a PR on pingdotgg/t3code (`gh pr create --repo mediavee/t3code`, never `pull_request_create`).
-- Versions read `<upstream base version>-mediavee.<fork sha, 10 chars>`, never a bare upstream version.
+- Versions read `<upstream base version>-mediavee.<YYYYMMDD>.<seq>`, never a bare upstream version:
+  `<seq>` is the upstream nightly's run number, and a rebuild of the same tag adds `.N`
+  (`0.1.17-mediavee.20261218.6418.1`). Both parts are numeric so SemVer orders releases, which the
+  updaters rely on; the fork SHA goes in the release notes. Fork builds read as Nightly.
 - fork/main is always `<nightly tag> + the fork's commits`, with no merge commit: each sync rebases those
   commits onto the new tag and force-pushes, so `git log <tag>..fork/main` is the whole fork. Land fork work
   as one linear commit (squash or rebase, never a merge commit), and after a sync move an open branch with
@@ -60,8 +65,12 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
    From here on `<T>` is landed: a failure in steps 4-5 is reported in this thread and fixed there.
 4. **Build.** Give both build workers the new fork/main SHA and check both archives carry the same
    `<version>`. Darwin arm64 archive and desktop DMG on the mini (a worker in this project; `RUSTC_WRAPPER=`
-   for cargo), linux-x64 archive on dev2, each smoke-tested in a sandbox `HOME`. Publish a prerelease
-   `v<version>` on mediavee/t3code (`--prerelease --latest=false`) with the three files and one `SHA256SUMS`.
+   for cargo), linux-x64 archive on dev2, each smoke-tested in a sandbox `HOME`. Publish `v<version>` on
+   mediavee/t3code as a full release with `--latest` (the desktop feed reads `releases/latest/download`,
+   which skips prereleases) carrying `nightly-mac.yml`, the `.zip` it names, the `.dmg`,
+   `t3-<version>-darwin-arm64.tar.gz`, `t3-<version>-linux-x64.tar.gz` and one `SHA256SUMS`. The desktop
+   and server Update buttons then offer it and servers stage it, but nothing installs without a click or
+   step 7.
 5. **Prepare the deploy.** A mediavee/infra PR moving `T3_VERSION` and `T3_SERVER_VERSION` in
    `dev2/agent-bootstrap.sh` and the versions in `macmini/services/t3code.md` and `macmini/agent-stack.md`;
    do not merge it.
