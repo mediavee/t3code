@@ -2,19 +2,80 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   cliArchiveTarCommand,
+  cliReleaseAssetUrl,
+  cliReleaseChannelOf,
+  cliReleaseDownloadBaseUrl,
+  cliReleaseIndexPageUrl,
+  cliReleaseRepositoryFor,
+  desktopUpdateChannelOf,
   forkUpstreamUpdateRefusal,
   newestCliReleaseVersion,
   parseChecksums,
 } from "./cliRelease.ts";
+import { compareSemverVersions } from "./semver.ts";
 
 describe("cliRelease", () => {
-  it("keeps a fork build off upstream releases unless a release base URL is set", () => {
-    const fork = "0.1.15-mediavee.692292e686";
-    expect(forkUpstreamUpdateRefusal(fork, undefined)).toContain("mediavee/t3code fork build");
-    expect(forkUpstreamUpdateRefusal(fork, "  ")).toBeDefined();
+  it("keeps a fork build on the fork's releases and refuses an upstream release base", () => {
+    const fork = "0.1.17-mediavee.20261218.6418";
+    expect(forkUpstreamUpdateRefusal(fork, undefined)).toBeUndefined();
+    expect(forkUpstreamUpdateRefusal(fork, "  ")).toBeUndefined();
     expect(forkUpstreamUpdateRefusal(fork, "https://mirror.example/t3code")).toBeUndefined();
-    expect(forkUpstreamUpdateRefusal("0.1.15", undefined)).toBeUndefined();
-    expect(forkUpstreamUpdateRefusal("0.1.15-nightly.20261201.3", undefined)).toBeUndefined();
+    expect(
+      forkUpstreamUpdateRefusal(fork, "https://github.com/mediavee/t3code/releases/download"),
+    ).toBeUndefined();
+    for (const upstream of [
+      "https://github.com/pingdotgg/t3code/releases/download",
+      "https://GitHub.com/PingDotGG/T3Code/releases/download/",
+    ]) {
+      expect(forkUpstreamUpdateRefusal(fork, upstream)).toContain("mediavee/t3code fork build");
+    }
+    expect(
+      forkUpstreamUpdateRefusal("0.1.15", "https://github.com/pingdotgg/t3code/releases/download"),
+    ).toBeUndefined();
+
+    expect(cliReleaseRepositoryFor(fork)).toBe("mediavee/t3code");
+    expect(cliReleaseRepositoryFor("0.1.17-nightly.20261218.3")).toBe("pingdotgg/t3code");
+    expect(cliReleaseRepositoryFor(undefined)).toBe("pingdotgg/t3code");
+    expect(cliReleaseDownloadBaseUrl(fork)).toBe(
+      `https://github.com/mediavee/t3code/releases/download/v${fork}`,
+    );
+    expect(cliReleaseDownloadBaseUrl("0.1.17", " ")).toBe(
+      "https://github.com/pingdotgg/t3code/releases/download/v0.1.17",
+    );
+    expect(cliReleaseAssetUrl("0.1.17", "SHA256SUMS")).toBe(
+      "https://github.com/pingdotgg/t3code/releases/download/v0.1.17/SHA256SUMS",
+    );
+    expect(cliReleaseIndexPageUrl(2, 5, "mediavee/t3code")).toBe(
+      "https://api.github.com/repos/mediavee/t3code/releases?per_page=5&page=2",
+    );
+  });
+
+  it("puts fork builds on the Nightly track in release order", () => {
+    expect(cliReleaseChannelOf("0.1.17-mediavee.20261218.6418")).toBe("nightly");
+    expect(cliReleaseChannelOf("0.1.17-mediavee.20261218.6418.2")).toBe("nightly");
+    expect(desktopUpdateChannelOf("0.1.17-mediavee.20261218.6418")).toBe("nightly");
+    const ordered = [
+      "0.1.17-mediavee.20261218.6418",
+      "0.1.17-mediavee.20261218.6418.1",
+      "0.1.17-mediavee.20261219.6420",
+      "0.1.18-mediavee.20261102.1",
+    ];
+    for (let index = 1; index < ordered.length; index += 1) {
+      expect(compareSemverVersions(ordered[index]!, ordered[index - 1]!)).toBe(1);
+    }
+
+    const releases = [
+      { tag_name: "v0.1.18-nightly.20261219.7" },
+      { tag_name: "v0.1.17-mediavee.20261219.6420" },
+      { tag_name: "v0.1.17-mediavee.20261218.6418" },
+    ];
+    expect(newestCliReleaseVersion(releases, "nightly", { forkOnly: true })).toBe(
+      "0.1.17-mediavee.20261219.6420",
+    );
+    expect(newestCliReleaseVersion(releases, "nightly")).toBe("0.1.18-nightly.20261219.7");
+    expect(
+      newestCliReleaseVersion(releases.slice(1), "nightly", { forkOnly: false }),
+    ).toBeUndefined();
   });
 
   it("parses sha256sum output including binary-mode markers", () => {

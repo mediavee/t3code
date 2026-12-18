@@ -29,6 +29,7 @@ import {
   resolveMacFileExclusions,
   resolveMacWebAuthnEntitlements,
   resolveMacPasskeySigningConfiguration,
+  resolveDesktopUpdateChannel,
   resolveMergedStageDependencies,
   StagePackageMutationOutsideStageError,
   stageWslRuntimeArchive,
@@ -366,29 +367,44 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("refuses an upstream update feed in a fork build", () =>
-    Effect.gen(function* () {
-      const forkVersion = "0.1.11-mediavee.3a9e8a6392";
-      const build = (env: Record<string, string>) =>
-        createBuildConfig("mac", "dmg", forkVersion, false, false, undefined, undefined).pipe(
-          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
-        );
+  it.effect(
+    "gives a fork build the fork's latest release as a Nightly feed, never upstream's",
+    () =>
+      Effect.gen(function* () {
+        const forkVersion = "0.1.17-mediavee.20261218.6418";
+        const build = (env: Record<string, string>) =>
+          createBuildConfig("mac", "dmg", forkVersion, false, false, undefined, undefined).pipe(
+            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+          );
 
-      for (const env of [
-        { GITHUB_REPOSITORY: "pingdotgg/t3code" },
-        {
-          GITHUB_REPOSITORY: "mediavee/t3code",
-          T3CODE_DESKTOP_UPDATE_REPOSITORY: "PingDotGG/t3code",
-        },
-      ]) {
-        const failure = yield* Effect.flip(build(env));
-        assert.instanceOf(failure, ForkUpstreamUpdateFeedError);
-      }
-      assert.isNull((yield* build({})).publish);
-      assert.deepStrictEqual((yield* build({ GITHUB_REPOSITORY: "mediavee/t3code" })).publish, [
-        { provider: "github", owner: "mediavee", repo: "t3code", releaseType: "release" },
-      ]);
-    }),
+        for (const env of [
+          { GITHUB_REPOSITORY: "pingdotgg/t3code" },
+          {
+            GITHUB_REPOSITORY: "mediavee/t3code",
+            T3CODE_DESKTOP_UPDATE_REPOSITORY: "PingDotGG/t3code",
+          },
+        ]) {
+          const failure = yield* Effect.flip(build(env));
+          assert.instanceOf(failure, ForkUpstreamUpdateFeedError);
+        }
+        const feed = (repository: string) => [
+          {
+            provider: "generic",
+            url: `https://github.com/${repository}/releases/latest/download`,
+            channel: "nightly",
+          },
+        ];
+        assert.deepStrictEqual((yield* build({})).publish, feed("mediavee/t3code"));
+        assert.deepStrictEqual(
+          (yield* build({ GITHUB_REPOSITORY: "mediavee/t3code" })).publish,
+          feed("mediavee/t3code"),
+        );
+        assert.deepStrictEqual(
+          (yield* build({ T3CODE_DESKTOP_UPDATE_REPOSITORY: "example/t3code-fork" })).publish,
+          feed("example/t3code-fork"),
+        );
+        assert.equal(resolveDesktopUpdateChannel(forkVersion), "nightly");
+      }),
   );
 
   it.effect("packages every platform with Node inspector flags off and run-as-Node left on", () =>
