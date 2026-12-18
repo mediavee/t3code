@@ -2942,7 +2942,9 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
 });
 
 export function resolveDesktopUpdateChannel(version: string): "latest" | "nightly" {
-  return /-nightly\.\d{8}\.\d+$/.test(version) ? "nightly" : "latest";
+  return /-nightly\.\d{8}\.\d+$/.test(version) || version.includes("-mediavee.")
+    ? "nightly"
+    : "latest";
 }
 
 export function isDesktopPreviewVersion(version: string): boolean {
@@ -3060,18 +3062,26 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   buildConfig.publish = null;
   if (!isDesktopPreviewVersion(version)) {
     const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
+    const forkBuild = version.includes("-mediavee.");
     // An upstream feed in a fork build would let the updater swap the fork for an upstream release.
-    if (
-      publishConfig &&
-      version.includes("-mediavee.") &&
-      publishConfig.owner.toLowerCase() === "pingdotgg"
-    ) {
+    if (forkBuild && publishConfig?.owner.toLowerCase() === "pingdotgg") {
       return yield* new ForkUpstreamUpdateFeedError({
         version,
         repository: `${publishConfig.owner}/${publishConfig.repo}`,
       });
     }
-    if (publishConfig) {
+    if (forkBuild && (publishConfig !== undefined || !mockUpdates)) {
+      // electron-updater's GitHub provider keeps only prereleases whose first identifier is the
+      // channel, which `-mediavee.` tags never match; the latest release's files need no API call.
+      const { owner, repo } = publishConfig ?? { owner: "mediavee", repo: "t3code" };
+      buildConfig.publish = [
+        {
+          provider: "generic",
+          url: `https://github.com/${owner}/${repo}/releases/latest/download`,
+          channel: updateChannel,
+        },
+      ];
+    } else if (publishConfig) {
       buildConfig.publish = [publishConfig];
     } else if (mockUpdates) {
       buildConfig.publish = [

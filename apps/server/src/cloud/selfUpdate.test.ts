@@ -37,6 +37,7 @@ interface HarnessOptions {
   readonly desktopAppUpdate?: DesktopAppUpdate.DesktopAppUpdate["Service"];
   readonly policy?: ManagedPolicyDocument;
   readonly currentVersion?: string;
+  readonly releaseVersion?: string;
 }
 
 const archiveBytes = new TextEncoder().encode("not really a tarball");
@@ -51,7 +52,11 @@ const releaseHttpClient = (order: string[], urls: string[], beforeDownload?: Eff
         ).join("");
         return HttpClientResponse.fromWeb(
           request,
-          new Response(`${hex}  t3-1.1.0-linux-x64.tar.gz\n`),
+          new Response(
+            ["1.1.0", "1.1.0-mediavee.20261218.2"]
+              .map((version) => `${hex}  t3-${version}-linux-x64.tar.gz\n`)
+              .join(""),
+          ),
         );
       }
       if (beforeDownload) yield* beforeDownload;
@@ -123,7 +128,11 @@ const makeHarness = Effect.fn("test.make_self_update_harness")(function* (
         const result =
           options.preflight === "blocked"
             ? { status: "blocked", version: "1.1.0", reason: "local update required" }
-            : { status: "ready", version: "1.1.0", launcherProtocol: Number(named) };
+            : {
+                status: "ready",
+                version: options.releaseVersion ?? "1.1.0",
+                launcherProtocol: Number(named),
+              };
         return {
           stdout: JSON.stringify(result),
           stderr: "",
@@ -300,39 +309,65 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     }),
   );
 
-  it.effect("keeps a fork build off upstream releases unless a mirror is set", () =>
+  it.effect("updates a fork build from the fork's releases, never upstream's", () =>
     Effect.gen(function* () {
-      const currentVersion = "1.0.0-mediavee.692292e686";
-      const upstream = yield* makeHarness({ currentVersion });
-      const refusal = (yield* upstream.selfUpdate
-        .update({ targetVersion: "1.1.0" })
-        .pipe(Effect.flip)).reason;
-      expect(refusal).toContain("mediavee/t3code fork build");
-      expect(upstream.order).toEqual([]);
-      // Nor does it look for one in the background, even with a fork download base set.
-      const based = yield* makeHarness({ currentVersion }).pipe(
+      const currentVersion = "1.0.0-mediavee.20261201.1";
+      const forkRelease = "1.1.0-mediavee.20261218.2";
+      const forkDownloads = `https://github.com/mediavee/t3code/releases/download/v${forkRelease}/`;
+      const direct = yield* makeHarness({ currentVersion, releaseVersion: forkRelease });
+      expect((yield* direct.selfUpdate.update({ targetVersion: forkRelease })).updateId).toBe(
+        "launcher-id",
+      );
+      expect(direct.urls.length).toBeGreaterThan(0);
+      for (const url of direct.urls) expect(url.startsWith(forkDownloads)).toBe(true);
+
+      // The background check lists the fork's releases and stages only a fork build.
+      const listed: string[] = [];
+      const preflightStarted = yield* Deferred.make<void>();
+      yield* makeHarness({
+        currentVersion,
+        releaseVersion: forkRelease,
+        preflightStarted,
+        httpClient: releaseHttpClient([], []).pipe(
+          HttpClient.transform((response, request) => {
+            listed.push(request.url);
+            return new URL(request.url).hostname === "api.github.com"
+              ? Effect.succeed(
+                  HttpClientResponse.fromWeb(
+                    request,
+                    Response.json([
+                      { tag_name: "v1.2.0-nightly.20261218.5" },
+                      { tag_name: `v${forkRelease}` },
+                    ]),
+                  ),
+                )
+              : response;
+          }),
+        ),
+      });
+      yield* TestClock.adjust("1 minute");
+      yield* Deferred.await(preflightStarted);
+      expect(listed[0]).toMatch(/^https:\/\/api\.github\.com\/repos\/mediavee\/t3code\/releases\?/);
+      for (const url of listed.slice(1)) expect(url.startsWith(forkDownloads)).toBe(true);
+      expect(listed.length).toBeGreaterThan(1);
+
+      // An explicit release base on upstream is refused, in the foreground and the background.
+      const upstream = yield* makeHarness({ currentVersion }).pipe(
         Effect.provide(
           ConfigProvider.layer(
             ConfigProvider.fromUnknown({
-              T3CODE_RELEASE_BASE_URL: "https://github.com/mediavee/t3code/releases/download",
+              T3CODE_RELEASE_BASE_URL: "https://github.com/PingDotGG/t3code/releases/download",
             }),
           ),
         ),
       );
+      const refusal = (yield* upstream.selfUpdate
+        .update({ targetVersion: "1.1.0" })
+        .pipe(Effect.flip)).reason;
+      expect(refusal).toContain("mediavee/t3code fork build");
       yield* TestClock.adjust("2 hours");
       expect(upstream.urls).toEqual([]);
-      expect(based.urls).toEqual([]);
-      const mirrored = yield* makeHarness({
-        currentVersion,
-        policy: {
-          schemaVersion: 1,
-          organization: "Example Corp",
-          limits: { updates: { mode: "auto", feedUrl: "https://updates.example.com/t3code/" } },
-        },
-      });
-      expect((yield* mirrored.selfUpdate.update({ targetVersion: "1.1.0" })).updateId).toBe(
-        "launcher-id",
-      );
+      expect(upstream.order).toEqual([]);
     }),
   );
 

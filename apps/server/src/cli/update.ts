@@ -4,7 +4,11 @@ import {
   CLI_RELEASE_CHANNELS,
   cliReleaseIndexPageUrl,
   cliReleaseChannelOf,
+  cliReleaseRepositoryFor,
+  FORK_RELEASE_DEFAULT_BASE_URL,
+  FORK_RELEASE_REPOSITORY,
   forkUpstreamUpdateRefusal,
+  isMediaveeForkVersion,
   newestCliReleaseVersion,
   releaseAssetUrl,
   updateFeedFileName,
@@ -109,6 +113,7 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   channel: CliReleaseChannel,
   explicitGithubToken?: string | undefined,
   retryCommand?: string | undefined,
+  repository = cliReleaseRepositoryFor(undefined),
 ) {
   const httpClient = yield* HttpClient.HttpClient;
   const environment = yield* HostProcess.Environment;
@@ -117,7 +122,10 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   // background checks, then restart at page one at full size to avoid skipping releases.
   const recentCount = channel === "nightly" ? 5 : 20;
   for (let page = channel === "preview" ? 1 : 0; page <= RELEASE_INDEX_MAX_PAGES; page += 1) {
-    const url = page === 0 ? cliReleaseIndexPageUrl(1, recentCount) : cliReleaseIndexPageUrl(page);
+    const url =
+      page === 0
+        ? cliReleaseIndexPageUrl(1, recentCount, repository)
+        : cliReleaseIndexPageUrl(page, undefined, repository);
     const request = HttpClientRequest.get(url).pipe(
       HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
     );
@@ -155,6 +163,7 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     );
     const version = newestCliReleaseVersion(releases, channel, {
       includeDrafts: channel === "preview" && githubToken !== undefined,
+      forkOnly: repository === FORK_RELEASE_REPOSITORY,
     });
     if (version !== undefined) return version;
     if (releases.length === 0) break;
@@ -489,16 +498,21 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   if (refusal !== undefined) {
     return yield* new CliUpdateError({ reason: refusal });
   }
-  const releaseBaseUrl =
+  const explicitReleaseBaseUrl =
     mirror?.feedUrl ?? (environment[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined);
   const forkRefusal = input.allowUpstream
     ? undefined
-    : forkUpstreamUpdateRefusal(currentVersion, releaseBaseUrl);
+    : forkUpstreamUpdateRefusal(currentVersion, explicitReleaseBaseUrl);
   if (forkRefusal !== undefined) {
     return yield* new CliUpdateError({
       reason: `${forkRefusal} Pass --allow-upstream to install upstream anyway.`,
     });
   }
+  const forkReleases =
+    explicitReleaseBaseUrl === undefined &&
+    !input.allowUpstream &&
+    isMediaveeForkVersion(currentVersion);
+  const releaseBaseUrl = forkReleases ? FORK_RELEASE_DEFAULT_BASE_URL : explicitReleaseBaseUrl;
   if (input.requestedVersion !== undefined && !isExactServiceVersion(input.requestedVersion)) {
     return yield* new CliUpdateError({
       reason: `'${input.requestedVersion}' is not an exact t3 version.`,
@@ -517,7 +531,12 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     input.requestedVersion !== undefined
       ? Effect.succeed(input.requestedVersion)
       : mirror === undefined
-        ? resolveNewestVersion(channel, githubToken, retryCommand)
+        ? resolveNewestVersion(
+            channel,
+            githubToken,
+            retryCommand,
+            cliReleaseRepositoryFor(forkReleases ? currentVersion : undefined),
+          )
         : resolveMirrorVersion(mirror, channel)
   ).pipe(Effect.ensuring(Effect.sync(progress.finish)));
   const targetChannel = cliReleaseChannelOf(targetVersion);

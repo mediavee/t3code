@@ -182,6 +182,7 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
       readonly allowUpstream?: boolean;
     } = {},
     httpClient = HttpClient.make(() => Effect.die("unexpected release lookup")),
+    environment: NodeJS.ProcessEnv = {},
   ) =>
     runUpdate({
       baseDir: "/unused",
@@ -196,6 +197,7 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
       currentVersion: input.currentVersion,
     }).pipe(
       Effect.flip,
+      Effect.provideService(HostProcess.Environment, environment),
       Effect.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest({
@@ -255,21 +257,31 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
     }),
   );
 
-  it.effect("keeps a fork build off upstream releases unless forced or mirrored", () =>
+  it.effect("updates a fork build from the fork's releases unless upstream is forced", () =>
     Effect.gen(function* () {
-      const fork = "0.1.15-mediavee.692292e686";
+      const fork = "0.1.15-mediavee.20261201.1";
       const requested: string[] = [];
       const recordingClient = HttpClient.make((request) => {
-        requested.push(new URL(request.url).origin);
+        const url = new URL(request.url);
+        requested.push(
+          url.hostname === "api.github.com" ? `${url.origin}${url.pathname}` : url.origin,
+        );
         return Effect.succeed(
           HttpClientResponse.fromWeb(request, new Response("", { status: 404 })),
         );
       });
 
-      const refused = yield* runWithPolicy({ mode: "auto" }, { currentVersion: fork });
+      const listed = yield* runWithPolicy(
+        { mode: "auto" },
+        { currentVersion: fork },
+        recordingClient,
+      );
+      assert.equal(listed.message, "Could not list t3 releases.");
+      const refused = yield* runWithPolicy({ mode: "auto" }, { currentVersion: fork }, undefined, {
+        T3CODE_RELEASE_BASE_URL: "https://github.com/pingdotgg/t3code/releases/download",
+      });
       assert.include(refused.message, "mediavee/t3code fork build");
       assert.include(refused.message, "--allow-upstream");
-
       const forced = yield* runWithPolicy(
         { mode: "auto" },
         { currentVersion: fork, allowUpstream: true },
@@ -282,7 +294,11 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
         recordingClient,
       );
       assert.include(mirrored.message, "from Example Corp's update mirror");
-      assert.deepStrictEqual(requested, ["https://api.github.com", "https://updates.example.com"]);
+      assert.deepStrictEqual(requested, [
+        "https://api.github.com/repos/mediavee/t3code/releases",
+        "https://api.github.com/repos/pingdotgg/t3code/releases",
+        "https://updates.example.com",
+      ]);
     }),
   );
 });
