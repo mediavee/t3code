@@ -285,11 +285,34 @@ export const makeFetch = (
   proxy?: Undici.EnvHttpProxyAgent.Options,
 ) => {
   const undici = loadUndici();
-  const dispatcher = makeHttp1Dispatcher(undici, { connect: { lookup } }, proxy);
+  // An aborted request or a destroyed dispatcher leaves its half-open sockets to undici's 10 s connect
+  // timeout, which kept `t3 environment list` running that long after it had printed an asleep peer.
+  const connecting = new Set<NodeNet.Socket>();
+  const connector = undici.buildConnector({ lookup, allowH2: false });
+  const dispatcher = makeHttp1Dispatcher(
+    undici,
+    {
+      connect: (options, callback) => {
+        // Typed void, but undici's connector returns the socket it opens.
+        const socket = connector(options, (...result) => {
+          connecting.delete(socket);
+          callback(...result);
+        }) as unknown as NodeNet.Socket;
+        connecting.add(socket);
+      },
+    },
+    proxy,
+  );
   const fetch = ((input, init) =>
     undici.fetch(
       input as Undici.RequestInfo,
       { ...init, dispatcher } as Undici.RequestInit,
     )) as typeof globalThis.fetch;
-  return { fetch, close: () => dispatcher.destroy() };
+  return {
+    fetch,
+    close: async () => {
+      await dispatcher.destroy();
+      for (const socket of connecting) socket.destroy();
+    },
+  };
 };
