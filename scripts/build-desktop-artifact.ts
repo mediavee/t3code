@@ -3225,6 +3225,10 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         },
       ],
       ...(signed ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") } : {}),
+      // "-" makes electron-builder call the hook without an Apple certificate.
+      ...(!signed && version.includes("-mediavee.")
+        ? { identity: "-", sign: path.join(repoRoot, "scripts/sign-macos-fork.ts") }
+        : {}),
       ...(macPasskeySigning
         ? {
             entitlements: macPasskeySigning.entitlementsPath,
