@@ -407,6 +407,25 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       }),
   );
 
+  it.effect(
+    "signs an unsigned fork Mac build with the fork's certificate, and no other build",
+    () =>
+      Effect.gen(function* () {
+        const sign = (version: string, signed: boolean) =>
+          createBuildConfig("mac", "dmg", version, signed, false, undefined, undefined).pipe(
+            Effect.map((config) => config.mac as { identity?: string; sign?: string }),
+          );
+
+        const fork = yield* sign("0.1.18-mediavee.20261221.6559", false);
+        assert.equal(fork.identity, "-");
+        assert.match(fork.sign ?? "", /sign-macos-fork\.ts$/);
+        const upstream = yield* sign("0.0.33", false);
+        assert.isUndefined(upstream.identity);
+        assert.isUndefined(upstream.sign);
+        assert.match((yield* sign("0.0.33", true)).sign ?? "", /sign-macos\.ts$/);
+      }),
+  );
+
   it.effect("packages every platform with Node inspector flags off and run-as-Node left on", () =>
     Effect.gen(function* () {
       const fuses = (platform: "mac" | "linux" | "win", target: string, signed: boolean) =>
