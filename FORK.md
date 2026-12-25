@@ -65,12 +65,14 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
    From here on `<T>` is landed: a failure in steps 4-5 is reported in this thread and fixed there.
 4. **Build.** Give both build workers the new fork/main SHA and check both archives carry the same
    `<version>`. Darwin arm64 archive and desktop DMG on the mini (a worker in this project; `RUSTC_WRAPPER=`
-   for cargo), linux-x64 archive on dev2, each smoke-tested in a sandbox `HOME`. Publish `v<version>` on
-   mediavee/t3code as a full release with `--latest` (the desktop feed reads `releases/latest/download`,
-   which skips prereleases) carrying `nightly-mac.yml`, the `.zip` it names, the `.dmg`,
-   `t3-<version>-darwin-arm64.tar.gz`, `t3-<version>-linux-x64.tar.gz` and one `SHA256SUMS`. The desktop
-   and server Update buttons then offer it and servers stage it, but nothing installs without a click or
-   step 7.
+   for cargo), linux-x64 archive on dev2, each smoke-tested in a sandbox `HOME`. Run the desktop build under
+   `agentsafe run --env t3code-fork-mac-signing --`: `scripts/sign-macos-fork.ts` signs it with the fork's own
+   certificate, which the Mac app's Update button needs (macOS refuses an ad hoc signed update). Publish
+   `v<version>` on mediavee/t3code as a full release with `--latest` (the desktop feed reads
+   `releases/latest/download`, which skips prereleases) carrying `nightly-mac.yml`, the `.zip` it names, the
+   `.dmg`, `t3-<version>-darwin-arm64.tar.gz`, `t3-<version>-linux-x64.tar.gz` and one `SHA256SUMS`. The
+   desktop and server Update buttons then offer it and servers stage it, but nothing installs without a click
+   or step 7.
 5. **Prepare the deploy.** A mediavee/infra PR moving `T3_VERSION` and `T3_SERVER_VERSION` in
    `dev2/agent-bootstrap.sh` and the versions in `macmini/services/t3code.md` and `macmini/agent-stack.md`;
    do not merge it.
@@ -79,7 +81,7 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
    sync that reaches this step supersedes earlier ones: the newer thread closes their infra PRs and says so.
 7. **Deploy on "go".** In order dev2, ci1, then the infra PR (boats take it at their 03:40 maintenance), the
    mini, the MacBook. Each host switches only when its T3 has no active turn: `t3-deploy-when-idle <version>`
-   (`~/.local/bin` on dev2 and ci1; a one-shot LaunchAgent on the mini; on the MacBook a worker installs the
-   DMG and a one-shot job swaps the app). After each host: `serverVersion`, the migration ledger, both fork
+   (`~/.local/bin` on dev2 and ci1; a one-shot LaunchAgent on the mini; on the MacBook the app's
+   Update button, or a worker and a one-shot job that swaps the app). After each host: `serverVersion`, the migration ledger, both fork
    indexes, providers usable. On a failed check, put that host back on the previous version and stop.
 8. **Close.** Archive the earlier sync threads, delete landed branches and temporary files, report.
