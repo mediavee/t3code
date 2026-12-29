@@ -17,7 +17,7 @@ const states = new WeakMap<Window, ActivityState>();
 
 function readActivity(view: Window, previous: DocumentActivity): DocumentActivity {
   const visible = isPageInView(view);
-  const focused = typeof view.document.hasFocus === "function" ? view.document.hasFocus() : true;
+  const focused = view.document.hasFocus();
   return previous.visible === visible && previous.focused === focused
     ? previous
     : { visible, focused };

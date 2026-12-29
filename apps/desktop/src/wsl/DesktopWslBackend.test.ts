@@ -3,7 +3,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 
 import * as NetService from "@t3tools/shared/Net";
 
@@ -32,7 +31,6 @@ function makeStubInstance(input: {
     currentConfig: Effect.succeed(Option.none<DesktopBackendStartConfig>()),
     snapshot: Effect.succeed(input.snapshot),
     waitForReady: (_timeout: Duration.Duration) => Effect.succeed(false),
-    changes: Stream.empty,
   };
 }
 
@@ -123,7 +121,6 @@ describe("DesktopWslBackend", () => {
         Effect.sync(() => {
           registeredWsl = undefined;
         }),
-      changes: Stream.empty,
     } satisfies DesktopBackendPool.DesktopBackendPool["Service"]);
 
     return Effect.gen(function* () {
