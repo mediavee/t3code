@@ -46,7 +46,6 @@ import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
-import { withTruncatedCommandOutput } from "./payloadRetention.ts";
 
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -756,7 +755,7 @@ const layerBase: Layer.Layer<
             );
             if (event.type !== "turn-item.updated") return event;
             const payload = yield* turnItemPositions.normalize(
-              withTruncatedCommandOutput(event.payload),
+              event.payload,
               event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
               event.payload.id === moveTurnItemToEnd,
             );

@@ -10677,7 +10677,7 @@
   "2c7c50c2fa083703": "Ta bort gamla roterade loggar",
   "9b4cb2120752a649": "Ta bort inaktiva roterade loggfiler efter så här många dagar. Aktuella loggar behålls.",
   "51a50d1bf91f5be2": "Arkivera avslutade trådar",
-  "bfcc8d5f019542e6": "Arkivera avslutade trådar automatiskt efter så här många dagars inaktivitet. Arkiverade trådar tar bort omfattande verktygsdetaljer efter 7 dagar medan meddelanden sparas.",
+  "b22bccf8a4fd0527": "Arkivera avslutade trådar automatiskt efter så här många dagars inaktivitet.",
   "51b382f42ca3ca0f": "Öppna skärm",
   "7364eba75f19e628": "Fjärrskärm är bara tillgänglig från en tråd.",
   "36903c8bbdcccf72": "Skärm",
