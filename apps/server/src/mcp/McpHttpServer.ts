@@ -126,7 +126,12 @@ import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
 import * as DesktopScreenHandlers from "./toolkits/desktopScreen/handlers.ts";
 import {
+  ComputerClickTool,
+  ComputerDragTool,
+  ComputerKeyTool,
   ComputerScreenshotTool,
+  ComputerScrollTool,
+  ComputerTypeTool,
   DesktopScreenScreenshotToolkit,
   DesktopScreenStandardToolkit,
 } from "./toolkits/desktopScreen/tools.ts";
@@ -987,8 +992,8 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
 });
 
 interface ImageToolResult {
-  readonly screenshot: {
-    readonly mimeType: "image/png";
+  readonly screenshot?: {
+    readonly mimeType: "image/png" | "image/jpeg";
     readonly data: string;
     readonly width: number;
     readonly height: number;
@@ -1092,6 +1097,15 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
             onFailure: imageToolFailure(tool.name, operation, failureText),
             onSuccess: ({ encodedResult }) => {
               const { screenshot, ...rest } = encodedResult as ImageToolResult;
+              if (screenshot === undefined) {
+                return Effect.succeed(
+                  new McpSchema.CallToolResult({
+                    isError: false,
+                    structuredContent: rest,
+                    content: [{ type: "text", text: JSON.stringify(rest) }],
+                  }),
+                );
+              }
               const metadata = {
                 ...rest,
                 screenshot: {
@@ -1167,25 +1181,35 @@ const registerDesktopScreenScreenshot = Effect.fn("McpHttpServer.registerDesktop
     const desktopScreen = yield* DesktopScreenService.DesktopScreenService;
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const built = yield* decodeAsAdvertised(DesktopScreenScreenshotToolkit);
-    yield* registerImageTool(
-      ComputerScreenshotTool,
-      (payload) =>
-        built
-          .handle("computer_screenshot", payload)
-          .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
-      (effect) =>
-        effect.pipe(
-          Effect.provideService(DesktopScreenService.DesktopScreenService, desktopScreen),
-          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
-        ),
-      "screenshot",
-      (error) => {
-        if (typeof error === "object" && error !== null && "message" in error) {
-          return String((error as { readonly message: unknown }).message);
-        }
-        return parameterValidationMessage(error) ?? "Desktop screenshot failed.";
-      },
-    );
+    const desktopImageTools = [
+      { tool: ComputerScreenshotTool, operation: "screenshot" },
+      { tool: ComputerClickTool, operation: "click" },
+      { tool: ComputerDragTool, operation: "drag" },
+      { tool: ComputerScrollTool, operation: "scroll" },
+      { tool: ComputerKeyTool, operation: "key" },
+      { tool: ComputerTypeTool, operation: "type" },
+    ] as const;
+    for (const { tool, operation } of desktopImageTools) {
+      yield* registerImageTool(
+        tool,
+        (payload) =>
+          built
+            .handle(tool.name, payload)
+            .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+        (effect) =>
+          effect.pipe(
+            Effect.provideService(DesktopScreenService.DesktopScreenService, desktopScreen),
+            Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+          ),
+        operation,
+        (error) => {
+          if (typeof error === "object" && error !== null && "message" in error) {
+            return String((error as { readonly message: unknown }).message);
+          }
+          return parameterValidationMessage(error) ?? `Desktop ${operation} failed.`;
+        },
+      );
+    }
   },
 );
 

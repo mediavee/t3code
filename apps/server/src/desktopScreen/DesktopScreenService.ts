@@ -1,5 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -41,11 +42,18 @@ const DEFAULT_MAX_WIDTH = 1280;
 const DEFAULT_MAX_HEIGHT = 800;
 const MAX_STREAM_WIDTH = 1920;
 const MAX_STREAM_HEIGHT = 1200;
-const DEFAULT_QUALITY = 70;
+const DEFAULT_QUALITY = 60;
 const DEFAULT_MAX_FPS = 18;
 const AGENT_SCREENSHOT_MAX_WIDTH = 1280;
 const AGENT_SCREENSHOT_MAX_HEIGHT = 800;
 const AGENT_SCREENSHOT_QUALITY = 75;
+const DEFAULT_ACTION_SCREENSHOT_DELAY_MS = 150;
+const MAX_AGENT_DELAY_MS = 10_000;
+
+const clampDelayMs = (value: number | undefined, fallback: number): number => {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(MAX_AGENT_DELAY_MS, Math.round(value)));
+};
 
 const UNKNOWN_PERMISSIONS: DesktopPermissionStatus = {
   screenRecording: "unknown",
@@ -120,6 +128,11 @@ export interface AgentScreenshotResult {
   readonly logicalHeight: number;
 }
 
+export interface AgentActionResult {
+  readonly screenshot?: AgentScreenshotResult | undefined;
+  readonly note?: string | undefined;
+}
+
 export interface DesktopScreenServiceShape {
   readonly attachViewer: (
     options: AttachDesktopViewerOptions,
@@ -141,7 +154,10 @@ export interface DesktopScreenServiceShape {
   >;
   readonly agentScreenshot: (
     agentId: string,
-    options?: { readonly displayId?: DesktopDisplayId | undefined },
+    options?: {
+      readonly displayId?: DesktopDisplayId | undefined;
+      readonly delayMs?: number | undefined;
+    },
   ) => Effect.Effect<AgentScreenshotResult, DesktopScreenError>;
   readonly agentMouse: (
     agentId: string,
@@ -152,8 +168,10 @@ export interface DesktopScreenServiceShape {
       readonly button?: DesktopMouseButton | undefined;
       readonly modifiers?: ReadonlyArray<DesktopKeyModifier> | undefined;
       readonly displayId?: DesktopDisplayId | undefined;
+      readonly screenshot?: boolean | undefined;
+      readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<void, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentDrag: (
     agentId: string,
     input: {
@@ -163,8 +181,10 @@ export interface DesktopScreenServiceShape {
       readonly toY: number;
       readonly button?: DesktopMouseButton | undefined;
       readonly displayId?: DesktopDisplayId | undefined;
+      readonly screenshot?: boolean | undefined;
+      readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<void, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentScroll: (
     agentId: string,
     input: {
@@ -173,19 +193,27 @@ export interface DesktopScreenServiceShape {
       readonly deltaX: number;
       readonly deltaY: number;
       readonly displayId?: DesktopDisplayId | undefined;
+      readonly screenshot?: boolean | undefined;
+      readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<void, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentKey: (
     agentId: string,
     input: {
       readonly key: string;
       readonly modifiers?: ReadonlyArray<DesktopKeyModifier> | undefined;
+      readonly screenshot?: boolean | undefined;
+      readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<void, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentType: (
     agentId: string,
-    input: { readonly text: string },
-  ) => Effect.Effect<void, DesktopScreenError>;
+    input: {
+      readonly text: string;
+      readonly screenshot?: boolean | undefined;
+      readonly delayMs?: number | undefined;
+    },
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
 }
 
 export class DesktopScreenService extends Context.Service<
@@ -229,7 +257,7 @@ const mapControlError = (error: unknown): DesktopScreenError => {
       message:
         error.reason === "closed"
           ? "The desktop screen session was closed."
-          : "The user took control of the screen. Wait until control is handed back or ask the user.",
+          : "The user currently has control of the screen. Stop retrying computer_* actions, wait for the user to hand back control (you can check controller via computer_screen_info), or ask the user.",
       reason: error.reason === "closed" ? "closed" : "humanTookControl",
     });
   }
@@ -280,10 +308,16 @@ export const makeLayer = (options?: {
 
       const viewers = new Map<string, ActiveViewer>();
       const lastAgentFrameByAgent = new Map<string, AgentFrameMapping>();
+      const takeoverListeners = new Set<() => void>();
 
       const control = new SessionControl(null, () => {
         if (control.controller !== null && activeAgentId !== null) {
           activeAgentId = null;
+        }
+        if (control.controller !== null || !control.isOpen) {
+          for (const listener of takeoverListeners) {
+            listener();
+          }
         }
         broadcastControl();
       });
@@ -538,6 +572,7 @@ export const makeLayer = (options?: {
         if (nextConfig === null) {
           if (streaming) {
             streaming = false;
+            latestFrame = null;
             yield* running.session.stopStream.pipe(Effect.ignore);
           }
           return;
@@ -963,10 +998,60 @@ export const makeLayer = (options?: {
         };
       });
 
+      // Sleeps outside SessionControl so a human takeover resolves immediately without waiting for delayMs.
+      const sleepWithTakeoverGuard = (agentId: string, delayMs: number) =>
+        delayMs <= 0
+          ? Effect.void
+          : Effect.scoped(
+              Effect.gen(function* () {
+                if (!control.isOpen || !control.agentCanActNow(agentId)) {
+                  return yield* mapControlError(
+                    new BrowserControlInterrupted({
+                      reason: !control.isOpen ? "closed" : "humanControl",
+                    }),
+                  );
+                }
+                const interrupted = yield* Deferred.make<void>();
+                const onTakeover = () => {
+                  if (!control.isOpen || control.controller !== null) {
+                    Deferred.doneUnsafe(interrupted, Exit.void);
+                  }
+                };
+                yield* Effect.acquireRelease(
+                  Effect.sync(() => {
+                    takeoverListeners.add(onTakeover);
+                  }),
+                  () =>
+                    Effect.sync(() => {
+                      takeoverListeners.delete(onTakeover);
+                    }),
+                );
+                yield* Effect.raceFirst(
+                  Effect.sleep(Duration.millis(delayMs)),
+                  Deferred.await(interrupted),
+                );
+                if (!control.isOpen || !control.agentCanActNow(agentId)) {
+                  return yield* mapControlError(
+                    new BrowserControlInterrupted({
+                      reason: !control.isOpen ? "closed" : "humanControl",
+                    }),
+                  );
+                }
+              }),
+            );
+
       const agentScreenshot = Effect.fn("DesktopScreenService.agentScreenshot")(function* (
         agentId: string,
-        screenshotOptions?: { readonly displayId?: DesktopDisplayId | undefined },
+        screenshotOptions?: {
+          readonly displayId?: DesktopDisplayId | undefined;
+          readonly delayMs?: number | undefined;
+        },
       ) {
+        yield* requireEnabled;
+        const waitMs = clampDelayMs(screenshotOptions?.delayMs, 0);
+        if (waitMs > 0) {
+          yield* sleepWithTakeoverGuard(agentId, waitMs);
+        }
         return yield* runAgentOperation(agentId, false, (session) =>
           Effect.gen(function* () {
             const targetDisplayId =
@@ -998,6 +1083,47 @@ export const makeLayer = (options?: {
         );
       });
 
+      const maybeCaptureAfterAction = (
+        agentId: string,
+        options: {
+          readonly screenshot?: boolean | undefined;
+          readonly delayMs?: number | undefined;
+          readonly displayId?: DesktopDisplayId | undefined;
+        },
+      ): Effect.Effect<AgentActionResult> => {
+        // The input action has already been delivered; post-action wait/capture failures must not
+        // masquerade as a failed action and trick the agent into repeating a side-effecting click.
+        if (options.screenshot !== true) {
+          const waitMs = clampDelayMs(options.delayMs, 0);
+          if (waitMs <= 0) return Effect.succeed<AgentActionResult>({});
+          return sleepWithTakeoverGuard(agentId, waitMs).pipe(
+            Effect.as<AgentActionResult>({}),
+            Effect.catch((error) =>
+              Effect.succeed<AgentActionResult>({
+                note: `Action completed, but the post-action wait stopped early: ${error.message} Do not repeat the action.`,
+              }),
+            ),
+          );
+        }
+        const waitMs = clampDelayMs(options.delayMs, DEFAULT_ACTION_SCREENSHOT_DELAY_MS);
+        const targetDisplayId =
+          options.displayId ??
+          lastAgentFrameByAgent.get(agentId)?.displayId ??
+          activeDisplayId ??
+          undefined;
+        return agentScreenshot(agentId, {
+          displayId: targetDisplayId,
+          delayMs: waitMs,
+        }).pipe(
+          Effect.map((screenshot): AgentActionResult => ({ screenshot })),
+          Effect.catch((error) =>
+            Effect.succeed<AgentActionResult>({
+              note: `Action completed, but the follow-up screenshot failed: ${error.message} Do not repeat the action.`,
+            }),
+          ),
+        );
+      };
+
       const agentMouse = Effect.fn("DesktopScreenService.agentMouse")(function* (
         agentId: string,
         input: {
@@ -1007,9 +1133,11 @@ export const makeLayer = (options?: {
           readonly button?: DesktopMouseButton | undefined;
           readonly modifiers?: ReadonlyArray<DesktopKeyModifier> | undefined;
           readonly displayId?: DesktopDisplayId | undefined;
+          readonly screenshot?: boolean | undefined;
+          readonly delayMs?: number | undefined;
         },
       ) {
-        return yield* runAgentOperation(agentId, true, (session) =>
+        const displayId = yield* runAgentOperation(agentId, true, (session) =>
           Effect.gen(function* () {
             const point = yield* resolveAgentPoint(agentId, input.x, input.y, input.displayId);
             yield* emitAgentCursor(input.action, point.x, point.y, point.displayId);
@@ -1021,8 +1149,14 @@ export const makeLayer = (options?: {
               modifiers: input.modifiers,
               displayId: point.displayId,
             });
+            return point.displayId;
           }),
         );
+        return yield* maybeCaptureAfterAction(agentId, {
+          screenshot: input.screenshot,
+          delayMs: input.delayMs,
+          displayId,
+        });
       });
 
       const agentDrag = Effect.fn("DesktopScreenService.agentDrag")(function* (
@@ -1034,9 +1168,11 @@ export const makeLayer = (options?: {
           readonly toY: number;
           readonly button?: DesktopMouseButton | undefined;
           readonly displayId?: DesktopDisplayId | undefined;
+          readonly screenshot?: boolean | undefined;
+          readonly delayMs?: number | undefined;
         },
       ) {
-        return yield* runAgentOperation(agentId, true, (session) =>
+        const displayId = yield* runAgentOperation(agentId, true, (session) =>
           Effect.gen(function* () {
             const from = yield* resolveAgentPoint(
               agentId,
@@ -1054,8 +1190,14 @@ export const makeLayer = (options?: {
               button: input.button,
               displayId: from.displayId,
             });
+            return from.displayId;
           }),
         );
+        return yield* maybeCaptureAfterAction(agentId, {
+          screenshot: input.screenshot,
+          delayMs: input.delayMs,
+          displayId,
+        });
       });
 
       const agentScroll = Effect.fn("DesktopScreenService.agentScroll")(function* (
@@ -1066,9 +1208,11 @@ export const makeLayer = (options?: {
           readonly deltaX: number;
           readonly deltaY: number;
           readonly displayId?: DesktopDisplayId | undefined;
+          readonly screenshot?: boolean | undefined;
+          readonly delayMs?: number | undefined;
         },
       ) {
-        return yield* runAgentOperation(agentId, true, (session) =>
+        const displayId = yield* runAgentOperation(agentId, true, (session) =>
           Effect.gen(function* () {
             const point = yield* resolveAgentPoint(agentId, input.x, input.y, input.displayId);
             yield* emitAgentCursor("scroll", point.x, point.y, point.displayId);
@@ -1079,8 +1223,14 @@ export const makeLayer = (options?: {
               deltaY: input.deltaY,
               displayId: point.displayId,
             });
+            return point.displayId;
           }),
         );
+        return yield* maybeCaptureAfterAction(agentId, {
+          screenshot: input.screenshot,
+          delayMs: input.delayMs,
+          displayId,
+        });
       });
 
       const agentKey = Effect.fn("DesktopScreenService.agentKey")(function* (
@@ -1088,24 +1238,36 @@ export const makeLayer = (options?: {
         input: {
           readonly key: string;
           readonly modifiers?: ReadonlyArray<DesktopKeyModifier> | undefined;
+          readonly screenshot?: boolean | undefined;
+          readonly delayMs?: number | undefined;
         },
       ) {
-        return yield* runAgentOperation(agentId, true, (session) =>
+        yield* runAgentOperation(agentId, true, (session) =>
           session.key({
             action: "press",
             key: input.key,
             modifiers: input.modifiers,
           }),
         );
+        return yield* maybeCaptureAfterAction(agentId, {
+          screenshot: input.screenshot,
+          delayMs: input.delayMs,
+        });
       });
 
       const agentType = Effect.fn("DesktopScreenService.agentType")(function* (
         agentId: string,
-        input: { readonly text: string },
+        input: {
+          readonly text: string;
+          readonly screenshot?: boolean | undefined;
+          readonly delayMs?: number | undefined;
+        },
       ) {
-        return yield* runAgentOperation(agentId, true, (session) =>
-          session.type({ text: input.text }),
-        );
+        yield* runAgentOperation(agentId, true, (session) => session.type({ text: input.text }));
+        return yield* maybeCaptureAfterAction(agentId, {
+          screenshot: input.screenshot,
+          delayMs: input.delayMs,
+        });
       });
 
       return DesktopScreenService.of({

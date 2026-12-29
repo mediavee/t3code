@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -45,6 +46,8 @@ const makeTestEnv = (options?: {
   readonly idleShutdownDelay?: "50 millis" | "60 seconds";
   readonly mode?: "physical" | "virtual";
   readonly failStartStream?: boolean;
+  readonly failCaptureAfter?: number;
+  readonly failMouse?: boolean;
 }) => {
   let settings: ServerSettings = {
     ...DEFAULT_SERVER_SETTINGS,
@@ -53,6 +56,7 @@ const makeTestEnv = (options?: {
   let driverOpenCount = 0;
   let driverCloseCount = 0;
   let releaseAllCount = 0;
+  let captureCount = 0;
   let activeExitDeferred: Deferred.Deferred<string> | null = null;
   const mouseCalls: DesktopMouseCommand[] = [];
   const dragCalls: DesktopDragCommand[] = [];
@@ -114,20 +118,41 @@ const makeTestEnv = (options?: {
               : Effect.void,
           stopStream: Effect.void,
           captureFrame: (opts) =>
-            Effect.succeed({
-              data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
-              displayId: opts.displayId,
-              // Simulate a 1920x1080 logical display downscaled to 1280x720 image pixels.
-              pixelWidth: 1280,
-              pixelHeight: 720,
-              logicalWidth: 1920,
-              logicalHeight: 1080,
-              capturedAtMs: 0,
+            Effect.suspend(() => {
+              if (
+                options?.failCaptureAfter !== undefined &&
+                captureCount >= options.failCaptureAfter
+              ) {
+                return Effect.fail(
+                  new DesktopScreenDriverError({
+                    operation: "captureFrame",
+                    message: "simulated capture failure",
+                  }),
+                );
+              }
+              captureCount += 1;
+              return Effect.succeed({
+                data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+                displayId: opts.displayId,
+                // Simulate a 1920x1080 logical display downscaled to 1280x720 image pixels.
+                pixelWidth: 1280,
+                pixelHeight: 720,
+                logicalWidth: 1920,
+                logicalHeight: 1080,
+                capturedAtMs: 0,
+              });
             }),
           mouse: (cmd) =>
-            Effect.sync(() => {
-              mouseCalls.push(cmd);
-            }),
+            options?.failMouse
+              ? Effect.fail(
+                  new DesktopScreenDriverError({
+                    operation: "mouse",
+                    message: "simulated mouse failure",
+                  }),
+                )
+              : Effect.sync(() => {
+                  mouseCalls.push(cmd);
+                }),
           drag: (cmd) =>
             Effect.sync(() => {
               dragCalls.push(cmd);
@@ -161,6 +186,7 @@ const makeTestEnv = (options?: {
     getDriverOpenCount: () => driverOpenCount,
     getDriverCloseCount: () => driverCloseCount,
     getReleaseAllCount: () => releaseAllCount,
+    getCaptureCount: () => captureCount,
     crashActiveDriver: (reason = "simulated crash") => {
       if (activeExitDeferred) {
         Deferred.doneUnsafe(activeExitDeferred, Exit.succeed(reason));
@@ -200,18 +226,36 @@ describe("DriverPacketDecoder", () => {
     const p2 = Buffer.concat([Buffer.from([0x02]), Buffer.alloc(4), framePayload]);
     p2.writeUInt32BE(framePayload.length, 1);
 
-    const combined = Buffer.concat([p1, p2]);
-    const partA = combined.subarray(0, 9);
-    const partB = combined.subarray(9);
-    const out = [...decoder.push(partA), ...decoder.push(partB)];
+    const captureHeader = Buffer.alloc(20);
+    captureHeader.writeUInt32BE(42, 0);
+    captureHeader.writeUInt32BE(1280, 4);
+    captureHeader.writeUInt32BE(720, 8);
+    captureHeader.writeUInt32BE(1920, 12);
+    captureHeader.writeUInt32BE(1080, 16);
+    const capturePayload = Buffer.concat([captureHeader, jpeg]);
+    const p3 = Buffer.concat([Buffer.from([0x03]), Buffer.alloc(4), capturePayload]);
+    p3.writeUInt32BE(capturePayload.length, 1);
 
-    assert.strictEqual(out.length, 2);
+    const combined = Buffer.concat([p1, p2, p3]);
+    const partA = combined.subarray(0, 9);
+    const partB = combined.subarray(9, p1.length + p2.length + 12);
+    const partC = combined.subarray(p1.length + p2.length + 12);
+    const out = [...decoder.push(partA), ...decoder.push(partB), ...decoder.push(partC)];
+
+    assert.strictEqual(out.length, 3);
     assert.strictEqual(out[0]?.type, 0x01);
     assert.strictEqual(out[1]?.type, 0x02);
+    assert.strictEqual(out[2]?.type, 0x03);
     if (out[1]?.type === 0x02) {
       assert.strictEqual(out[1].pixelWidth, 1280);
       assert.strictEqual(out[1].logicalWidth, 1920);
       assert.strictEqual(out[1].jpeg.byteLength, jpeg.byteLength);
+    }
+    if (out[2]?.type === 0x03) {
+      assert.strictEqual(out[2].id, 42);
+      assert.strictEqual(out[2].pixelWidth, 1280);
+      assert.strictEqual(out[2].logicalHeight, 1080);
+      assert.strictEqual(out[2].jpeg.byteLength, jpeg.byteLength);
     }
   });
 });
@@ -522,10 +566,172 @@ describe("DesktopScreenService", () => {
 
         const clickRes = yield* call("computer_click", { x: 640, y: 360 });
         assert.isFalse(clickRes.isError === true);
+        assert.strictEqual(clickRes.content.length, 1);
         assert.strictEqual(env.mouseCalls.length, 1);
         assert.strictEqual(env.mouseCalls[0]?.x, 960);
         assert.strictEqual(env.mouseCalls[0]?.y, 540);
+
+        // Action with screenshot: true and delayMs: 0 returns text metadata + JPEG image block in one round trip.
+        const clickWithShot = yield* call("computer_click", {
+          x: 640,
+          y: 360,
+          screenshot: true,
+          delayMs: 0,
+        });
+        assert.isFalse(clickWithShot.isError === true, JSON.stringify(clickWithShot));
+        assert.strictEqual(clickWithShot.content.length, 2);
+        assert.strictEqual(clickWithShot.content[1]?.type, "image");
+        assert.strictEqual(env.getCaptureCount(), 2);
       }).pipe(Effect.provide(mcpLayer));
+    }),
+  );
+
+  it.effect(
+    "returns ok with a note when follow-up screenshot fails or is interrupted by human takeover, while action errors still fail",
+    () =>
+      Effect.gen(function* () {
+        // Case 1: Human takeover during settle delayMs after a completed click must return ok + note, not fail.
+        const takeoverEnv = makeTestEnv({ enabled: true });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const service = yield* DesktopScreenService;
+            yield* service.agentScreenshot("agent-1");
+            assert.strictEqual(takeoverEnv.getCaptureCount(), 1);
+
+            const viewer = yield* service.attachViewer({ canOperate: true });
+            const pendingFiber = yield* service
+              .agentMouse("agent-1", {
+                action: "click",
+                x: 640,
+                y: 360,
+                screenshot: true,
+                delayMs: 5_000,
+              })
+              .pipe(Effect.forkChild);
+
+            // Let the click complete and enter the 5s settle wait.
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            assert.strictEqual(takeoverEnv.mouseCalls.length, 1);
+            assert.strictEqual(takeoverEnv.getCaptureCount(), 1);
+
+            // Human takeover must resolve immediately without capturing and without failing the completed click.
+            yield* viewer.input({ type: "takeControl" });
+            const result = yield* Fiber.join(pendingFiber);
+            assert.isUndefined(result.screenshot);
+            assert.isDefined(result.note);
+            assert.include(result.note!, "Action completed");
+            assert.include(result.note!, "Do not repeat the action.");
+            assert.strictEqual(takeoverEnv.getCaptureCount(), 1);
+          }),
+        ).pipe(Effect.provide(takeoverEnv.serviceLayer));
+
+        // Case 2: Follow-up captureFrame driver error returns ok: true without image through MCP,
+        // while a failure of the mouse action itself still returns isError: true.
+        const captureFailEnv = makeTestEnv({ enabled: true, failCaptureAfter: 1 });
+        const callerThreadId = ThreadId.make("thread-mcp-capture-fail");
+        const mockThreads = layerThreadShell(() => "full-access");
+        const mcpLayer = McpHttpServer.layerDesktopScreenToolkit.pipe(
+          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+          Layer.provide(captureFailEnv.serviceLayer),
+          Layer.provide(mockThreads),
+        );
+
+        yield* Effect.gen(function* () {
+          const mcp = yield* McpServer.McpServer;
+          const mcpClient = McpSchema.McpServerClient.of({
+            clientId: 1,
+            clientCapabilities: {},
+            clientInfo: { name: "mcp-test", version: "1.0.0" },
+            protocolVersion: "2025-06-18",
+            initializePayload: {
+              protocolVersion: "2025-06-18",
+              capabilities: {},
+              clientInfo: { name: "mcp-test", version: "1.0.0" },
+            },
+            getClient: Effect.die("unused"),
+          });
+          const call = (name: string, args: Record<string, unknown>) =>
+            mcp.callTool({ name, arguments: args }).pipe(
+              Effect.provideService(McpSchema.McpServerClient, mcpClient),
+              Effect.provideService(McpInvocationContext.McpInvocationContext, {
+                environmentId: EnvironmentId.make("env-test"),
+                capabilities: new Set<never>(),
+                issuedAt: 0,
+                requestNamespace: "test",
+                thread: {
+                  threadId: callerThreadId,
+                  providerSessionId: "sess-1",
+                  providerInstanceId: ProviderInstanceId.make("codex"),
+                },
+                client: undefined,
+                desktopScreen: true,
+              }),
+            );
+
+          const initialShot = yield* call("computer_screenshot", {});
+          assert.isFalse(initialShot.isError === true);
+
+          const clickRes = yield* call("computer_click", {
+            x: 640,
+            y: 360,
+            screenshot: true,
+            delayMs: 0,
+          });
+          assert.isFalse(clickRes.isError === true, JSON.stringify(clickRes));
+          assert.strictEqual(clickRes.content.length, 1);
+          assert.strictEqual(clickRes.content[0]?.type, "text");
+          const parsed = JSON.parse(
+            clickRes.content[0]?.type === "text" ? clickRes.content[0].text : "{}",
+          ) as { readonly ok?: boolean; readonly note?: string };
+          assert.strictEqual(parsed.ok, true);
+          assert.include(parsed.note ?? "", "Action completed");
+          assert.include(parsed.note ?? "", "simulated capture failure");
+          assert.include(parsed.note ?? "", "Do not repeat the action.");
+          assert.strictEqual(captureFailEnv.mouseCalls.length, 1);
+        }).pipe(Effect.provide(mcpLayer));
+
+        const actionFailEnv = makeTestEnv({ enabled: true, failMouse: true });
+        yield* Effect.gen(function* () {
+          const service = yield* DesktopScreenService;
+          yield* service.agentScreenshot("agent-1");
+          const exit = yield* service
+            .agentMouse("agent-1", {
+              action: "click",
+              x: 640,
+              y: 360,
+              screenshot: true,
+              delayMs: 0,
+            })
+            .pipe(Effect.exit);
+          assert.isTrue(Exit.isFailure(exit));
+        }).pipe(Effect.provide(actionFailEnv.serviceLayer));
+      }),
+  );
+
+  it.effect("honors delayMs after an action even when screenshot is not requested", () =>
+    Effect.gen(function* () {
+      const env = makeTestEnv({ enabled: true });
+      yield* Effect.gen(function* () {
+        const service = yield* DesktopScreenService;
+        yield* service.agentScreenshot("agent-1");
+        assert.strictEqual(env.getCaptureCount(), 1);
+
+        const pendingFiber = yield* service
+          .agentMouse("agent-1", { action: "click", x: 640, y: 360, delayMs: 250 })
+          .pipe(Effect.forkChild);
+
+        yield* Effect.yieldNow;
+        yield* Effect.yieldNow;
+        assert.strictEqual(env.mouseCalls.length, 1);
+        assert.isUndefined(pendingFiber.pollUnsafe());
+
+        yield* TestClock.adjust("250 millis");
+        const result = yield* Fiber.join(pendingFiber);
+        assert.isUndefined(result.screenshot);
+        assert.isUndefined(result.note);
+        assert.strictEqual(env.getCaptureCount(), 1);
+      }).pipe(Effect.provide(env.serviceLayer));
     }),
   );
 });

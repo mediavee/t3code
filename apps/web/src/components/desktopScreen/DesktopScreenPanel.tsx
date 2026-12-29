@@ -189,10 +189,10 @@ export function DesktopScreenPanel(props: {
       setLastError(null);
     });
 
-    const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
     const stageRect = stageRef.current?.getBoundingClientRect();
-    const maxWidth = Math.max(960, Math.min(1920, Math.round((stageRect?.width || 1280) * dpr)));
-    const maxHeight = Math.max(600, Math.min(1200, Math.round((stageRect?.height || 800) * dpr)));
+    const maxWidth = Math.max(960, Math.min(1280, Math.round((stageRect?.width || 1280) * dpr)));
+    const maxHeight = Math.max(600, Math.min(800, Math.round((stageRect?.height || 800) * dpr)));
 
     const client = createDesktopScreenStreamClient(
       {
