@@ -25,10 +25,13 @@
 
 #define PACKET_JSON 0x01
 #define PACKET_FRAME 0x02
+#define PACKET_CAPTURE 0x03
 
 static pthread_mutex_t g_stdout_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_x11_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_stream_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_stream_cond;
+static bool g_stream_cond_ready = false;
 
 static Display *g_display = NULL;
 static int g_screen = 0;
@@ -39,11 +42,12 @@ static volatile sig_atomic_t g_exiting = 0;
 static volatile int g_last_x11_error = 0;
 
 static bool g_stream_running = false;
+static bool g_stream_activity = false;
 static pthread_t g_stream_thread;
 static bool g_stream_thread_started = false;
 static int g_stream_max_w = 1280;
 static int g_stream_max_h = 800;
-static int g_stream_quality = 70;
+static int g_stream_quality = 60;
 static int g_stream_fps = 15;
 
 static int x11_error_handler(Display *display, XErrorEvent *event) {
@@ -86,19 +90,26 @@ static bool write_all(int fd, const uint8_t *buf, size_t len) {
   return true;
 }
 
-static void write_packet(uint8_t type, const uint8_t *payload, size_t len) {
+static void write_packet_parts(
+    uint8_t type,
+    const uint8_t *prefix,
+    size_t prefix_len,
+    const uint8_t *payload,
+    size_t payload_len
+) {
   uint8_t header[5];
   header[0] = type;
-  uint32_t be_len = htonl((uint32_t)len);
+  uint32_t be_len = htonl((uint32_t)(prefix_len + payload_len));
   memcpy(header + 1, &be_len, 4);
   pthread_mutex_lock(&g_stdout_lock);
   write_all(STDOUT_FILENO, header, 5);
-  if (len > 0) write_all(STDOUT_FILENO, payload, len);
+  if (prefix_len > 0) write_all(STDOUT_FILENO, prefix, prefix_len);
+  if (payload_len > 0) write_all(STDOUT_FILENO, payload, payload_len);
   pthread_mutex_unlock(&g_stdout_lock);
 }
 
 static void write_json_str(const char *json) {
-  write_packet(PACKET_JSON, (const uint8_t *)json, strlen(json));
+  write_packet_parts(PACKET_JSON, NULL, 0, (const uint8_t *)json, strlen(json));
 }
 
 static void write_frame_packet(
@@ -109,19 +120,32 @@ static void write_frame_packet(
     const uint8_t *jpeg,
     size_t jpeg_len
 ) {
-  size_t total = 16 + jpeg_len;
-  uint8_t *buf = (uint8_t *)malloc(total);
-  if (!buf) return;
   uint32_t vals[4] = {
       htonl(pixel_w),
       htonl(pixel_h),
       htonl(logical_w),
       htonl(logical_h),
   };
-  memcpy(buf, vals, 16);
-  memcpy(buf + 16, jpeg, jpeg_len);
-  write_packet(PACKET_FRAME, buf, total);
-  free(buf);
+  write_packet_parts(PACKET_FRAME, (const uint8_t *)vals, sizeof(vals), jpeg, jpeg_len);
+}
+
+static void write_capture_packet(
+    uint32_t req_id,
+    uint32_t pixel_w,
+    uint32_t pixel_h,
+    uint32_t logical_w,
+    uint32_t logical_h,
+    const uint8_t *jpeg,
+    size_t jpeg_len
+) {
+  uint32_t vals[5] = {
+      htonl(req_id),
+      htonl(pixel_w),
+      htonl(pixel_h),
+      htonl(logical_w),
+      htonl(logical_h),
+  };
+  write_packet_parts(PACKET_CAPTURE, (const uint8_t *)vals, sizeof(vals), jpeg, jpeg_len);
 }
 
 static void json_escape(const char *src, char *dst, size_t dst_size) {
@@ -255,33 +279,6 @@ static bool json_has_modifier(const char *json, const char *mod) {
   return found != NULL && found < end;
 }
 
-static char *base64_encode(const uint8_t *data, size_t len) {
-  static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  size_t out_len = 4 * ((len + 2) / 3);
-  char *out = (char *)malloc(out_len + 1);
-  if (!out) return NULL;
-  size_t j = 0;
-  for (size_t i = 0; i < len;) {
-    uint32_t a = i < len ? data[i++] : 0;
-    uint32_t b = i < len ? data[i++] : 0;
-    uint32_t c = i < len ? data[i++] : 0;
-    uint32_t triple = (a << 16) | (b << 8) | c;
-    out[j++] = tbl[(triple >> 18) & 0x3F];
-    out[j++] = tbl[(triple >> 12) & 0x3F];
-    out[j++] = tbl[(triple >> 6) & 0x3F];
-    out[j++] = tbl[triple & 0x3F];
-  }
-  size_t mod = len % 3;
-  if (mod == 1) {
-    out[out_len - 1] = '=';
-    out[out_len - 2] = '=';
-  } else if (mod == 2) {
-    out[out_len - 1] = '=';
-  }
-  out[out_len] = '\0';
-  return out;
-}
-
 static bool capture_x11_jpeg(
     int max_w,
     int max_h,
@@ -292,7 +289,8 @@ static bool capture_x11_jpeg(
     int *out_pixel_h,
     int *out_logical_w,
     int *out_logical_h,
-    uint64_t *out_hash
+    bool check_hash,
+    uint64_t *in_out_hash
 ) {
   pthread_mutex_lock(&g_x11_lock);
   if (!g_display) {
@@ -308,6 +306,7 @@ static bool capture_x11_jpeg(
   }
   int src_w = attrs.width;
   int src_h = attrs.height;
+  g_last_x11_error = 0;
   XImage *img = XGetImage(
       g_display, root, 0, 0, (unsigned int)src_w, (unsigned int)src_h, AllPlanes, ZPixmap
   );
@@ -327,12 +326,17 @@ static bool capture_x11_jpeg(
   if (dst_w < 2) dst_w = 2;
   if (dst_h < 2) dst_h = 2;
 
-  uint8_t *rgb = (uint8_t *)malloc((size_t)dst_w * (size_t)dst_h * 3);
-  if (!rgb) {
+  int *sx_lut = (int *)malloc((size_t)dst_w * sizeof(int));
+  if (!sx_lut) {
     XDestroyImage(img);
     return false;
   }
+  for (int x = 0; x < dst_w; x++) {
+    int sx = (int)((int64_t)x * src_w / dst_w);
+    sx_lut[x] = sx < src_w ? sx : src_w - 1;
+  }
 
+  bool fast_32bpp = (img->bits_per_pixel == 32 && img->byte_order == LSBFirst);
   unsigned long r_mask = img->red_mask;
   unsigned long g_mask = img->green_mask;
   unsigned long b_mask = img->blue_mask;
@@ -341,37 +345,44 @@ static bool capture_x11_jpeg(
   while (g_mask && !(g_mask & 1)) { g_mask >>= 1; g_shift++; }
   while (b_mask && !(b_mask & 1)) { b_mask >>= 1; b_shift++; }
 
-  uint64_t hash = 14695981039346656037ULL;
-  for (int y = 0; y < dst_h; y++) {
-    int sy = (int)((double)y / scale);
-    if (sy >= src_h) sy = src_h - 1;
-    uint8_t *row = rgb + (size_t)y * (size_t)dst_w * 3;
-    for (int x = 0; x < dst_w; x++) {
-      int sx = (int)((double)x / scale);
-      if (sx >= src_w) sx = src_w - 1;
-      unsigned long pixel = XGetPixel(img, sx, sy);
-      uint8_t r = (uint8_t)((pixel >> r_shift) & 0xFF);
-      uint8_t g = (uint8_t)((pixel >> g_shift) & 0xFF);
-      uint8_t b = (uint8_t)((pixel >> b_shift) & 0xFF);
-      row[x * 3 + 0] = r;
-      row[x * 3 + 1] = g;
-      row[x * 3 + 2] = b;
-      // Sample densely enough (1/4 pixels on alternating rows) so single-character edits always transmit.
-      if (((y & 1) == 0) && ((x & 3) == 0)) {
-        hash ^= ((uint64_t)r << 16) | ((uint64_t)g << 8) | b;
-        hash *= 1099511628211ULL;
+  // Hash directly from the captured image before converting or encoding anything.
+  if (in_out_hash != NULL) {
+    uint64_t hash = 14695981039346656037ULL;
+    hash ^= ((uint64_t)(uint32_t)dst_w << 32) | (uint32_t)dst_h;
+    hash *= 1099511628211ULL;
+    for (int y = 0; y < dst_h; y += 2) {
+      int sy = (int)((int64_t)y * src_h / dst_h);
+      if (sy >= src_h) sy = src_h - 1;
+      if (fast_32bpp) {
+        const uint32_t *row32 =
+            (const uint32_t *)(img->data + (size_t)sy * (size_t)img->bytes_per_line);
+        for (int x = 0; x < dst_w; x += 4) {
+          hash ^= (uint64_t)row32[sx_lut[x]];
+          hash *= 1099511628211ULL;
+        }
+      } else {
+        for (int x = 0; x < dst_w; x += 4) {
+          hash ^= (uint64_t)XGetPixel(img, sx_lut[x], sy);
+          hash *= 1099511628211ULL;
+        }
       }
     }
+    if (check_hash && *in_out_hash == hash) {
+      free(sx_lut);
+      XDestroyImage(img);
+      *out_jpeg = NULL;
+      *out_len = 0;
+      return true;
+    }
+    *in_out_hash = hash;
   }
-  XDestroyImage(img);
 
-  if (out_hash && *out_hash == hash) {
-    free(rgb);
-    *out_jpeg = NULL;
-    *out_len = 0;
-    return true;
+  uint8_t *scanline = (uint8_t *)malloc((size_t)dst_w * 3);
+  if (!scanline) {
+    free(sx_lut);
+    XDestroyImage(img);
+    return false;
   }
-  if (out_hash) *out_hash = hash;
 
   struct jpeg_compress_struct cinfo;
   struct jpeg_error_mgr jerr;
@@ -390,13 +401,35 @@ static bool capture_x11_jpeg(
   jpeg_set_quality(&cinfo, quality < 20 ? 20 : (quality > 95 ? 95 : quality), TRUE);
 
   jpeg_start_compress(&cinfo, TRUE);
-  while (cinfo.next_scanline < cinfo.image_height) {
-    JSAMPROW row_ptr = rgb + (size_t)cinfo.next_scanline * (size_t)dst_w * 3;
+  for (int y = 0; y < dst_h; y++) {
+    int sy = (int)((int64_t)y * src_h / dst_h);
+    if (sy >= src_h) sy = src_h - 1;
+    if (fast_32bpp) {
+      const uint32_t *row32 =
+          (const uint32_t *)(img->data + (size_t)sy * (size_t)img->bytes_per_line);
+      for (int x = 0; x < dst_w; x++) {
+        uint32_t pixel = row32[sx_lut[x]];
+        scanline[x * 3 + 0] = (uint8_t)((pixel >> r_shift) & 0xFF);
+        scanline[x * 3 + 1] = (uint8_t)((pixel >> g_shift) & 0xFF);
+        scanline[x * 3 + 2] = (uint8_t)((pixel >> b_shift) & 0xFF);
+      }
+    } else {
+      for (int x = 0; x < dst_w; x++) {
+        unsigned long pixel = XGetPixel(img, sx_lut[x], sy);
+        scanline[x * 3 + 0] = (uint8_t)((pixel >> r_shift) & 0xFF);
+        scanline[x * 3 + 1] = (uint8_t)((pixel >> g_shift) & 0xFF);
+        scanline[x * 3 + 2] = (uint8_t)((pixel >> b_shift) & 0xFF);
+      }
+    }
+    JSAMPROW row_ptr = scanline;
     jpeg_write_scanlines(&cinfo, &row_ptr, 1);
   }
   jpeg_finish_compress(&cinfo);
   jpeg_destroy_compress(&cinfo);
-  free(rgb);
+
+  free(scanline);
+  free(sx_lut);
+  XDestroyImage(img);
 
   *out_jpeg = mem_buf;
   *out_len = (size_t)mem_size;
@@ -407,10 +440,34 @@ static bool capture_x11_jpeg(
   return true;
 }
 
+static void timespec_add_ms(struct timespec *ts, int ms) {
+  ts->tv_sec += ms / 1000;
+  ts->tv_nsec += (long)(ms % 1000) * 1000000L;
+  if (ts->tv_nsec >= 1000000000L) {
+    ts->tv_sec += 1;
+    ts->tv_nsec -= 1000000000L;
+  }
+}
+
+static bool timespec_reached(const struct timespec *now, const struct timespec *target) {
+  return now->tv_sec > target->tv_sec ||
+         (now->tv_sec == target->tv_sec && now->tv_nsec >= target->tv_nsec);
+}
+
+static void wake_stream_worker(void) {
+  pthread_mutex_lock(&g_stream_lock);
+  g_stream_activity = true;
+  if (g_stream_cond_ready) {
+    pthread_cond_signal(&g_stream_cond);
+  }
+  pthread_mutex_unlock(&g_stream_lock);
+}
+
 static void *stream_loop(void *arg) {
   (void)arg;
   uint64_t last_hash = 0;
   bool sent_first = false;
+  int unchanged_streak = 0;
   while (!g_exiting) {
     pthread_mutex_lock(&g_stream_lock);
     bool running = g_stream_running;
@@ -418,29 +475,72 @@ static void *stream_loop(void *arg) {
     int max_h = g_stream_max_h;
     int quality = g_stream_quality;
     int fps = g_stream_fps;
+    if (g_stream_activity) {
+      g_stream_activity = false;
+      unchanged_streak = 0;
+    }
     pthread_mutex_unlock(&g_stream_lock);
 
     if (!running) break;
 
+    struct timespec capture_start;
+    clock_gettime(CLOCK_MONOTONIC, &capture_start);
+
     uint8_t *jpeg = NULL;
     size_t jpeg_len = 0;
     int pw = 0, ph = 0, lw = 0, lh = 0;
-    uint64_t hash = sent_first ? last_hash : 0;
+    uint64_t hash = last_hash;
     if (capture_x11_jpeg(
-            max_w, max_h, quality, &jpeg, &jpeg_len, &pw, &ph, &lw, &lh, sent_first ? &hash : NULL
+            max_w, max_h, quality, &jpeg, &jpeg_len, &pw, &ph, &lw, &lh, sent_first, &hash
         )) {
       if (jpeg && jpeg_len > 0) {
         last_hash = hash;
         sent_first = true;
+        unchanged_streak = 0;
         write_frame_packet((uint32_t)pw, (uint32_t)ph, (uint32_t)lw, (uint32_t)lh, jpeg, jpeg_len);
         free(jpeg);
+      } else {
+        unchanged_streak++;
       }
     }
 
-    int interval_ms = fps > 0 ? (1000 / fps) : 66;
-    if (interval_ms < 33) interval_ms = 33;
-    struct timespec ts = {interval_ms / 1000, (interval_ms % 1000) * 1000000L};
-    nanosleep(&ts, NULL);
+    int base_ms = fps > 0 ? ((1000 + fps - 1) / fps) : 67;
+    if (base_ms < 33) base_ms = 33;
+    // Cap static-screen idle polling at 150 ms; input cancels idle backoff once base_ms elapses.
+    int wait_ms = (unchanged_streak >= 8 && base_ms < 150) ? 150 : base_ms;
+
+    struct timespec min_next = capture_start;
+    timespec_add_ms(&min_next, base_ms);
+    struct timespec target = capture_start;
+    timespec_add_ms(&target, wait_ms);
+
+    pthread_mutex_lock(&g_stream_lock);
+    while (g_stream_running && !g_exiting) {
+      if (g_stream_activity) {
+        g_stream_activity = false;
+        unchanged_streak = 0;
+        target = min_next;
+      }
+      struct timespec now;
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if (timespec_reached(&now, &target)) break;
+      if (g_stream_cond_ready) {
+        pthread_cond_timedwait(&g_stream_cond, &g_stream_lock, &target);
+      } else {
+        struct timespec rem = {
+            target.tv_sec - now.tv_sec,
+            target.tv_nsec - now.tv_nsec,
+        };
+        if (rem.tv_nsec < 0) {
+          rem.tv_sec -= 1;
+          rem.tv_nsec += 1000000000L;
+        }
+        pthread_mutex_unlock(&g_stream_lock);
+        nanosleep(&rem, NULL);
+        pthread_mutex_lock(&g_stream_lock);
+      }
+    }
+    pthread_mutex_unlock(&g_stream_lock);
   }
   return NULL;
 }
@@ -448,6 +548,9 @@ static void *stream_loop(void *arg) {
 static void stop_stream_worker(void) {
   pthread_mutex_lock(&g_stream_lock);
   g_stream_running = false;
+  if (g_stream_cond_ready) {
+    pthread_cond_signal(&g_stream_cond);
+  }
   bool joinable = g_stream_thread_started;
   g_stream_thread_started = false;
   pthread_mutex_unlock(&g_stream_lock);
@@ -527,6 +630,38 @@ static KeySym dom_key_to_keysym(const char *key) {
   return XStringToKeysym(key);
 }
 
+/* Resolves a KeySym against a pre-fetched X11 keymap, returning keycode and whether Shift is needed. */
+static bool resolve_x11_keysym_in_map(
+    KeySym sym,
+    const KeySym *map,
+    int min_kc,
+    int max_kc,
+    int syms_per_kc,
+    KeyCode *out_kc,
+    bool *out_shift
+) {
+  for (int kc = min_kc; kc <= max_kc; kc++) {
+    int base = (kc - min_kc) * syms_per_kc;
+    if (syms_per_kc >= 1 && map[base] == sym) {
+      *out_kc = (KeyCode)kc;
+      *out_shift = false;
+      return true;
+    }
+    if (syms_per_kc >= 2 && map[base + 1] == sym) {
+      *out_kc = (KeyCode)kc;
+      *out_shift = true;
+      return true;
+    }
+  }
+  KeyCode fallback = XKeysymToKeycode(g_display, sym);
+  if (fallback != 0) {
+    *out_kc = fallback;
+    *out_shift = false;
+    return true;
+  }
+  return false;
+}
+
 /* Resolves a KeySym in the active X11 keymap, returning keycode and whether Shift is needed. */
 static bool resolve_x11_keysym(KeySym sym, KeyCode *out_kc, bool *out_shift) {
   int min_kc = 0, max_kc = 0;
@@ -534,28 +669,8 @@ static bool resolve_x11_keysym(KeySym sym, KeyCode *out_kc, bool *out_shift) {
   int syms_per_kc = 0;
   KeySym *map = XGetKeyboardMapping(g_display, (KeyCode)min_kc, max_kc - min_kc + 1, &syms_per_kc);
   if (!map) return false;
-  bool found = false;
-  for (int kc = min_kc; kc <= max_kc && !found; kc++) {
-    int base = (kc - min_kc) * syms_per_kc;
-    if (syms_per_kc >= 1 && map[base] == sym) {
-      *out_kc = (KeyCode)kc;
-      *out_shift = false;
-      found = true;
-    } else if (syms_per_kc >= 2 && map[base + 1] == sym) {
-      *out_kc = (KeyCode)kc;
-      *out_shift = true;
-      found = true;
-    }
-  }
+  bool found = resolve_x11_keysym_in_map(sym, map, min_kc, max_kc, syms_per_kc, out_kc, out_shift);
   XFree(map);
-  if (!found) {
-    KeyCode fallback = XKeysymToKeycode(g_display, sym);
-    if (fallback != 0) {
-      *out_kc = fallback;
-      *out_shift = false;
-      found = true;
-    }
-  }
   return found;
 }
 
@@ -666,7 +781,7 @@ static void handle_command(const char *line) {
 
   if (strcmp(op, "startStream") == 0) {
     stop_stream_worker();
-    long mw = 1280, mh = 800, q = 70, fps = 15;
+    long mw = 1280, mh = 800, q = 60, fps = 15;
     json_get_long(line, "maxWidth", &mw);
     json_get_long(line, "maxHeight", &mh);
     json_get_long(line, "quality", &q);
@@ -676,6 +791,7 @@ static void handle_command(const char *line) {
     g_stream_max_h = (int)mh;
     g_stream_quality = (int)q;
     g_stream_fps = (int)fps;
+    g_stream_activity = false;
     g_stream_running = true;
     g_stream_thread_started = (pthread_create(&g_stream_thread, NULL, stream_loop, NULL) == 0);
     pthread_mutex_unlock(&g_stream_lock);
@@ -697,36 +813,17 @@ static void handle_command(const char *line) {
     uint8_t *jpeg = NULL;
     size_t jpeg_len = 0;
     int pw = 0, ph = 0, lw = 0, lh = 0;
-    if (!capture_x11_jpeg((int)mw, (int)mh, (int)q, &jpeg, &jpeg_len, &pw, &ph, &lw, &lh, NULL) ||
+    if (!capture_x11_jpeg(
+            (int)mw, (int)mh, (int)q, &jpeg, &jpeg_len, &pw, &ph, &lw, &lh, false, NULL
+        ) ||
         !jpeg) {
       send_error(id, "Failed to capture X11 frame.");
       return;
     }
-    char *b64 = base64_encode(jpeg, jpeg_len);
+    write_capture_packet(
+        (uint32_t)id, (uint32_t)pw, (uint32_t)ph, (uint32_t)lw, (uint32_t)lh, jpeg, jpeg_len
+    );
     free(jpeg);
-    if (!b64) {
-      send_error(id, "Out of memory encoding frame.");
-      return;
-    }
-    size_t buf_len = strlen(b64) + 256;
-    char *buf = (char *)malloc(buf_len);
-    if (buf) {
-      snprintf(
-          buf,
-          buf_len,
-          "{\"id\":%ld,\"ok\":true,\"pixelWidth\":%d,\"pixelHeight\":%d,"
-          "\"logicalWidth\":%d,\"logicalHeight\":%d,\"jpegBase64\":\"%s\"}",
-          id,
-          pw,
-          ph,
-          lw,
-          lh,
-          b64
-      );
-      write_json_str(buf);
-      free(buf);
-    }
-    free(b64);
     return;
   }
 
@@ -764,6 +861,7 @@ static void handle_command(const char *line) {
     }
     XFlush(g_display);
     pthread_mutex_unlock(&g_x11_lock);
+    wake_stream_worker();
     send_ok(id);
     return;
   }
@@ -795,6 +893,7 @@ static void handle_command(const char *line) {
     XTestFakeButtonEvent(g_display, btn, False, CurrentTime);
     XFlush(g_display);
     pthread_mutex_unlock(&g_x11_lock);
+    wake_stream_worker();
     send_ok(id);
     return;
   }
@@ -831,6 +930,7 @@ static void handle_command(const char *line) {
     }
     XFlush(g_display);
     pthread_mutex_unlock(&g_x11_lock);
+    wake_stream_worker();
     send_ok(id);
     return;
   }
@@ -919,6 +1019,7 @@ static void handle_command(const char *line) {
     }
     XFlush(g_display);
     pthread_mutex_unlock(&g_x11_lock);
+    wake_stream_worker();
     send_ok(id);
     return;
   }
@@ -940,6 +1041,16 @@ static void handle_command(const char *line) {
     }
     json_get_string(line, "text", text, text_cap);
     pthread_mutex_lock(&g_x11_lock);
+    int min_kc = 0, max_kc = 0, syms_per_kc = 0;
+    XDisplayKeycodes(g_display, &min_kc, &max_kc);
+    KeySym *map =
+        XGetKeyboardMapping(g_display, (KeyCode)min_kc, max_kc - min_kc + 1, &syms_per_kc);
+    if (!map) {
+      pthread_mutex_unlock(&g_x11_lock);
+      free(text);
+      send_error(id, "Failed to read X11 keyboard mapping.");
+      return;
+    }
     KeyCode shift_kc = XKeysymToKeycode(g_display, XK_Shift_L);
     // Validate the entire string before typing anything so a failed call never partially types text.
     size_t unmapped = 0;
@@ -952,11 +1063,13 @@ static void handle_command(const char *line) {
                  : (KeySym)(0x01000000U | cp);
       KeyCode kc = 0;
       bool needs_shift = false;
-      if (!resolve_x11_keysym(sym, &kc, &needs_shift) || kc == 0) {
+      if (!resolve_x11_keysym_in_map(sym, map, min_kc, max_kc, syms_per_kc, &kc, &needs_shift) ||
+          kc == 0) {
         unmapped++;
       }
     }
     if (unmapped > 0) {
+      XFree(map);
       pthread_mutex_unlock(&g_x11_lock);
       free(text);
       char err[128];
@@ -978,14 +1091,19 @@ static void handle_command(const char *line) {
                  : (KeySym)(0x01000000U | cp);
       KeyCode kc = 0;
       bool needs_shift = false;
-      if (!resolve_x11_keysym(sym, &kc, &needs_shift) || kc == 0) continue;
+      if (!resolve_x11_keysym_in_map(sym, map, min_kc, max_kc, syms_per_kc, &kc, &needs_shift) ||
+          kc == 0) {
+        continue;
+      }
       if (needs_shift && shift_kc != 0) XTestFakeKeyEvent(g_display, shift_kc, True, CurrentTime);
       XTestFakeKeyEvent(g_display, kc, True, CurrentTime);
       XTestFakeKeyEvent(g_display, kc, False, CurrentTime);
       if (needs_shift && shift_kc != 0) XTestFakeKeyEvent(g_display, shift_kc, False, CurrentTime);
     }
+    XFree(map);
     XFlush(g_display);
     pthread_mutex_unlock(&g_x11_lock);
+    wake_stream_worker();
     free(text);
     send_ok(id);
     return;
@@ -1069,6 +1187,13 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
   atexit(cleanup_xvfb);
 
+  pthread_condattr_t cond_attr;
+  if (pthread_condattr_init(&cond_attr) == 0) {
+    pthread_condattr_setclock(&cond_attr, CLOCK_MONOTONIC);
+    g_stream_cond_ready = (pthread_cond_init(&g_stream_cond, &cond_attr) == 0);
+    pthread_condattr_destroy(&cond_attr);
+  }
+
   XInitThreads();
   XSetErrorHandler(x11_error_handler);
   g_display = open_or_spawn_display(prefer_virtual);
@@ -1093,6 +1218,10 @@ int main(int argc, char **argv) {
     pthread_mutex_unlock(&g_x11_lock);
     XCloseDisplay(g_display);
     g_display = NULL;
+  }
+  if (g_stream_cond_ready) {
+    pthread_cond_destroy(&g_stream_cond);
+    g_stream_cond_ready = false;
   }
   cleanup_xvfb();
   return 0;

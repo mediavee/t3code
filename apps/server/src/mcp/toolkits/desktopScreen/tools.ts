@@ -36,6 +36,13 @@ const ComputerScreenInfoOutput = Schema.Struct({
   virtualDisplay: Schema.NullOr(Schema.String),
 });
 
+const ComputerScreenshotPayload = Schema.Struct({
+  mimeType: Schema.Literal("image/jpeg"),
+  data: Schema.String,
+  width: Schema.Int,
+  height: Schema.Int,
+});
+
 const ComputerScreenshotOutput = Schema.Struct({
   displayId: DesktopDisplayId,
   pixelWidth: Schema.Int,
@@ -43,26 +50,28 @@ const ComputerScreenshotOutput = Schema.Struct({
   logicalWidth: Schema.Int,
   logicalHeight: Schema.Int,
   note: Schema.String,
-  screenshot: Schema.Struct({
-    mimeType: Schema.Literal("image/jpeg"),
-    data: Schema.String,
-    width: Schema.Int,
-    height: Schema.Int,
-  }),
+  screenshot: ComputerScreenshotPayload,
 });
 
-const ComputerActionOk = Schema.Struct({
+const ComputerActionOutput = Schema.Struct({
   ok: Schema.Literal(true),
+  displayId: Schema.optionalKey(DesktopDisplayId),
+  pixelWidth: Schema.optionalKey(Schema.Int),
+  pixelHeight: Schema.optionalKey(Schema.Int),
+  logicalWidth: Schema.optionalKey(Schema.Int),
+  logicalHeight: Schema.optionalKey(Schema.Int),
+  note: Schema.optionalKey(Schema.String),
+  screenshot: Schema.optionalKey(ComputerScreenshotPayload),
 });
 
 const ComputerScreenInfoTool = Tool.make("computer_screen_info", {
   description:
-    "Inspect this machine's desktop displays, permission status, active controller, and headless virtualDisplay (e.g. ':99' on Linux Xvfb so you can launch GUI apps with DISPLAY=:99). Requires Remote Screen enabled and full-access mode.",
+    "Inspect displays, permissions, active controller, and headless virtualDisplay (e.g. ':99' on Linux Xvfb). Requires Remote Screen enabled and full-access.",
   // Non-empty object schema avoids `anyOf [object, array]` serialization rejected by some providers.
   parameters: Schema.Struct({
     refresh: Schema.optionalKey(
       Schema.Boolean.annotate({
-        description: "Set true to re-query displays and permissions from the host driver.",
+        description: "Re-query displays and permissions.",
       }),
     ),
   }),
@@ -79,10 +88,13 @@ const ComputerScreenInfoTool = Tool.make("computer_screen_info", {
 
 export const ComputerScreenshotTool = Tool.make("computer_screenshot", {
   description:
-    "Capture a JPEG screenshot of the host desktop (up to 1280x800). Pass pixel coordinates from this returned image directly to computer_click, computer_drag, and computer_scroll; the server scales them to display coordinates automatically. Requires Remote Screen enabled and full-access mode.",
+    "Capture a desktop JPEG screenshot (up to 1280x800). Pass returned image pixel coords to computer_click/drag/scroll; scaling is automatic.",
   parameters: Schema.Struct({
     displayId: Schema.optionalKey(DesktopDisplayId).annotate({
-      description: "Target display id from computer_screen_info. Defaults to the active display.",
+      description: "Target display id. Defaults to active display.",
+    }),
+    delayMs: Schema.optionalKey(Schema.Finite).annotate({
+      description: "Wait in ms (0-10000) before capture.",
     }),
   }),
   success: ComputerScreenshotOutput,
@@ -96,30 +108,22 @@ export const ComputerScreenshotTool = Tool.make("computer_screenshot", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDesktopScreenOff);
 
-const ComputerClickTool = Tool.make("computer_click", {
+export const ComputerClickTool = Tool.make("computer_click", {
   description:
-    "Click, double-click, triple-click, or hover on the host desktop using pixel coordinates from your latest computer_screenshot image. Fails immediately if the user takes control.",
+    "Click, doubleClick, tripleClick, or move (hover) at latest screenshot pixel coords. Set screenshot=true to return the updated screen.",
   parameters: Schema.Struct({
-    x: Schema.Finite.annotate({
-      description: "Horizontal pixel coordinate in your latest computer_screenshot image.",
-    }),
-    y: Schema.Finite.annotate({
-      description: "Vertical pixel coordinate in your latest computer_screenshot image.",
-    }),
-    action: Schema.optionalKey(
-      Schema.Literals(["click", "doubleClick", "tripleClick", "move"]),
-    ).annotate({
-      description: "Pointer action: click (default), doubleClick, tripleClick, or move (hover).",
-    }),
-    button: Schema.optionalKey(DesktopMouseButton).annotate({
-      description: "Mouse button: left (default), right, or middle.",
-    }),
-    modifiers: Schema.optionalKey(Schema.Array(DesktopKeyModifier)).annotate({
-      description: "Optional modifier keys held during the click: shift, ctrl, alt, meta.",
-    }),
+    x: Schema.Finite,
+    y: Schema.Finite,
+    action: Schema.optionalKey(Schema.Literals(["click", "doubleClick", "tripleClick", "move"])),
+    button: Schema.optionalKey(DesktopMouseButton),
+    modifiers: Schema.optionalKey(Schema.Array(DesktopKeyModifier)),
     displayId: Schema.optionalKey(DesktopDisplayId),
+    screenshot: Schema.optionalKey(Schema.Boolean),
+    delayMs: Schema.optionalKey(Schema.Finite).annotate({
+      description: "Wait ms after action (0-10000; 150 if screenshot)",
+    }),
   }),
-  success: ComputerActionOk,
+  success: ComputerActionOutput,
   failure: DesktopScreenToolFailure,
   dependencies,
 })
@@ -130,9 +134,9 @@ const ComputerClickTool = Tool.make("computer_click", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDesktopScreenOff);
 
-const ComputerDragTool = Tool.make("computer_drag", {
+export const ComputerDragTool = Tool.make("computer_drag", {
   description:
-    "Drag smoothly from (fromX, fromY) to (toX, toY) using pixel coordinates from your latest computer_screenshot image (for selecting text, moving windows, or dragging sliders).",
+    "Drag from (fromX, fromY) to (toX, toY) in screenshot pixel coords. Set screenshot=true to return the updated screen.",
   parameters: Schema.Struct({
     fromX: Schema.Finite,
     fromY: Schema.Finite,
@@ -140,8 +144,10 @@ const ComputerDragTool = Tool.make("computer_drag", {
     toY: Schema.Finite,
     button: Schema.optionalKey(DesktopMouseButton),
     displayId: Schema.optionalKey(DesktopDisplayId),
+    screenshot: Schema.optionalKey(Schema.Boolean),
+    delayMs: Schema.optionalKey(Schema.Finite),
   }),
-  success: ComputerActionOk,
+  success: ComputerActionOutput,
   failure: DesktopScreenToolFailure,
   dependencies,
 })
@@ -152,19 +158,19 @@ const ComputerDragTool = Tool.make("computer_drag", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDesktopScreenOff);
 
-const ComputerScrollTool = Tool.make("computer_scroll", {
+export const ComputerScrollTool = Tool.make("computer_scroll", {
   description:
-    "Scroll at (x, y) in your latest computer_screenshot pixel coordinates. Sign convention: positive deltaY scrolls DOWN (content moves up); negative deltaY scrolls UP; positive deltaX scrolls RIGHT; negative deltaX scrolls LEFT.",
+    "Scroll at (x, y) in screenshot pixel coords. Positive deltaY scrolls down, negative up; positive deltaX right. Set screenshot=true to return the updated screen.",
   parameters: Schema.Struct({
     x: Schema.Finite,
     y: Schema.Finite,
     deltaX: Schema.optionalKey(Schema.Finite),
-    deltaY: Schema.Finite.annotate({
-      description: "Positive scrolls down (e.g. 240); negative scrolls up (e.g. -240).",
-    }),
+    deltaY: Schema.Finite,
     displayId: Schema.optionalKey(DesktopDisplayId),
+    screenshot: Schema.optionalKey(Schema.Boolean),
+    delayMs: Schema.optionalKey(Schema.Finite),
   }),
-  success: ComputerActionOk,
+  success: ComputerActionOutput,
   failure: DesktopScreenToolFailure,
   dependencies,
 })
@@ -175,14 +181,16 @@ const ComputerScrollTool = Tool.make("computer_scroll", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDesktopScreenOff);
 
-const ComputerKeyTool = Tool.make("computer_key", {
+export const ComputerKeyTool = Tool.make("computer_key", {
   description:
-    "Press a key or shortcut chord (case-insensitive). Valid keys: Enter, Tab, Backspace, Delete, Escape, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, F1-F12, or a single character (e.g. 'c', 'v', 'l', 'a'). Combine with modifiers (meta for Cmd on macOS, ctrl, alt, shift).",
+    "Press a key or chord (Enter, Tab, Backspace, Delete, Escape, Space, Arrow*, Home, End, PageUp/Down, F1-F12, or 1 char) with modifiers (meta=Cmd, ctrl, alt, shift). Set screenshot=true to return the updated screen.",
   parameters: Schema.Struct({
     key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
     modifiers: Schema.optionalKey(Schema.Array(DesktopKeyModifier)),
+    screenshot: Schema.optionalKey(Schema.Boolean),
+    delayMs: Schema.optionalKey(Schema.Finite),
   }),
-  success: ComputerActionOk,
+  success: ComputerActionOutput,
   failure: DesktopScreenToolFailure,
   dependencies,
 })
@@ -193,13 +201,15 @@ const ComputerKeyTool = Tool.make("computer_key", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDesktopScreenOff);
 
-const ComputerTypeTool = Tool.make("computer_type", {
+export const ComputerTypeTool = Tool.make("computer_type", {
   description:
-    "Type literal text into the focused desktop window (up to 4096 characters). Use computer_key for Enter, Tab, or shortcuts.",
+    "Type literal text (1-4096 chars) into the focused window. Use computer_key for Enter, Tab, or shortcuts. Set screenshot=true to return the updated screen.",
   parameters: Schema.Struct({
     text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)),
+    screenshot: Schema.optionalKey(Schema.Boolean),
+    delayMs: Schema.optionalKey(Schema.Finite),
   }),
-  success: ComputerActionOk,
+  success: ComputerActionOutput,
   failure: DesktopScreenToolFailure,
   dependencies,
 })
@@ -210,13 +220,13 @@ const ComputerTypeTool = Tool.make("computer_type", {
   .annotate(Tool.OpenWorld, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDesktopScreenOff);
 
-export const DesktopScreenStandardToolkit = Toolkit.make(
-  ComputerScreenInfoTool,
+export const DesktopScreenStandardToolkit = Toolkit.make(ComputerScreenInfoTool);
+
+export const DesktopScreenScreenshotToolkit = Toolkit.make(
+  ComputerScreenshotTool,
   ComputerClickTool,
   ComputerDragTool,
   ComputerScrollTool,
   ComputerKeyTool,
   ComputerTypeTool,
 );
-
-export const DesktopScreenScreenshotToolkit = Toolkit.make(ComputerScreenshotTool);
