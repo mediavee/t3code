@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -53,6 +54,7 @@ const makeTestEnv = (options?: {
   let driverOpenCount = 0;
   let driverCloseCount = 0;
   let releaseAllCount = 0;
+  let captureCount = 0;
   let activeExitDeferred: Deferred.Deferred<string> | null = null;
   const mouseCalls: DesktopMouseCommand[] = [];
   const dragCalls: DesktopDragCommand[] = [];
@@ -114,15 +116,18 @@ const makeTestEnv = (options?: {
               : Effect.void,
           stopStream: Effect.void,
           captureFrame: (opts) =>
-            Effect.succeed({
-              data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
-              displayId: opts.displayId,
-              // Simulate a 1920x1080 logical display downscaled to 1280x720 image pixels.
-              pixelWidth: 1280,
-              pixelHeight: 720,
-              logicalWidth: 1920,
-              logicalHeight: 1080,
-              capturedAtMs: 0,
+            Effect.sync(() => {
+              captureCount += 1;
+              return {
+                data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+                displayId: opts.displayId,
+                // Simulate a 1920x1080 logical display downscaled to 1280x720 image pixels.
+                pixelWidth: 1280,
+                pixelHeight: 720,
+                logicalWidth: 1920,
+                logicalHeight: 1080,
+                capturedAtMs: 0,
+              };
             }),
           mouse: (cmd) =>
             Effect.sync(() => {
@@ -161,6 +166,7 @@ const makeTestEnv = (options?: {
     getDriverOpenCount: () => driverOpenCount,
     getDriverCloseCount: () => driverCloseCount,
     getReleaseAllCount: () => releaseAllCount,
+    getCaptureCount: () => captureCount,
     crashActiveDriver: (reason = "simulated crash") => {
       if (activeExitDeferred) {
         Deferred.doneUnsafe(activeExitDeferred, Exit.succeed(reason));
@@ -200,18 +206,36 @@ describe("DriverPacketDecoder", () => {
     const p2 = Buffer.concat([Buffer.from([0x02]), Buffer.alloc(4), framePayload]);
     p2.writeUInt32BE(framePayload.length, 1);
 
-    const combined = Buffer.concat([p1, p2]);
-    const partA = combined.subarray(0, 9);
-    const partB = combined.subarray(9);
-    const out = [...decoder.push(partA), ...decoder.push(partB)];
+    const captureHeader = Buffer.alloc(20);
+    captureHeader.writeUInt32BE(42, 0);
+    captureHeader.writeUInt32BE(1280, 4);
+    captureHeader.writeUInt32BE(720, 8);
+    captureHeader.writeUInt32BE(1920, 12);
+    captureHeader.writeUInt32BE(1080, 16);
+    const capturePayload = Buffer.concat([captureHeader, jpeg]);
+    const p3 = Buffer.concat([Buffer.from([0x03]), Buffer.alloc(4), capturePayload]);
+    p3.writeUInt32BE(capturePayload.length, 1);
 
-    assert.strictEqual(out.length, 2);
+    const combined = Buffer.concat([p1, p2, p3]);
+    const partA = combined.subarray(0, 9);
+    const partB = combined.subarray(9, p1.length + p2.length + 12);
+    const partC = combined.subarray(p1.length + p2.length + 12);
+    const out = [...decoder.push(partA), ...decoder.push(partB), ...decoder.push(partC)];
+
+    assert.strictEqual(out.length, 3);
     assert.strictEqual(out[0]?.type, 0x01);
     assert.strictEqual(out[1]?.type, 0x02);
+    assert.strictEqual(out[2]?.type, 0x03);
     if (out[1]?.type === 0x02) {
       assert.strictEqual(out[1].pixelWidth, 1280);
       assert.strictEqual(out[1].logicalWidth, 1920);
       assert.strictEqual(out[1].jpeg.byteLength, jpeg.byteLength);
+    }
+    if (out[2]?.type === 0x03) {
+      assert.strictEqual(out[2].id, 42);
+      assert.strictEqual(out[2].pixelWidth, 1280);
+      assert.strictEqual(out[2].logicalHeight, 1080);
+      assert.strictEqual(out[2].jpeg.byteLength, jpeg.byteLength);
     }
   });
 });
@@ -522,10 +546,59 @@ describe("DesktopScreenService", () => {
 
         const clickRes = yield* call("computer_click", { x: 640, y: 360 });
         assert.isFalse(clickRes.isError === true);
+        assert.strictEqual(clickRes.content.length, 1);
         assert.strictEqual(env.mouseCalls.length, 1);
         assert.strictEqual(env.mouseCalls[0]?.x, 960);
         assert.strictEqual(env.mouseCalls[0]?.y, 540);
+
+        // Action with screenshot: true and delayMs: 0 returns text metadata + JPEG image block in one round trip.
+        const clickWithShot = yield* call("computer_click", {
+          x: 640,
+          y: 360,
+          screenshot: true,
+          delayMs: 0,
+        });
+        assert.isFalse(clickWithShot.isError === true, JSON.stringify(clickWithShot));
+        assert.strictEqual(clickWithShot.content.length, 2);
+        assert.strictEqual(clickWithShot.content[1]?.type, "image");
+        assert.strictEqual(env.getCaptureCount(), 2);
       }).pipe(Effect.provide(mcpLayer));
+    }),
+  );
+
+  it.effect("aborts settle delayMs immediately without capturing when a human takes control", () =>
+    Effect.gen(function* () {
+      const env = makeTestEnv({ enabled: true });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const service = yield* DesktopScreenService;
+          yield* service.agentScreenshot("agent-1");
+          assert.strictEqual(env.getCaptureCount(), 1);
+
+          const viewer = yield* service.attachViewer({ canOperate: true });
+          const pendingFiber = yield* service
+            .agentMouse("agent-1", {
+              action: "click",
+              x: 640,
+              y: 360,
+              screenshot: true,
+              delayMs: 5_000,
+            })
+            .pipe(Effect.forkChild);
+
+          // Let the click complete and enter the 5s settle wait.
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          assert.strictEqual(env.mouseCalls.length, 1);
+          assert.strictEqual(env.getCaptureCount(), 1);
+
+          // Human takeover must resolve immediately and abort the pending screenshot.
+          yield* viewer.input({ type: "takeControl" });
+          const exit = yield* Fiber.await(pendingFiber);
+          assert.isTrue(Exit.isFailure(exit));
+          assert.strictEqual(env.getCaptureCount(), 1);
+        }),
+      ).pipe(Effect.provide(env.serviceLayer));
     }),
   );
 });

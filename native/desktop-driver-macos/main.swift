@@ -12,10 +12,13 @@ import UniformTypeIdentifiers
 
 // MARK: - Framed Binary Stdout Protocol
 // [1 byte type][4 bytes big-endian payload length][payload]
-// type 0x01 = JSON response/event, type 0x02 = [4B pixelW][4B pixelH][4B logicalW][4B logicalH][JPEG]
+// type 0x01 = JSON response/event
+// type 0x02 = stream frame [4B pixelW][4B pixelH][4B logicalW][4B logicalH][JPEG]
+// type 0x03 = captureFrame response [4B reqId][4B pixelW][4B pixelH][4B logicalW][4B logicalH][JPEG]
 
 private let packetTypeJSON: UInt8 = 0x01
 private let packetTypeFrame: UInt8 = 0x02
+private let packetTypeCapture: UInt8 = 0x03
 
 private final class PacketWriter: @unchecked Sendable {
   private let lock = NSLock()
@@ -34,16 +37,21 @@ private final class PacketWriter: @unchecked Sendable {
     }
   }
 
-  private func writePacket(type: UInt8, payload: Data) {
+  private func writePacket(type: UInt8, prefix: Data = Data(), payload: Data) {
     var header = Data(capacity: 5)
     header.append(type)
-    var lengthBE = UInt32(payload.count).bigEndian
+    var lengthBE = UInt32(prefix.count + payload.count).bigEndian
     withUnsafeBytes(of: &lengthBE) { header.append(contentsOf: $0) }
 
     lock.lock()
     defer { lock.unlock() }
     header.withUnsafeBytes { buf in
       if let base = buf.baseAddress { writeAll(base, count: header.count) }
+    }
+    if !prefix.isEmpty {
+      prefix.withUnsafeBytes { buf in
+        if let base = buf.baseAddress { writeAll(base, count: prefix.count) }
+      }
     }
     if !payload.isEmpty {
       payload.withUnsafeBytes { buf in
@@ -64,13 +72,28 @@ private final class PacketWriter: @unchecked Sendable {
     logicalHeight: Int,
     jpeg: Data
   ) {
-    var payload = Data(capacity: 16 + jpeg.count)
+    var prefix = Data(capacity: 16)
     for value in [pixelWidth, pixelHeight, logicalWidth, logicalHeight] {
       var be = UInt32(max(0, value)).bigEndian
-      withUnsafeBytes(of: &be) { payload.append(contentsOf: $0) }
+      withUnsafeBytes(of: &be) { prefix.append(contentsOf: $0) }
     }
-    payload.append(jpeg)
-    writePacket(type: packetTypeFrame, payload: payload)
+    writePacket(type: packetTypeFrame, prefix: prefix, payload: jpeg)
+  }
+
+  func sendCapture(
+    id: Int,
+    pixelWidth: Int,
+    pixelHeight: Int,
+    logicalWidth: Int,
+    logicalHeight: Int,
+    jpeg: Data
+  ) {
+    var prefix = Data(capacity: 20)
+    for value in [id, pixelWidth, pixelHeight, logicalWidth, logicalHeight] {
+      var be = UInt32(max(0, value)).bigEndian
+      withUnsafeBytes(of: &be) { prefix.append(contentsOf: $0) }
+    }
+    writePacket(type: packetTypeCapture, prefix: prefix, payload: jpeg)
   }
 }
 
@@ -80,6 +103,33 @@ private let writer = PacketWriter()
 
 private final class FrameEncoder: @unchecked Sendable {
   private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+  private let srgbColorSpace =
+    CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
+  private func encodeCIImage(_ ciImage: CIImage, quality: Int) -> Data? {
+    let q = Double(max(20, min(95, quality))) / 100.0
+    let options: [CIImageRepresentationOption: Any] = [
+      CIImageRepresentationOption(
+        rawValue: kCGImageDestinationLossyCompressionQuality as String
+      ): q
+    ]
+    return ciContext.jpegRepresentation(of: ciImage, colorSpace: srgbColorSpace, options: options)
+  }
+
+  private func encodeCGImageFallback(_ cgImage: CGImage, quality: Int) -> Data? {
+    let outData = NSMutableData()
+    guard
+      let dest = CGImageDestinationCreateWithData(
+        outData, UTType.jpeg.identifier as CFString, 1, nil
+      )
+    else { return nil }
+    let q = Double(max(20, min(95, quality))) / 100.0
+    CGImageDestinationAddImage(
+      dest, cgImage, [kCGImageDestinationLossyCompressionQuality: q] as CFDictionary
+    )
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return outData as Data
+  }
 
   func encodeJPEG(cgImage: CGImage, maxWidth: Int, maxHeight: Int, quality: Int) -> (
     data: Data, width: Int, height: Int
@@ -99,7 +149,7 @@ private final class FrameEncoder: @unchecked Sendable {
     if scale < 0.999 {
       outW = max(2, Int((Double(srcW) * scale).rounded()))
       outH = max(2, Int((Double(srcH) * scale).rounded()))
-      let colorSpace = cgImage.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+      let colorSpace = cgImage.colorSpace ?? srgbColorSpace
       guard
         let ctx = CGContext(
           data: nil,
@@ -122,18 +172,11 @@ private final class FrameEncoder: @unchecked Sendable {
       outH = srcH
     }
 
-    let outData = NSMutableData()
-    guard
-      let dest = CGImageDestinationCreateWithData(
-        outData, UTType.jpeg.identifier as CFString, 1, nil
-      )
-    else { return nil }
-    let q = Double(max(20, min(95, quality))) / 100.0
-    CGImageDestinationAddImage(
-      dest, targetImage, [kCGImageDestinationLossyCompressionQuality: q] as CFDictionary
-    )
-    guard CGImageDestinationFinalize(dest) else { return nil }
-    return (outData as Data, outW, outH)
+    if let data = encodeCIImage(CIImage(cgImage: targetImage), quality: quality) {
+      return (data, outW, outH)
+    }
+    guard let fallback = encodeCGImageFallback(targetImage, quality: quality) else { return nil }
+    return (fallback, outW, outH)
   }
 
   func encodePixelBuffer(
@@ -142,13 +185,120 @@ private final class FrameEncoder: @unchecked Sendable {
     maxHeight: Int,
     quality: Int
   ) -> (data: Data, width: Int, height: Int)? {
-    let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-    guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return nil }
-    return encodeJPEG(cgImage: cgImage, maxWidth: maxWidth, maxHeight: maxHeight, quality: quality)
+    let srcW = CVPixelBufferGetWidth(pixelBuffer)
+    let srcH = CVPixelBufferGetHeight(pixelBuffer)
+    guard srcW > 0, srcH > 0 else { return nil }
+
+    let scaleX = maxWidth > 0 && srcW > maxWidth ? Double(maxWidth) / Double(srcW) : 1.0
+    let scaleY = maxHeight > 0 && srcH > maxHeight ? Double(maxHeight) / Double(srcH) : 1.0
+    let scale = min(scaleX, scaleY)
+
+    var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+    let outW: Int
+    let outH: Int
+    if scale < 0.999 {
+      outW = max(2, Int((Double(srcW) * scale).rounded()))
+      outH = max(2, Int((Double(srcH) * scale).rounded()))
+      ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    } else {
+      outW = srcW
+      outH = srcH
+    }
+
+    if let data = encodeCIImage(ciImage, quality: quality) {
+      return (data, outW, outH)
+    }
+    guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent),
+      let fallback = encodeCGImageFallback(cgImage, quality: quality)
+    else { return nil }
+    return (fallback, outW, outH)
   }
 }
 
 private let encoder = FrameEncoder()
+
+// MARK: - Display & Filter Cache
+
+private final class DisplayCache: @unchecked Sendable {
+  private let lock = NSLock()
+  private var displays: [SCDisplay] = []
+  private var filters: [CGDirectDisplayID: SCContentFilter] = [:]
+
+  func invalidate() {
+    lock.withLock {
+      displays.removeAll()
+      filters.removeAll()
+    }
+  }
+
+  func refresh() async throws -> [SCDisplay] {
+    let content = try await SCShareableContent.excludingDesktopWindows(
+      false, onScreenWindowsOnly: true
+    )
+    lock.withLock {
+      displays = content.displays
+      filters.removeAll()
+    }
+    return content.displays
+  }
+
+  func resolve(displayId: String?, forceRefresh: Bool = false) async throws -> (
+    display: SCDisplay, filter: SCContentFilter, fromCache: Bool
+  ) {
+    let cachedDisplays = forceRefresh ? [] : lock.withLock { displays }
+    let wasCached = !cachedDisplays.isEmpty
+    let list = wasCached ? cachedDisplays : (try await refresh())
+
+    let targetDisplay =
+      list.first(where: { displayId != nil && String($0.displayID) == displayId! })
+      ?? list.first(where: { $0.displayID == CGMainDisplayID() })
+      ?? list.first
+    guard let display = targetDisplay else {
+      throw NSError(
+        domain: "T3DesktopDriver",
+        code: 2,
+        userInfo: [NSLocalizedDescriptionKey: "No captureable display found."]
+      )
+    }
+
+    if let existingFilter = lock.withLock({ filters[display.displayID] }) {
+      return (display, existingFilter, wasCached)
+    }
+
+    let filter = SCContentFilter(display: display, excludingWindows: [])
+    lock.withLock {
+      filters[display.displayID] = filter
+    }
+    return (display, filter, wasCached)
+  }
+}
+
+private let displayCache = DisplayCache()
+
+private func hashPixelBuffer(_ pixelBuffer: CVPixelBuffer) -> UInt64 {
+  CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+  defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+  guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return 0 }
+  let width = CVPixelBufferGetWidth(pixelBuffer)
+  let height = CVPixelBufferGetHeight(pixelBuffer)
+  let bpr = CVPixelBufferGetBytesPerRow(pixelBuffer)
+  var hash: UInt64 = 14695981039346656037
+  hash ^= (UInt64(width) << 32) | UInt64(height)
+  hash &*= 1099511628211
+  // Sample every 2nd row and every 4th 32-bit pixel (matches Linux driver density; catches single-char edits).
+  var y = 0
+  while y < height {
+    let row = base.advanced(by: y * bpr).assumingMemoryBound(to: UInt32.self)
+    var x = 0
+    while x < width {
+      hash ^= UInt64(row[x])
+      hash &*= 1099511628211
+      x += 4
+    }
+    y += 2
+  }
+  return hash
+}
 
 // MARK: - Stream Controller
 
@@ -160,11 +310,14 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
   private var stream: SCStream?
   private var maxWidth = 1280
   private var maxHeight = 800
-  private var quality = 70
+  private var quality = 60
   private var logicalWidth = 1280
   private var logicalHeight = 800
   private var minIntervalNs: UInt64 = 55_000_000
   private var lastFrameNs: UInt64 = 0
+  private var lastFrameHash: UInt64 = 0
+  private var hasLastFrameHash = false
+  private var generation: UInt64 = 0
   private var encoding = false
 
   func start(
@@ -176,54 +329,56 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
   ) async throws {
     await stop()
 
-    let content = try await SCShareableContent.excludingDesktopWindows(
-      false, onScreenWindowsOnly: true
-    )
-    let targetDisplay =
-      content.displays.first(where: { String($0.displayID) == displayId })
-      ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() })
-      ?? content.displays.first
-    guard let display = targetDisplay else {
-      throw NSError(
-        domain: "T3DesktopDriver",
-        code: 1,
-        userInfo: [NSLocalizedDescriptionKey: "No captureable display found."]
+    var resolved = try await displayCache.resolve(displayId: displayId)
+    let startWithResolved = {
+      (display: SCDisplay, filter: SCContentFilter) async throws -> SCStream in
+      let config = SCStreamConfiguration()
+      let scaleFactor = CGDisplayModeScale(display.displayID)
+      let pixelW = Int((Double(display.width) * scaleFactor).rounded())
+      let pixelH = Int((Double(display.height) * scaleFactor).rounded())
+      let ratio = min(
+        1.0,
+        min(
+          Double(max(320, maxWidth)) / Double(max(1, pixelW)),
+          Double(max(200, maxHeight)) / Double(max(1, pixelH))
+        )
       )
+      config.width = max(2, Int((Double(pixelW) * ratio).rounded()) & ~1)
+      config.height = max(2, Int((Double(pixelH) * ratio).rounded()) & ~1)
+      let clampedFps = max(1, min(30, maxFps))
+      config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(clampedFps))
+      config.queueDepth = 3
+      config.showsCursor = true
+      config.pixelFormat = kCVPixelFormatType_32BGRA
+
+      self.lock.withLock {
+        self.maxWidth = maxWidth
+        self.maxHeight = maxHeight
+        self.quality = quality
+        self.logicalWidth = display.width
+        self.logicalHeight = display.height
+        self.minIntervalNs = UInt64(1_000_000_000 / clampedFps)
+        self.lastFrameNs = 0
+        self.lastFrameHash = 0
+        self.hasLastFrameHash = false
+        self.generation &+= 1
+      }
+
+      let scStream = SCStream(filter: filter, configuration: config, delegate: self)
+      try scStream.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
+      try await scStream.startCapture()
+      return scStream
     }
 
-    let filter = SCContentFilter(display: display, excludingWindows: [])
-    let config = SCStreamConfiguration()
-    let scaleFactor = CGDisplayModeScale(display.displayID)
-    let pixelW = Int((Double(display.width) * scaleFactor).rounded())
-    let pixelH = Int((Double(display.height) * scaleFactor).rounded())
-    let ratio = min(
-      1.0,
-      min(
-        Double(max(320, maxWidth)) / Double(max(1, pixelW)),
-        Double(max(200, maxHeight)) / Double(max(1, pixelH))
-      )
-    )
-    config.width = max(2, Int((Double(pixelW) * ratio).rounded()) & ~1)
-    config.height = max(2, Int((Double(pixelH) * ratio).rounded()) & ~1)
-    let clampedFps = max(1, min(30, maxFps))
-    config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(clampedFps))
-    config.queueDepth = 3
-    config.showsCursor = true
-    config.pixelFormat = kCVPixelFormatType_32BGRA
-
-    lock.withLock {
-      self.maxWidth = maxWidth
-      self.maxHeight = maxHeight
-      self.quality = quality
-      self.logicalWidth = display.width
-      self.logicalHeight = display.height
-      self.minIntervalNs = UInt64(1_000_000_000 / clampedFps)
-      self.lastFrameNs = 0
+    let scStream: SCStream
+    do {
+      scStream = try await startWithResolved(resolved.display, resolved.filter)
+    } catch {
+      guard resolved.fromCache else { throw error }
+      displayCache.invalidate()
+      resolved = try await displayCache.resolve(displayId: displayId, forceRefresh: true)
+      scStream = try await startWithResolved(resolved.display, resolved.filter)
     }
-
-    let scStream = SCStream(filter: filter, configuration: config, delegate: self)
-    try scStream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-    try await scStream.startCapture()
 
     lock.withLock {
       self.stream = scStream
@@ -234,6 +389,9 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
     let current = lock.withLock { () -> SCStream? in
       let prev = stream
       stream = nil
+      hasLastFrameHash = false
+      lastFrameHash = 0
+      generation &+= 1
       return prev
     }
     if let current {
@@ -245,9 +403,12 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
     let wasCurrent = lock.withLock { () -> Bool in
       guard self.stream === stream else { return false }
       self.stream = nil
+      hasLastFrameHash = false
+      generation &+= 1
       return true
     }
     guard wasCurrent else { return }
+    displayCache.invalidate()
     writer.sendJSON([
       "event": "streamStopped",
       "reason": error.localizedDescription,
@@ -260,16 +421,27 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
     of type: SCStreamOutputType
   ) {
     guard type == .screen, sampleBuffer.isValid else { return }
+    if let attachments = CMSampleBufferGetSampleAttachmentsArray(
+      sampleBuffer, createIfNecessary: false
+    ) as? [[SCStreamFrameInfo: Any]],
+      let statusRaw = attachments.first?[.status] as? Int,
+      let status = SCFrameStatus(rawValue: statusRaw),
+      status != .complete
+    {
+      return
+    }
     guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
     let now = DispatchTime.now().uptimeNanoseconds
     lock.lock()
-    if encoding || now - lastFrameNs < minIntervalNs {
+    if encoding || (hasLastFrameHash && now - lastFrameNs < minIntervalNs) {
       lock.unlock()
       return
     }
     encoding = true
-    lastFrameNs = now
+    let gen = generation
+    let prevHash = lastFrameHash
+    let hasPrev = hasLastFrameHash
     let maxW = maxWidth
     let maxH = maxHeight
     let q = quality
@@ -277,15 +449,28 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
     let lh = logicalHeight
     lock.unlock()
 
-    defer {
+    let hash = hashPixelBuffer(pixelBuffer)
+    if hasPrev && hash == prevHash {
       lock.lock()
       encoding = false
       lock.unlock()
+      return
     }
 
-    if let encoded = encoder.encodePixelBuffer(
+    let encoded = encoder.encodePixelBuffer(
       pixelBuffer, maxWidth: maxW, maxHeight: maxH, quality: q
-    ) {
+    )
+
+    let shouldSend = lock.withLock { () -> Bool in
+      encoding = false
+      guard generation == gen, encoded != nil else { return false }
+      lastFrameHash = hash
+      hasLastFrameHash = true
+      lastFrameNs = DispatchTime.now().uptimeNanoseconds
+      return true
+    }
+
+    if shouldSend, let encoded {
       writer.sendFrame(
         pixelWidth: encoded.width,
         pixelHeight: encoded.height,
@@ -314,9 +499,7 @@ private func displayOrigin(_ displayID: CGDirectDisplayID) -> CGPoint {
 }
 
 private func listDisplaysPayload() async throws -> [[String: Any]] {
-  let content = try await SCShareableContent.excludingDesktopWindows(
-    false, onScreenWindowsOnly: true
-  )
+  let displays = try await displayCache.refresh()
   let mainId = CGMainDisplayID()
   let screensById: [CGDirectDisplayID: NSScreen] = Dictionary(
     uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
@@ -326,7 +509,7 @@ private func listDisplaysPayload() async throws -> [[String: Any]] {
     }
   )
 
-  return content.displays.enumerated().map { index, display in
+  return displays.enumerated().map { index, display in
     let bounds = CGDisplayBounds(display.displayID)
     let scale = CGDisplayModeScale(display.displayID)
     let rawName = screensById[display.displayID]?.localizedName.trimmingCharacters(
@@ -347,66 +530,69 @@ private func listDisplaysPayload() async throws -> [[String: Any]] {
   }
 }
 
+private struct CapturedFrame {
+  let pixelWidth: Int
+  let pixelHeight: Int
+  let logicalWidth: Int
+  let logicalHeight: Int
+  let jpeg: Data
+}
+
 private func captureSingleFrame(
   displayId: String?,
   maxWidth: Int,
   maxHeight: Int,
   quality: Int
-) async throws -> [String: Any] {
-  let content = try await SCShareableContent.excludingDesktopWindows(
-    false, onScreenWindowsOnly: true
-  )
-  let targetDisplay =
-    content.displays.first(where: { displayId != nil && String($0.displayID) == displayId! })
-    ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() })
-    ?? content.displays.first
-  guard let display = targetDisplay else {
-    throw NSError(
-      domain: "T3DesktopDriver",
-      code: 2,
-      userInfo: [NSLocalizedDescriptionKey: "No display available to capture."]
+) async throws -> CapturedFrame {
+  let captureWith = { (display: SCDisplay, filter: SCContentFilter) async throws -> CapturedFrame in
+    let config = SCStreamConfiguration()
+    let scale = CGDisplayModeScale(display.displayID)
+    let pixelW = Int((Double(display.width) * scale).rounded())
+    let pixelH = Int((Double(display.height) * scale).rounded())
+    let ratio = min(
+      1.0,
+      min(
+        Double(max(320, maxWidth)) / Double(max(1, pixelW)),
+        Double(max(200, maxHeight)) / Double(max(1, pixelH))
+      )
+    )
+    config.width = max(2, Int((Double(pixelW) * ratio).rounded()) & ~1)
+    config.height = max(2, Int((Double(pixelH) * ratio).rounded()) & ~1)
+    config.showsCursor = true
+
+    let cgImage = try await SCScreenshotManager.captureImage(
+      contentFilter: filter, configuration: config
+    )
+    guard
+      let encoded = encoder.encodeJPEG(
+        cgImage: cgImage, maxWidth: maxWidth, maxHeight: maxHeight, quality: quality
+      )
+    else {
+      throw NSError(
+        domain: "T3DesktopDriver",
+        code: 3,
+        userInfo: [NSLocalizedDescriptionKey: "JPEG encoding failed."]
+      )
+    }
+
+    return CapturedFrame(
+      pixelWidth: encoded.width,
+      pixelHeight: encoded.height,
+      logicalWidth: display.width,
+      logicalHeight: display.height,
+      jpeg: encoded.data
     )
   }
 
-  let filter = SCContentFilter(display: display, excludingWindows: [])
-  let config = SCStreamConfiguration()
-  let scale = CGDisplayModeScale(display.displayID)
-  let pixelW = Int((Double(display.width) * scale).rounded())
-  let pixelH = Int((Double(display.height) * scale).rounded())
-  let ratio = min(
-    1.0,
-    min(
-      Double(max(320, maxWidth)) / Double(max(1, pixelW)),
-      Double(max(200, maxHeight)) / Double(max(1, pixelH))
-    )
-  )
-  config.width = max(2, Int((Double(pixelW) * ratio).rounded()) & ~1)
-  config.height = max(2, Int((Double(pixelH) * ratio).rounded()) & ~1)
-  config.showsCursor = true
-
-  let cgImage = try await SCScreenshotManager.captureImage(
-    contentFilter: filter, configuration: config
-  )
-  guard
-    let encoded = encoder.encodeJPEG(
-      cgImage: cgImage, maxWidth: maxWidth, maxHeight: maxHeight, quality: quality
-    )
-  else {
-    throw NSError(
-      domain: "T3DesktopDriver",
-      code: 3,
-      userInfo: [NSLocalizedDescriptionKey: "JPEG encoding failed."]
-    )
+  let resolved = try await displayCache.resolve(displayId: displayId)
+  do {
+    return try await captureWith(resolved.display, resolved.filter)
+  } catch {
+    guard resolved.fromCache else { throw error }
+    displayCache.invalidate()
+    let refreshed = try await displayCache.resolve(displayId: displayId, forceRefresh: true)
+    return try await captureWith(refreshed.display, refreshed.filter)
   }
-
-  return [
-    "displayId": String(display.displayID),
-    "pixelWidth": encoded.width,
-    "pixelHeight": encoded.height,
-    "logicalWidth": display.width,
-    "logicalHeight": display.height,
-    "jpegBase64": encoded.data.base64EncodedString(),
-  ]
 }
 
 // MARK: - Input Injection (CGEvent + Layout-Aware UCKeyTranslate)
@@ -645,45 +831,86 @@ private let standaloneModifierKeys: Set<String> = [
   "altgraph", "contextmenu", "insert", "numlock", "scrolllock", "pause", "printscreen",
 ]
 
-/// Dynamically resolves a character to its hardware keycode using the active macOS keyboard layout
-/// (AZERTY, QWERTZ, US, etc.) via `UCKeyTranslate`.
-private func lookupKeycodeInCurrentLayout(_ targetChar: String) -> (CGKeyCode, Bool)? {
-  guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-    let rawData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
-  else { return nil }
-  let layoutData = unsafeBitCast(rawData, to: CFData.self)
-  guard let layoutPtr = CFDataGetBytePtr(layoutData) else { return nil }
-  let keyboardLayout = UnsafeRawPointer(layoutPtr).assumingMemoryBound(to: UCKeyboardLayout.self)
-  let keyboardType = UInt32(LMGetKbdType())
-  let targetLower = targetChar.lowercased()
+/// Caches keycode tables for the active macOS keyboard layout so shortcuts avoid 256x UCKeyTranslate per key.
+private final class KeyboardLayoutCache: @unchecked Sendable {
+  private let lock = NSLock()
+  private var cachedSourceId: String?
+  private var unshiftedExact: [String: CGKeyCode] = [:]
+  private var unshiftedLower: [String: CGKeyCode] = [:]
+  private var shiftedExact: [String: CGKeyCode] = [:]
 
-  // First try unshifted, then shifted (modifierKeyState = shiftKey >> 8 = 2).
-  for (modState, needsShift) in [(UInt32(0), false), (UInt32(shiftKey >> 8), true)] {
-    for code in UInt16(0)..<UInt16(128) {
-      var deadKeyState: UInt32 = 0
-      var chars = [UniChar](repeating: 0, count: 4)
-      var length = 0
-      let status = UCKeyTranslate(
-        keyboardLayout,
-        code,
-        UInt16(kUCKeyActionDisplay),
-        modState,
-        keyboardType,
-        OptionBits(kUCKeyTranslateNoDeadKeysBit),
-        &deadKeyState,
-        chars.count,
-        &length,
-        &chars
-      )
-      if status == noErr, length > 0 {
-        let produced = String(utf16CodeUnits: chars, count: length)
-        if produced == targetChar || (!needsShift && produced.lowercased() == targetLower) {
-          return (CGKeyCode(code), needsShift)
+  func lookup(_ targetChar: String) -> (CGKeyCode, Bool)? {
+    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else {
+      return nil
+    }
+    let sourceId: String
+    if let rawId = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) {
+      sourceId = unsafeBitCast(rawId, to: CFString.self) as String
+    } else {
+      sourceId = ""
+    }
+
+    lock.lock()
+    defer { lock.unlock() }
+
+    if cachedSourceId != sourceId || sourceId.isEmpty {
+      guard let rawData = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+        return nil
+      }
+      let layoutData = unsafeBitCast(rawData, to: CFData.self)
+      guard let layoutPtr = CFDataGetBytePtr(layoutData) else { return nil }
+      let keyboardLayout = UnsafeRawPointer(layoutPtr).assumingMemoryBound(
+        to: UCKeyboardLayout.self)
+      let keyboardType = UInt32(LMGetKbdType())
+
+      unshiftedExact.removeAll(keepingCapacity: true)
+      unshiftedLower.removeAll(keepingCapacity: true)
+      shiftedExact.removeAll(keepingCapacity: true)
+
+      for (modState, isShifted) in [(UInt32(0), false), (UInt32(shiftKey >> 8), true)] {
+        for code in UInt16(0)..<UInt16(128) {
+          var deadKeyState: UInt32 = 0
+          var chars = [UniChar](repeating: 0, count: 4)
+          var length = 0
+          let status = UCKeyTranslate(
+            keyboardLayout,
+            code,
+            UInt16(kUCKeyActionDisplay),
+            modState,
+            keyboardType,
+            OptionBits(kUCKeyTranslateNoDeadKeysBit),
+            &deadKeyState,
+            chars.count,
+            &length,
+            &chars
+          )
+          if status == noErr, length > 0 {
+            let produced = String(utf16CodeUnits: chars, count: length)
+            let kc = CGKeyCode(code)
+            if isShifted {
+              if shiftedExact[produced] == nil { shiftedExact[produced] = kc }
+            } else {
+              if unshiftedExact[produced] == nil { unshiftedExact[produced] = kc }
+              let lower = produced.lowercased()
+              if unshiftedLower[lower] == nil { unshiftedLower[lower] = kc }
+            }
+          }
         }
       }
+      cachedSourceId = sourceId
     }
+
+    if let kc = unshiftedExact[targetChar] { return (kc, false) }
+    if let kc = unshiftedLower[targetChar.lowercased()] { return (kc, false) }
+    if let kc = shiftedExact[targetChar] { return (kc, true) }
+    return nil
   }
-  return nil
+}
+
+private let keyboardLayoutCache = KeyboardLayoutCache()
+
+private func lookupKeycodeInCurrentLayout(_ targetChar: String) -> (CGKeyCode, Bool)? {
+  keyboardLayoutCache.lookup(targetChar)
 }
 
 private func postKey(action: String, key: String, modifiers: [String]?) throws {
@@ -816,7 +1043,7 @@ private func handleCommand(_ cmd: [String: Any]) async {
       let displayId = (cmd["displayId"] as? String) ?? String(CGMainDisplayID())
       let maxWidth = (cmd["maxWidth"] as? Int) ?? 1280
       let maxHeight = (cmd["maxHeight"] as? Int) ?? 800
-      let quality = (cmd["quality"] as? Int) ?? 70
+      let quality = (cmd["quality"] as? Int) ?? 60
       let maxFps = (cmd["maxFps"] as? Int) ?? 18
       try await streamController.start(
         displayId: displayId, maxWidth: maxWidth, maxHeight: maxHeight, quality: quality,
@@ -832,14 +1059,18 @@ private func handleCommand(_ cmd: [String: Any]) async {
       let displayId = cmd["displayId"] as? String
       let maxWidth = (cmd["maxWidth"] as? Int) ?? 1280
       let maxHeight = (cmd["maxHeight"] as? Int) ?? 800
-      let quality = (cmd["quality"] as? Int) ?? 75
-      var result = try await captureSingleFrame(
+      let quality = (cmd["quality"] as? Int) ?? 60
+      let frame = try await captureSingleFrame(
         displayId: displayId, maxWidth: maxWidth, maxHeight: maxHeight, quality: quality
       )
-      result["id"] = id
-      result["ok"] = true
-      result["op"] = op
-      writer.sendJSON(result)
+      writer.sendCapture(
+        id: id,
+        pixelWidth: frame.pixelWidth,
+        pixelHeight: frame.pixelHeight,
+        logicalWidth: frame.logicalWidth,
+        logicalHeight: frame.logicalHeight,
+        jpeg: frame.jpeg
+      )
 
     case "mouse":
       let action = (cmd["action"] as? String) ?? "click"
@@ -904,6 +1135,10 @@ private func handleCommand(_ cmd: [String: Any]) async {
 struct T3DesktopDriverMain {
   static func main() async {
     signal(SIGPIPE, SIG_IGN)
+    CGDisplayRegisterReconfigurationCallback(
+      { _, _, _ in displayCache.invalidate() },
+      nil
+    )
     while let line = readLine(strippingNewline: true) {
       let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
       if trimmed.isEmpty { continue }

@@ -21,69 +21,29 @@ const requireComputerAccess = Effect.gen(function* () {
   };
 });
 
+const formatScreenshotFields = (result: DesktopScreenService.AgentScreenshotResult) => ({
+  displayId: result.displayId,
+  pixelWidth: result.pixelWidth,
+  pixelHeight: result.pixelHeight,
+  logicalWidth: result.logicalWidth,
+  logicalHeight: result.logicalHeight,
+  note: `Image size is ${result.pixelWidth}x${result.pixelHeight} (display ${result.logicalWidth}x${result.logicalHeight}). Pass coordinates in [0..${result.pixelWidth - 1}, 0..${result.pixelHeight - 1}] to computer_click, computer_drag, and computer_scroll.`,
+  screenshot: {
+    mimeType: result.mimeType,
+    data: Buffer.from(result.data).toString("base64"),
+    width: result.pixelWidth,
+    height: result.pixelHeight,
+  },
+});
+
+const formatActionOutput = (result: DesktopScreenService.AgentScreenshotResult | undefined) =>
+  result ? { ok: true as const, ...formatScreenshotFields(result) } : { ok: true as const };
+
 export const layerStandard = McpToolAccess.toLayer(DesktopScreenStandardToolkit, {
   computer_screen_info: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { agentId, service } = yield* requireComputerAccess;
       return yield* service.agentScreenInfo(agentId, { refresh: input.refresh === true });
-    }),
-  ),
-  computer_click: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const { agentId, service } = yield* requireComputerAccess;
-      yield* service.agentMouse(agentId, {
-        action: input.action ?? "click",
-        x: input.x,
-        y: input.y,
-        button: input.button,
-        modifiers: input.modifiers,
-        displayId: input.displayId,
-      });
-      return { ok: true as const };
-    }),
-  ),
-  computer_drag: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const { agentId, service } = yield* requireComputerAccess;
-      yield* service.agentDrag(agentId, {
-        fromX: input.fromX,
-        fromY: input.fromY,
-        toX: input.toX,
-        toY: input.toY,
-        button: input.button,
-        displayId: input.displayId,
-      });
-      return { ok: true as const };
-    }),
-  ),
-  computer_scroll: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const { agentId, service } = yield* requireComputerAccess;
-      yield* service.agentScroll(agentId, {
-        x: input.x,
-        y: input.y,
-        deltaX: input.deltaX ?? 0,
-        deltaY: input.deltaY,
-        displayId: input.displayId,
-      });
-      return { ok: true as const };
-    }),
-  ),
-  computer_key: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const { agentId, service } = yield* requireComputerAccess;
-      yield* service.agentKey(agentId, {
-        key: input.key,
-        modifiers: input.modifiers,
-      });
-      return { ok: true as const };
-    }),
-  ),
-  computer_type: McpToolAccess.actsAsCaller((input) =>
-    Effect.gen(function* () {
-      const { agentId, service } = yield* requireComputerAccess;
-      yield* service.agentType(agentId, { text: input.text });
-      return { ok: true as const };
     }),
   ),
 });
@@ -92,21 +52,81 @@ export const layerScreenshot = McpToolAccess.toLayer(DesktopScreenScreenshotTool
   computer_screenshot: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { agentId, service } = yield* requireComputerAccess;
-      const result = yield* service.agentScreenshot(agentId, { displayId: input.displayId });
-      return {
-        displayId: result.displayId,
-        pixelWidth: result.pixelWidth,
-        pixelHeight: result.pixelHeight,
-        logicalWidth: result.logicalWidth,
-        logicalHeight: result.logicalHeight,
-        note: `Image size is ${result.pixelWidth}x${result.pixelHeight} (display ${result.logicalWidth}x${result.logicalHeight}). Pass coordinates in [0..${result.pixelWidth - 1}, 0..${result.pixelHeight - 1}] to computer_click, computer_drag, and computer_scroll.`,
-        screenshot: {
-          mimeType: result.mimeType,
-          data: Buffer.from(result.data).toString("base64"),
-          width: result.pixelWidth,
-          height: result.pixelHeight,
-        },
-      };
+      const result = yield* service.agentScreenshot(agentId, {
+        displayId: input.displayId,
+        delayMs: input.delayMs,
+      });
+      return formatScreenshotFields(result);
+    }),
+  ),
+  computer_click: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { agentId, service } = yield* requireComputerAccess;
+      const shot = yield* service.agentMouse(agentId, {
+        action: input.action ?? "click",
+        x: input.x,
+        y: input.y,
+        button: input.button,
+        modifiers: input.modifiers,
+        displayId: input.displayId,
+        screenshot: input.screenshot,
+        delayMs: input.delayMs,
+      });
+      return formatActionOutput(shot);
+    }),
+  ),
+  computer_drag: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { agentId, service } = yield* requireComputerAccess;
+      const shot = yield* service.agentDrag(agentId, {
+        fromX: input.fromX,
+        fromY: input.fromY,
+        toX: input.toX,
+        toY: input.toY,
+        button: input.button,
+        displayId: input.displayId,
+        screenshot: input.screenshot,
+        delayMs: input.delayMs,
+      });
+      return formatActionOutput(shot);
+    }),
+  ),
+  computer_scroll: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { agentId, service } = yield* requireComputerAccess;
+      const shot = yield* service.agentScroll(agentId, {
+        x: input.x,
+        y: input.y,
+        deltaX: input.deltaX ?? 0,
+        deltaY: input.deltaY,
+        displayId: input.displayId,
+        screenshot: input.screenshot,
+        delayMs: input.delayMs,
+      });
+      return formatActionOutput(shot);
+    }),
+  ),
+  computer_key: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { agentId, service } = yield* requireComputerAccess;
+      const shot = yield* service.agentKey(agentId, {
+        key: input.key,
+        modifiers: input.modifiers,
+        screenshot: input.screenshot,
+        delayMs: input.delayMs,
+      });
+      return formatActionOutput(shot);
+    }),
+  ),
+  computer_type: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { agentId, service } = yield* requireComputerAccess;
+      const shot = yield* service.agentType(agentId, {
+        text: input.text,
+        screenshot: input.screenshot,
+        delayMs: input.delayMs,
+      });
+      return formatActionOutput(shot);
     }),
   ),
 });

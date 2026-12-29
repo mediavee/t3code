@@ -30,8 +30,10 @@ const encodeJsonUnknown = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown
 
 const DRIVER_PACKET_JSON = 0x01;
 const DRIVER_PACKET_FRAME = 0x02;
+const DRIVER_PACKET_CAPTURE = 0x03;
 const MAX_DRIVER_PACKET_BYTES = 16 * 1024 * 1024;
 const FRAME_HEADER_BYTES = 16;
+const CAPTURE_HEADER_BYTES = 20;
 
 export interface DesktopFrame {
   readonly data: Uint8Array;
@@ -131,6 +133,15 @@ export type DecodedDriverPacket =
       readonly logicalWidth: number;
       readonly logicalHeight: number;
       readonly jpeg: Uint8Array;
+    }
+  | {
+      readonly type: typeof DRIVER_PACKET_CAPTURE;
+      readonly id: number;
+      readonly pixelWidth: number;
+      readonly pixelHeight: number;
+      readonly logicalWidth: number;
+      readonly logicalHeight: number;
+      readonly jpeg: Uint8Array;
     };
 
 /**
@@ -170,6 +181,16 @@ export class DriverPacketDecoder {
           logicalWidth: payload.readUInt32BE(8),
           logicalHeight: payload.readUInt32BE(12),
           jpeg: Uint8Array.from(payload.subarray(FRAME_HEADER_BYTES)),
+        });
+      } else if (type === DRIVER_PACKET_CAPTURE && payload.length > CAPTURE_HEADER_BYTES) {
+        packets.push({
+          type: DRIVER_PACKET_CAPTURE,
+          id: payload.readUInt32BE(0),
+          pixelWidth: payload.readUInt32BE(4),
+          pixelHeight: payload.readUInt32BE(8),
+          logicalWidth: payload.readUInt32BE(12),
+          logicalHeight: payload.readUInt32BE(16),
+          jpeg: Uint8Array.from(payload.subarray(CAPTURE_HEADER_BYTES)),
         });
       }
     }
@@ -339,6 +360,23 @@ export const layerSubprocess: Layer.Layer<DesktopDriver> = Layer.effect(
                       }
                     }
                   }
+                } else if (packet.type === DRIVER_PACKET_CAPTURE) {
+                  const deferred = pending.get(packet.id);
+                  if (deferred) {
+                    pending.delete(packet.id);
+                    Deferred.doneUnsafe(
+                      deferred,
+                      Exit.succeed({
+                        id: packet.id,
+                        ok: true,
+                        pixelWidth: packet.pixelWidth,
+                        pixelHeight: packet.pixelHeight,
+                        logicalWidth: packet.logicalWidth,
+                        logicalHeight: packet.logicalHeight,
+                        jpegBytes: packet.jpeg,
+                      }),
+                    );
+                  }
                 } else {
                   Queue.offerUnsafe(frameQueue, {
                     data: packet.jpeg,
@@ -445,7 +483,13 @@ export const layerSubprocess: Layer.Layer<DesktopDriver> = Layer.effect(
                 quality: options.quality,
               }).pipe(
                 Effect.flatMap((res) => {
-                  if (typeof res.jpegBase64 !== "string") {
+                  const data =
+                    res.jpegBytes instanceof Uint8Array
+                      ? res.jpegBytes
+                      : typeof res.jpegBase64 === "string"
+                        ? Uint8Array.from(Buffer.from(res.jpegBase64, "base64"))
+                        : null;
+                  if (data === null) {
                     return Effect.fail(
                       new DesktopScreenDriverError({
                         operation: "captureFrame",
@@ -453,7 +497,6 @@ export const layerSubprocess: Layer.Layer<DesktopDriver> = Layer.effect(
                       }),
                     );
                   }
-                  const data = Uint8Array.from(Buffer.from(res.jpegBase64, "base64"));
                   return Effect.succeed<DesktopFrame>({
                     data,
                     displayId: options.displayId,
