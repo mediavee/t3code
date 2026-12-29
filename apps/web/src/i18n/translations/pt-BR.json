@@ -10897,7 +10897,7 @@
   "2c7c50c2fa083703": "Excluir logs rotacionados antigos",
   "9b4cb2120752a649": "Exclui os arquivos de log rotacionados inativos após esta quantidade de dias. Os logs atuais são mantidos.",
   "51a50d1bf91f5be2": "Arquivar threads concluídas",
-  "bfcc8d5f019542e6": "Arquivar automaticamente threads concluídas após este número de dias de inatividade. Threads arquivadas removem detalhes extensos de ferramentas após 7 dias, mantendo as mensagens.",
+  "b22bccf8a4fd0527": "Arquivar automaticamente threads concluídas após este número de dias de inatividade.",
   "51b382f42ca3ca0f": "Abrir tela",
   "7364eba75f19e628": "A tela remota só está disponível a partir de uma conversa.",
   "36903c8bbdcccf72": "Tela",

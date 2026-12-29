@@ -1062,7 +1062,7 @@ export function StorageCleanupSections() {
             title={gt`Archive settled threads`}
             status={archiveSettledStatus}
             managedPaths={["storageCleanup.archiveSettledAfterDays"]}
-            description={gt`Automatically archive settled threads after this many days of inactivity. Archived threads trim verbose tool details after 7 days while keeping messages.`}
+            description={gt`Automatically archive settled threads after this many days of inactivity.`}
             serverScoped
             control={
               <RetentionControl

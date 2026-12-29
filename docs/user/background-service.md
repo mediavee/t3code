@@ -109,7 +109,7 @@ T3 Code automatically prunes old internal history while keeping conversations. T
 
 Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats and anything a live fork still shows stay. Turning it off stops the deletion but does not bring anything back. The provider's own session files are separate and are not changed.
 
-With or without it, very long tool input and output is shortened when it is saved, and command output longer than 64K characters keeps only its start and end. Once a thread has stayed archived for 7 days, T3 Code drops its command output, tool results, reasoning and diffs. Its messages stay, and you can still unarchive it.
+With or without it, very long tool input and output is shortened when it is saved.
 
 T3 Code returns freed space to the disk in the background while you keep working. With 1 GiB or more to return, that takes minutes to a few hours. To get it back at once, use **Reclaim** in **Settings → Maintenance** on any client. T3 Code on that machine goes offline for a few minutes, and running agents stop. Databases from older versions never shrink on their own until you do this once.
 

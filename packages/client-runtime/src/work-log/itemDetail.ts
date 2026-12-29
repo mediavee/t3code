@@ -708,6 +708,8 @@ export function turnItemOutputImages(
   }));
 }
 
+// remove-after: 2027-03-01 with `detailsRemoved`: the server stopped trimming archived threads, and only
+// rows trimmed before then still carry the flag.
 export function turnItemDetailsRemovedNote(
   item: OrchestrationV2TurnItem,
   resolve: M = mSource,
