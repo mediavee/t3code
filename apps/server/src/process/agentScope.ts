@@ -27,7 +27,6 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as MacProcessEnvironment from "./macProcessEnvironment.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
 import { type WindowsKillJob, windowsKillJob } from "./windowsJob.ts";
-import * as ServerSettings from "../serverSettings.ts";
 
 const AGENT_SLICE = "app-t3code-agents.slice";
 // Owns every agent slice and competes with the server's unit or scope under app.slice.
@@ -403,7 +402,6 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const hostEnvironment = yield* HostProcess.Environment;
   const { stateDir } = yield* ServerConfig.ServerConfig;
-  const settings = yield* ServerSettings.ServerSettingsService;
 
   const path = yield* Path.Path;
   const resolve = (command: string, env: NodeJS.ProcessEnv) =>
@@ -695,7 +693,6 @@ export const make = Effect.gen(function* () {
   interface TrackedScope {
     readonly unit: string;
     readonly shared: boolean;
-    readonly memoryMaxGiB: number | null;
     oomKilled: boolean;
     /** The agent itself, as opposed to its tools and the holder. */
     pid?: number;
@@ -772,7 +769,6 @@ export const make = Effect.gen(function* () {
     threadId: string,
     unit: string | undefined,
     shared = false,
-    memoryMaxGiB: number | null = null,
   ) {
     const previous = scopeByThread.get(threadId);
     scopeByThread.delete(threadId);
@@ -780,7 +776,6 @@ export const make = Effect.gen(function* () {
       scopeByThread.set(threadId, {
         unit,
         shared,
-        memoryMaxGiB,
         oomKilled: false,
         toolOomKills: 0,
         forceKilled: false,
@@ -836,8 +831,7 @@ export const make = Effect.gen(function* () {
     function* (threadId) {
       const tracked = scopeByThread.get(threadId);
       if (tracked === undefined) return false;
-      const killed = { memoryMaxGiB: tracked.memoryMaxGiB };
-      if (tracked.oomKilled) return killed;
+      if (tracked.oomKilled) return true;
       const scope = yield* systemd;
       if (scope === undefined) return false;
       for (let attempt = 0; attempt < STOPPING_POLL_ATTEMPTS; attempt++) {
@@ -848,7 +842,7 @@ export const make = Effect.gen(function* () {
             ? yield* agentAlive(tracked, state)
             : undefined;
         // stop() may have diagnosed the exit during the reads above.
-        if (tracked.oomKilled) return killed;
+        if (tracked.oomKilled) return true;
         if (status === undefined) return false;
         // The agent is gone but stop() has yet to see its exit.
         const undiagnosed =
@@ -861,7 +855,7 @@ export const make = Effect.gen(function* () {
         yield* forget(scope.systemctl, tracked.unit);
         if (status === "gone") return false;
         yield* markOomKilled(threadId, tracked);
-        return killed;
+        return true;
       }
       return false;
     },
@@ -1037,14 +1031,6 @@ export const make = Effect.gen(function* () {
       const scope = yield* systemd;
       if (scope === undefined) return agentScopeCommand({ ...launch, shell });
       yield* scope.applyMemoryLimits;
-      // Terminals and shared servers stay unbounded; the slice still caps them.
-      const memoryMaxGiB =
-        threadId === undefined || shared === true
-          ? null
-          : yield* settings.getSettings.pipe(
-              Effect.map((current) => current.agentMemoryMaxGiB),
-              Effect.orElseSucceed(() => null),
-            );
       const unit = unitName(name, "scope");
       if (survivesRestart !== true) launchedUnits.add(unit);
       // An agent outlives a tool's OOM kill. Terminals and preview browsers have no agent to spare.
@@ -1053,13 +1039,7 @@ export const make = Effect.gen(function* () {
       // Clear the launch thread's previous scope instead.
       const owned = threadId !== undefined && !(continuing && shared === true);
       if (threadId !== undefined)
-        yield* track(
-          scope.systemctl,
-          threadId,
-          owned ? unit : undefined,
-          shared === true,
-          memoryMaxGiB,
-        );
+        yield* track(scope.systemctl, threadId, owned ? unit : undefined, shared === true);
       const systemdScope: AgentSystemdScope = {
         systemdRun: scope.systemdRun,
         runtimeDir: scope.runtimeDir,
@@ -1073,9 +1053,6 @@ export const make = Effect.gen(function* () {
             ? [`--property=OOMPolicy=${continuing ? "continue" : "stop"}`]
             : []),
           ...(owned ? [] : ["--collect"]),
-          ...(memoryMaxGiB === null
-            ? []
-            : [`--property=MemoryMax=${memoryMaxGiB * GiB}`, "--property=MemorySwapMax=0"]),
         ],
       };
       return {

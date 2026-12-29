@@ -67,17 +67,8 @@ describe("filterSettingsSections", () => {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
     },
-    { query: "standing instructions", expected: [["Environment", ["Threads"]]] },
     { query: "provider errors", expected: [["Environment", ["Threads"]]] },
     { query: "retry", expected: [["Environment", ["Threads"]]] },
-    { query: "memory ceiling", expected: [["Environment", ["Maintenance"]]] },
-    {
-      query: "memory",
-      expected: [
-        ["Interface", ["Voice"]],
-        ["Environment", ["Maintenance"]],
-      ],
-    },
     { query: "secrets", expected: [["Environment", ["Maintenance"]]] },
     { query: "mask", expected: [["Environment", ["Maintenance"]]] },
     { query: "redact", expected: [["Environment", ["Maintenance"]]] },

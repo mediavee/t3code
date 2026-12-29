@@ -74,7 +74,6 @@ import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeConte
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
-import { AgentPolicySettingsSection } from "./AgentPolicySettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState, useRunningAppVersion } from "../../state/desktopUpdate";
 import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
@@ -137,7 +136,6 @@ import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
 import { StorageCleanupSections } from "./StorageSettings";
-import { AgentMemorySection } from "./AgentMemorySettings";
 import { UpdateTrackSwitchDialog } from "./UpdateTrackSwitchDialog";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentSessionStatesAtom } from "~/state/session";
@@ -641,9 +639,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.keepAwakeWhileAgentsWork !== DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork
       ? [gt`Keep awake while agents work`]
       : []),
-    ...(settings.agentMemoryMaxGiB !== DEFAULT_UNIFIED_SETTINGS.agentMemoryMaxGiB
-      ? [gt`Agent memory ceiling`]
-      : []),
     ...(settings.maskSecretsInToolOutput !== DEFAULT_UNIFIED_SETTINGS.maskSecretsInToolOutput
       ? [gt`Mask secrets in tool output`]
       : []),
@@ -677,10 +672,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt`Thread title instructions`]
       : []),
-    ...(settings.standingInstructions !== DEFAULT_UNIFIED_SETTINGS.standingInstructions
-      ? [gt`Standing instructions`]
-      : []),
-    ...(Object.keys(settings.agentRoleModels).length > 0 ? [gt`Models by role`] : []),
     ...getChangedBrowserSettingLabels(settings, messages),
     ...(settings.enableAgentBrowserAccess !== DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess
       ? [gt`Agent browser access`]
@@ -788,7 +779,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       continueThreadsAfterServerUpdate: DEFAULT_UNIFIED_SETTINGS.continueThreadsAfterServerUpdate,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       keepAwakeWhileAgentsWork: DEFAULT_UNIFIED_SETTINGS.keepAwakeWhileAgentsWork,
-      agentMemoryMaxGiB: DEFAULT_UNIFIED_SETTINGS.agentMemoryMaxGiB,
       maskSecretsInToolOutput: DEFAULT_UNIFIED_SETTINGS.maskSecretsInToolOutput,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
@@ -807,8 +797,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
       ...RESET_THREAD_DETAILS_ITEMS,
-      standingInstructions: DEFAULT_UNIFIED_SETTINGS.standingInstructions,
-      agentRoleModels: DEFAULT_UNIFIED_SETTINGS.agentRoleModels,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,
       fontFamilyCode: DEFAULT_UNIFIED_SETTINGS.fontFamilyCode,
@@ -2615,7 +2603,6 @@ export function ThreadsSettingsPanel() {
           />
         </AdvancedSettings>
       </SettingsSection>
-      <AgentPolicySettingsSection />
     </SettingsPageContainer>
   );
 }
@@ -2806,8 +2793,6 @@ export function MaintenanceSettingsPanel() {
           }
         />
       </SettingsSection>
-
-      <AgentMemorySection />
 
       <SettingsSection id="tool-output-secrets" title={gt`Secrets in tool output`}>
         <SettingsRow

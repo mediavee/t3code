@@ -36,8 +36,7 @@ export interface AgentScopeShape {
     readonly threadId: string;
     readonly env?: NodeJS.ProcessEnv | undefined;
   }) => Effect.Effect<string | undefined>;
-  /** The kill names the per-agent memory ceiling the scope ran under, if any. */
-  readonly oomKilled: (threadId: string) => Effect.Effect<false | AgentOomKill>;
+  readonly oomKilled: (threadId: string) => Effect.Effect<boolean>;
   /**
    * Reaps processes left after the owning agent exits, including setsid
    * descendants outside its process group. `sigkill` says the agent died of a SIGKILL
@@ -141,10 +140,6 @@ export interface AgentControlGroups {
     /** What launched it, such as `claude` or `codex`. */
     readonly agent: string;
   }>;
-}
-
-export interface AgentOomKill {
-  readonly memoryMaxGiB: number | null;
 }
 
 export interface AgentScopeCommand {

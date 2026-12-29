@@ -32,7 +32,6 @@ import {
   threadTempRoot,
 } from "./agentScope.ts";
 import { parseMacProcessLaunch } from "./macProcessEnvironment.ts";
-import * as ServerSettings from "../serverSettings.ts";
 
 const GiB = 1024 ** 3;
 
@@ -67,7 +66,6 @@ const withFakeSystemd = <A, E>(
     liveOwner = false,
     slow = false,
     noScopes = false,
-    memoryMaxGiB = null,
     environment = {},
   }: {
     readonly oomPolicy?: boolean;
@@ -76,7 +74,6 @@ const withFakeSystemd = <A, E>(
     /** Every systemd call takes a second on the test clock, which runs alongside `body`. */
     readonly slow?: boolean;
     readonly noScopes?: boolean;
-    readonly memoryMaxGiB?: number | null;
     readonly environment?: NodeJS.ProcessEnv;
   } = {},
 ) =>
@@ -199,10 +196,9 @@ const withFakeSystemd = <A, E>(
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      Layer.mergeAll(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }),
-        ServerSettings.ServerSettingsService.layerTest({ agentMemoryMaxGiB: memoryMaxGiB }),
-      ).pipe(Layer.provideMerge(NodeServices.layer)),
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }).pipe(
+        Layer.provideMerge(NodeServices.layer),
+      ),
     ),
   );
 
@@ -289,9 +285,9 @@ describe("AgentScope service", () => {
         expect(yield* scope.oomKilled("a")).toBe(false);
 
         units.set(unitOf(second), { activeState: "failed", result: "oom-kill" });
-        expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: null });
+        expect(yield* scope.oomKilled("a")).toBe(true);
         units.delete(unitOf(second));
-        expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: null });
+        expect(yield* scope.oomKilled("a")).toBe(true);
 
         yield* scope.clear("a");
         expect(yield* scope.oomKilled("a")).toBe(false);
@@ -307,7 +303,7 @@ describe("AgentScope service", () => {
           const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
           expect(agent.args).toContain("--property=OOMPolicy=continue");
           units.set(unitOf(agent), { activeState: "failed", result: "oom-kill" });
-          expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: null });
+          expect(yield* scope.oomKilled("a")).toBe(true);
 
           const executable = String(agent.args.at(-1));
           const codex = yield* launchCodex(scope, "a", {
@@ -357,7 +353,7 @@ describe("AgentScope service", () => {
         expect(yield* scope.oomKilled("own")).toBe(false);
         own.observe(2, [200]);
         yield* scope.stop(own.unit, { sigkill: true });
-        expect(yield* scope.oomKilled("own")).toStrictEqual({ memoryMaxGiB: null });
+        expect(yield* scope.oomKilled("own")).toBe(true);
 
         const tool = yield* launch("tool");
         tool.observe(1, [agentPid, 200]);
@@ -406,7 +402,7 @@ describe("AgentScope service", () => {
           yield* Fiber.join(stopping);
           return yield* Fiber.join(labeled);
         });
-        expect(yield* killScope("oomd", true)).toStrictEqual({ memoryMaxGiB: null });
+        expect(yield* killScope("oomd", true)).toBe(true);
         expect(yield* killScope("manual", false)).toBe(false);
       }),
     ),
@@ -430,7 +426,7 @@ describe("AgentScope service", () => {
         yield* TestClock.adjust("100 millis");
         yield* Effect.forkChild(scope.stop(unit, { sigkill: true, stopDelay: "2 seconds" }));
         yield* TestClock.adjust("100 millis");
-        expect(yield* Fiber.join(labeled)).toStrictEqual({ memoryMaxGiB: null });
+        expect(yield* Fiber.join(labeled)).toBe(true);
         expect(stopsOf(calls)).toEqual([]);
         yield* TestClock.adjust("2 seconds");
         expect(stopsOf(calls)).toEqual([["--user", "stop", "--no-block", unit]]);
@@ -730,72 +726,38 @@ describe("AgentScope service", () => {
         const launch = yield* scope.wrap({ command: "sh", args: [], name: "t", threadId: "a" });
         const directory = threadTempDirectory(stateDir, "a");
         expect(launch.args).toContain(`TMPDIR=${directory}`);
-        expect(launch.args.join(" ")).not.toContain("MemoryMax");
         expect(yield* fileSystem.exists(directory)).toBe(true);
       }
     }).pipe(
       Effect.scoped,
       Effect.provide(
-        Layer.mergeAll(
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }),
-          ServerSettings.ServerSettingsService.layerTest({ agentMemoryMaxGiB: 4 }),
-        ).pipe(Layer.provideMerge(NodeServices.layer)),
+        ServerConfig.layerTest(process.cwd(), { prefix: "t3-agent-scope-" }).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
       ),
     ),
   );
 
-  it.effect("caps a thread agent's memory only when a ceiling is set", () =>
-    withFakeSystemd(
-      ({ scope, units }) =>
-        Effect.gen(function* () {
-          const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
-          expect(agent.args).toContain(`--property=MemoryMax=${4 * GiB}`);
-          expect(agent.args).toContain("--property=MemorySwapMax=0");
-          const terminal = yield* scope.wrap({
-            command: "agent",
-            args: [],
-            name: "terminal",
-            survivesRestart: true,
-          });
-          expect(terminal.args.join(" ")).not.toContain("MemoryMax");
-          units.set(unitOf(agent), { activeState: "failed", result: "oom-kill" });
-          expect(yield* scope.oomKilled("a")).toStrictEqual({ memoryMaxGiB: 4 });
-        }),
-      { memoryMaxGiB: 4 },
-    ),
-  );
-
   it.effect("leaves shared processes, missing commands and odd paths to the caller", () =>
-    withFakeSystemd(
-      ({ scope, stateDir, bin }) =>
-        Effect.gen(function* () {
-          const codex = yield* launchCodex(scope, "a");
-          expect(codex.args.join(" ")).not.toMatch(/TMPDIR=|MemoryMax/);
-
-          const missing = yield* scope.wrap({
-            command: "absent",
-            args: ["x"],
-            name: "t",
-            threadId: "b",
-          });
-          expect(missing).toEqual({ command: "absent", args: ["x"] });
-          expect(NodeFS.existsSync(threadTempDirectory(stateDir, "b"))).toBe(false);
-
-          const odd = NodePath.join(bin, "a=b");
-          NodeFS.writeFileSync(odd, "", { mode: 0o755 });
-          const launch = yield* scope.wrap({ command: odd, args: [], name: "t", threadId: "c" });
-          const command = launch.args.slice(launch.args.indexOf("/usr/bin/env"));
-          expect(command.slice(4)).toEqual(["/bin/sh", "-c", 'exec "$@"', "t3-agent", odd]);
-        }),
-      { memoryMaxGiB: 4 },
-    ),
-  );
-
-  it.effect("launches without a memory ceiling by default", () =>
-    withFakeSystemd(({ scope }) =>
+    withFakeSystemd(({ scope, stateDir, bin }) =>
       Effect.gen(function* () {
-        const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
-        expect(agent.args.join(" ")).not.toMatch(/MemoryMax|MemorySwapMax/);
+        const codex = yield* launchCodex(scope, "a");
+        expect(codex.args.join(" ")).not.toContain("TMPDIR=");
+
+        const missing = yield* scope.wrap({
+          command: "absent",
+          args: ["x"],
+          name: "t",
+          threadId: "b",
+        });
+        expect(missing).toEqual({ command: "absent", args: ["x"] });
+        expect(NodeFS.existsSync(threadTempDirectory(stateDir, "b"))).toBe(false);
+
+        const odd = NodePath.join(bin, "a=b");
+        NodeFS.writeFileSync(odd, "", { mode: 0o755 });
+        const launch = yield* scope.wrap({ command: odd, args: [], name: "t", threadId: "c" });
+        const command = launch.args.slice(launch.args.indexOf("/usr/bin/env"));
+        expect(command.slice(4)).toEqual(["/bin/sh", "-c", 'exec "$@"', "t3-agent", odd]);
       }),
     ),
   );

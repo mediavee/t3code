@@ -21,8 +21,6 @@
       "value": { "openai": "", "xai": "", "openrouter": "", "elevenlabs": "" },
       "locked": true
     },
-    "agentMemoryMaxGiB": { "value": null, "locked": true },
-    "agentRoleModels": { "value": {}, "locked": true },
     "codexMcpToolApprovals": { "value": [], "locked": true },
     "autoRetryTransientFailures": { "value": true, "locked": true },
     "continueThreadsAfterServerUpdate": { "value": true, "locked": true },
@@ -115,7 +113,6 @@
     "speechModelUnloadTimeout": { "value": "min_15", "locked": true },
     "speechPostProcessingModelSelection": { "value": null, "locked": true },
     "speechProjectCustomWords": { "value": [], "locked": true },
-    "standingInstructions": { "value": "", "locked": true },
     "storageCleanup": {
       "value": {
         "worktreeKeepWhen": "uncommitted-changes",
