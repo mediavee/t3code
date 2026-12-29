@@ -79,9 +79,11 @@ Reports to the owner are in French. Use the `chantier` skill's worker and review
 6. **Ask.** Unless the request already gave the "go", ask the owner in this thread: version, what
    upstream brought, conflicts and how they were resolved, the review's residual risks, and "go ?". A newer
    sync that reaches this step supersedes earlier ones: the newer thread closes their infra PRs and says so.
-7. **Deploy on "go".** In order dev2, ci1, then the infra PR (boats take it at their 03:40 maintenance), the
-   mini, the MacBook. Each host switches only when its T3 has no active turn: `t3-deploy-when-idle <version>`
-   (`~/.local/bin` on dev2 and ci1; a one-shot LaunchAgent on the mini; on the MacBook the app's
-   Update button, or a worker and a one-shot job that swaps the app). After each host: `serverVersion`, the migration ledger, both fork
-   indexes, providers usable. On a failed check, put that host back on the previous version and stop.
+7. **Deploy on "go".** In order dev2, the infra PR, the MacBook, and the mini last because the lead's thread
+   runs there. By default each host switches only when its T3 has no active turn:
+   `t3-deploy-when-idle <version>` (`~/.local/bin` on dev2; a one-shot LaunchAgent on the mini; on the MacBook
+   the app's Update button, or a worker and a one-shot job that swaps the app). The owner may ask for an
+   immediate update instead: `t3 update --yes <version>` interrupts the running turns, which T3 then resumes.
+   After each host: `serverVersion`, the migration ledger, both fork indexes, providers usable. On a failed
+   check, put that host back on the previous version and stop.
 8. **Close.** Archive the earlier sync threads, delete landed branches and temporary files, report.

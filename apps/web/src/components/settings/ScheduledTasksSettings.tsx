@@ -443,7 +443,6 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
 export function ScheduledTasksSettings(target: {
   readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
-  readonly returnTo?: "/settings/scheduled-tasks" | "/schedules" | undefined;
 }) {
   const setting = useSearchableSetting();
   const section = setting("scheduled-tasks");
@@ -504,16 +503,12 @@ export function ScheduledTasksSettings(target: {
       });
     }
   }
-  const navigate = useNavigate();
-  const returnTo = target.returnTo ?? "/settings/scheduled-tasks";
+  const navigate = useNavigate({ from: "/settings/scheduled-tasks" });
   const closeEditor = async () => {
     if (target.taskId !== undefined) {
       await navigate({
-        to: returnTo,
-        search: (current) => {
-          const { taskId: _closed, ...rest } = current as Record<string, unknown>;
-          return rest;
-        },
+        to: "/settings/scheduled-tasks",
+        search: ({ taskId: _closed, ...rest }) => rest,
         replace: true,
       });
     }

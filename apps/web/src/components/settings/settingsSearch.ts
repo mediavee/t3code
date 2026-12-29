@@ -1571,11 +1571,11 @@ const SETTINGS_ROWS = [
   },
   {
     id: "remove-agent-credits-on-merge",
-    title: msg("Remove agent credits from pull requests"),
+    title: msg("Remove agent credits when merging"),
     to: "/settings/source-control",
     scope: "project-defaults",
     searchTerms: [
-      `pull request ${SOURCE_CONTROL_HOST_LABELS} description body squash co-authored-by attribution claude codex cursor generated`,
+      `pull request ${SOURCE_CONTROL_HOST_LABELS} squash co-authored-by attribution claude codex generated`,
     ],
   },
   {
