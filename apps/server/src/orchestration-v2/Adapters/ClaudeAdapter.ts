@@ -286,10 +286,7 @@ import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   t3CodeOrchestrationInstructions,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
-import {
-  buildRuntimeInstructions,
-  standingInstructionsBlock,
-} from "@t3tools/provider-core/server/runtimeInstructions";
+import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import {
   extractStreamedToolField,
   mcpToolPresentation,
@@ -3121,7 +3118,10 @@ const subagentInstructions =
   (additionalContext: string): HookCallback =>
   () =>
     Promise.resolve({
-      hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext },
+      hookSpecificOutput: {
+        hookEventName: "SubagentStart",
+        additionalContext,
+      },
     });
 
 export function makeClaudeQueryOptions(input: {
@@ -3157,7 +3157,6 @@ export function makeClaudeQueryOptions(input: {
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
-  readonly standingInstructions?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
   /**
@@ -3261,12 +3260,6 @@ export function makeClaudeQueryOptions(input: {
     input.claudeInChrome === true && browserInstructions && input.environment !== undefined
       ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
       : input.environment;
-  const standingInstructions = standingInstructionsBlock(input.standingInstructions);
-  const subagentContext = [
-    ...(browserInstructions ? [CLAUDE_BROWSER_INSTRUCTIONS] : []),
-    ...(deviceInstructions ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH] : []),
-    ...(standingInstructions === undefined ? [] : [standingInstructions]),
-  ].join("\n\n");
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -3323,7 +3316,6 @@ export function makeClaudeQueryOptions(input: {
       append: [
         buildRuntimeInstructions({
           harness: "Claude Code",
-          standingInstructions: input.standingInstructions,
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
@@ -3342,11 +3334,26 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(subagentContext !== "" || input.onStop !== undefined
+    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
       ? {
           hooks: {
-            ...(subagentContext !== ""
-              ? { SubagentStart: [{ hooks: [subagentInstructions(subagentContext)] }] }
+            ...(deviceInstructions || browserInstructions
+              ? {
+                  SubagentStart: [
+                    {
+                      hooks: [
+                        subagentInstructions(
+                          [
+                            ...(browserInstructions ? [CLAUDE_BROWSER_INSTRUCTIONS] : []),
+                            ...(deviceInstructions
+                              ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH]
+                              : []),
+                          ].join("\n\n"),
+                        ),
+                      ],
+                    },
+                  ],
+                }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
           },
@@ -17517,9 +17524,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             onStop,
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
-            ...(turnInput.runtimePolicy.standingInstructions === undefined
-              ? {}
-              : { standingInstructions: turnInput.runtimePolicy.standingInstructions }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
             claudeInChrome,
           });

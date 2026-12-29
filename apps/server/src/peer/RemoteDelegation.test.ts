@@ -4577,10 +4577,7 @@ it.effect.each([
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect.each([
-  ["routes its role by the target project's table", undefined, "gpt-5.5"],
-  ["keeps an explicit model over that table", "gpt-5.4", "gpt-5.4"],
-] as const)("a task in another project here %s", ([, model, expected]) =>
+it.effect("a task in another project here runs on the model its target names", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const offers = yield* SubscriptionRef.make<
@@ -4589,60 +4586,23 @@ it.effect.each([
       const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
       const a = yield* makeLaptop(database, offers);
       yield* seedParent(a);
-      yield* a.settings.updateSettings({
-        projectSettingsOverrides: {
-          [otherProject]: { agentRoleModels: { review: { instanceId, model: "gpt-5.5" } } },
-        },
-      });
 
       const result = yield* a.call("delegate_task", {
         task: "Review the other project's build.",
         role: "review",
-        target: { projectId: otherProject, ...(model === undefined ? {} : { model }) },
+        target: { projectId: otherProject, model: "gpt-5.5" },
         mode: "async",
         clientRequestId: "review-here",
       });
       expect(result.isError, JSON.stringify(result.content)).toBe(false);
       const { remoteChild } = result.structuredContent as { remoteChild: { threadId: ThreadId } };
       const child = yield* a.orchestrator.getThreadProjection(remoteChild.threadId);
-      expect(child.thread.modelSelection).toMatchObject({ instanceId, model: expected });
+      expect(child.thread.modelSelection).toMatchObject({ instanceId, model: "gpt-5.5" });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("a task in the parent's own project still routes its role by that project's table", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const offers = yield* SubscriptionRef.make<
-        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
-      >([]);
-      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
-      const a = yield* makeLaptop(database, offers);
-      yield* seedParent(a);
-      yield* a.settings.updateSettings({
-        projectSettingsOverrides: {
-          [laptopProject]: { agentRoleModels: { review: { instanceId, model: "gpt-5.5" } } },
-          [otherProject]: { agentRoleModels: { review: { instanceId, model: "gpt-5.4" } } },
-        },
-      });
-
-      const result = yield* a.call("delegate_task", {
-        task: "Review this project's build.",
-        role: "review",
-        mode: "async",
-        clientRequestId: "review-own",
-      });
-      expect(result.isError, JSON.stringify(result.content)).toBe(false);
-      const parent = yield* a.orchestrator.getThreadProjection(parentThreadId);
-      expect(parent.subagents[0]).toMatchObject({
-        providerInstanceId: instanceId,
-        model: "gpt-5.5",
-      });
-    }),
-  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
-);
-
-it.effect("a role row another project here cannot run names that project", () =>
+it.effect("a task in another project here is refused a provider that project turns off", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const offers = yield* SubscriptionRef.make<
@@ -4654,7 +4614,6 @@ it.effect("a role row another project here cannot run names that project", () =>
       yield* a.settings.updateSettings({
         projectSettingsOverrides: {
           [otherProject]: {
-            agentRoleModels: { review: { instanceId, model: "gpt-5.5" } },
             providerInstances: { [instanceId]: { enabled: false } },
           },
         },
@@ -4670,7 +4629,7 @@ it.effect("a role row another project here cannot run names that project", () =>
       expect(result.isError).toBe(true);
       const [content] = result.content as ReadonlyArray<{ readonly text: string }>;
       expect(JSON.parse(content!.text).message).toContain(
-        'Project "Other" settings route role "review" to codex model gpt-5.5',
+        'Provider instance "codex" is disabled for project',
       );
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

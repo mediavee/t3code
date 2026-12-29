@@ -73,7 +73,6 @@ import {
   type OrchestratorMcpThreadWaitResult,
   orchestratorMcpQueueSendNext,
   literalTemplateRefusal,
-  type OrchestratorMcpTaskRole,
   type OrchestratorMcpFleetChild,
   type OrchestratorMcpFleetInput,
   type OrchestratorMcpFleetResult,
@@ -338,29 +337,6 @@ export class OrchestratorMcpService extends Context.Service<
 >()("t3/mcp/OrchestratorMcpService") {}
 
 export const isThreadManagementError = Schema.is(ThreadManagementService.ThreadManagementError);
-
-/** A role's project row applies only when the caller picked neither a provider nor a model. */
-function targetNamesNoModel(target: OrchestratorMcpTarget | undefined): boolean {
-  return (
-    target?.providerInstanceId === undefined &&
-    target?.driverKind === undefined &&
-    target?.model === undefined
-  );
-}
-
-function roleRoutedTarget(
-  target: OrchestratorMcpTarget | undefined,
-  roleModel: ModelSelection,
-): OrchestratorMcpTarget {
-  return {
-    ...target,
-    providerInstanceId: roleModel.instanceId,
-    model: roleModel.model,
-    ...(target?.options === undefined && roleModel.options !== undefined
-      ? { options: roleModel.options }
-      : {}),
-  };
-}
 
 function failure(code: OrchestratorMcpFailure["code"], message: string): OrchestratorMcpFailure {
   return new OrchestratorMcpFailure({ code, message });
@@ -2342,17 +2318,6 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(threadManagementFailure));
 
-  const projectRoleModel = Effect.fn("OrchestratorMcpService.projectRoleModel")(function* (
-    projectId: ProjectId,
-    role: OrchestratorMcpTaskRole | undefined,
-  ) {
-    if (role === undefined) return undefined;
-    const settings = yield* serverSettings.getSettings.pipe(
-      Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
-    );
-    return resolveProjectSettings(settings, projectId).settings.agentRoleModels[role];
-  });
-
   const resolveTargetRechecking = (
     input: Parameters<typeof resolveTarget>[0] & { readonly cwd: string | undefined },
   ) => {
@@ -3810,21 +3775,6 @@ const make = Effect.gen(function* () {
       const searchTerms = foldSearchText(input.search ?? "")
         .split(/\s+/)
         .filter(Boolean);
-      const roleModels =
-        parent === undefined
-          ? []
-          : Object.entries(callerSettings.agentRoleModels).flatMap(([role, selection]) =>
-              selection === undefined
-                ? []
-                : [
-                    {
-                      role: role as OrchestratorMcpTaskRole,
-                      providerInstanceId: selection.instanceId,
-                      model: selection.model,
-                      ...(selection.options === undefined ? {} : { options: selection.options }),
-                    },
-                  ],
-            );
       return {
         parentThreadId: parent?.thread.id ?? null,
         inheritedProviderInstanceId: inherited?.instanceId ?? null,
@@ -3839,7 +3789,6 @@ const make = Effect.gen(function* () {
           ) ?? [],
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
-        ...(roleModels.length === 0 ? {} : { roleModels }),
         providers: providers.map((provider) => {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
           const constraints = providerConstraints(
@@ -3985,20 +3934,9 @@ const make = Effect.gen(function* () {
         operation: targetProject === undefined ? "delegate-task" : "delegate-project-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
-      // The child runs in the target project, so that project's table routes its role.
-      const roleModel = targetNamesNoModel(input.target)
-        ? yield* projectRoleModel(targetProject?.id ?? parent.thread.projectId, input.role)
-        : undefined;
-      const roleRoutingFailure = (error: OrchestratorMcpFailure) =>
-        roleModel === undefined || error.code === "orchestration_error"
-          ? error
-          : failure(
-              error.code,
-              `${targetProject === undefined ? "Project" : `Project "${targetProject.title}"`} settings route role "${input.role}" to ${roleModel.instanceId} model ${roleModel.model}, which cannot run: ${error.message} Fix that row in the project's settings, or pass target.model.`,
-            );
       const target = yield* resolveTargetRechecking({
         parent,
-        target: roleModel === undefined ? input.target : roleRoutedTarget(input.target, roleModel),
+        target: input.target,
         providers,
         cwd:
           targetProject === undefined
@@ -4008,7 +3946,7 @@ const make = Effect.gen(function* () {
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
         skipAdvertisedModelCheck: isRetryOfAcceptedDelegation,
-      }).pipe(Effect.mapError(roleRoutingFailure));
+      });
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -4082,7 +4020,7 @@ const make = Effect.gen(function* () {
             .pipe(
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
-                  ? roleRoutingFailure(threadManagementFailure(error))
+                  ? threadManagementFailure(error)
                   : failure(
                       "orchestration_error",
                       `Unable to start the task in project "${targetProject.title}": ${error.message}`,
@@ -4236,7 +4174,7 @@ const make = Effect.gen(function* () {
             .pipe(
               Effect.mapError((error) =>
                 error._tag === "ThreadManagementProviderInstanceDisabledError"
-                  ? roleRoutingFailure(threadManagementFailure(error))
+                  ? threadManagementFailure(error)
                   : failure(
                       "orchestration_error",
                       `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,

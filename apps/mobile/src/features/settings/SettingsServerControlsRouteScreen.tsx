@@ -60,8 +60,6 @@ import {
   revokeToolApprovalWrites,
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
-import { StandingInstructionsSettings } from "./components/StandingInstructionsSettings";
-import { agentMemoryCeilingChoices, agentMemoryCeilingSupported } from "./agent-settings.logic";
 import { Button } from "../../components/ui/Button";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
@@ -81,7 +79,6 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "enableAgentBrowserAccess",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
-    "standingInstructions",
   ],
   "source-control": ["defaultAutoPull", "removeAgentCreditsOnMerge"],
   worktrees: [
@@ -555,13 +552,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onValueChange={(value) => write({ autoRetryTransientFailures: value })}
                   />
                 </SettingsSection>
-                <StandingInstructionsSettings
-                  key={targetsKey}
-                  value={uniform("standingInstructions")}
-                  disabled={disabledFor("standingInstructions")}
-                  footer={managed("standingInstructions")}
-                  onChange={write}
-                />
               </>
             ) : null}
 
@@ -746,16 +736,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                 {!projectSelected ? (
                   <AgentFeedbackSection targets={selectedTargets} writable={writableEnvironments} />
                 ) : null}
-                <AgentMemorySection
-                  value={uniform("agentMemoryMaxGiB")}
-                  mixed={isMixed("agentMemoryMaxGiB")}
-                  pending={pendingWrites > 0}
-                  projectSelected={projectSelected}
-                  supported={agentMemoryCeilingSupported(targets)}
-                  managedReason={managed("agentMemoryMaxGiB")}
-                  disabled={disabledFor("agentMemoryMaxGiB")}
-                  onChange={(agentMemoryMaxGiB) => write({ agentMemoryMaxGiB })}
-                />
                 <SettingsSection
                   title={gt`Secrets in tool output`}
                   trailing={
@@ -880,47 +860,6 @@ function AgentFeedbackSection({
         </T>
       </Text>
     </View>
-  );
-}
-
-function AgentMemorySection(props: {
-  readonly value: number | null;
-  readonly mixed: boolean;
-  readonly pending: boolean;
-  readonly projectSelected: boolean;
-  readonly supported: boolean;
-  readonly managedReason: string | undefined;
-  readonly disabled: boolean;
-  readonly onChange: (gib: number | null) => void;
-}) {
-  const gt = useGT();
-  const footer = !props.supported
-    ? gt`Available on Linux servers, where agents run in systemd scopes.`
-    : props.projectSelected
-      ? gt`Environment-wide setting. Select All projects to change it.`
-      : (props.managedReason ??
-        gt`Memory each agent and the commands it runs can use, without swap, before the system stops it.`);
-  return (
-    <SettingsSection
-      title={gt`Agent memory ceiling`}
-      footer={footer}
-      trailing={
-        !props.pending && props.mixed ? (
-          <MixedValuesLabel projectSelected={props.projectSelected} />
-        ) : null
-      }
-    >
-      {agentMemoryCeilingChoices(props.mixed ? null : props.value).map((gib, index) => (
-        <SettingsChoiceRow
-          key={gib ?? "off"}
-          label={gib === null ? gt`No ceiling` : gt`${{ gib }} GiB`}
-          selected={!props.mixed && props.value === gib}
-          separated={index > 0}
-          disabled={props.disabled || !props.supported}
-          onPress={() => props.onChange(gib)}
-        />
-      ))}
-    </SettingsSection>
   );
 }
 
