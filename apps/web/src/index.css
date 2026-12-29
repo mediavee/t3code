@@ -738,113 +738,40 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-@keyframes visible-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @utility visible-animate-spin {
-  animation: visible-spin 1s steps(24, end) infinite;
+  animation: var(--animate-spin);
   animation-play-state: var(--visible-animation-state, paused);
   will-change: var(--visible-animation-will-change, auto);
 }
 
-/* Unlayered so animation-play-state overrides @layer utilities animation shorthands. */
-:where([class*="animate-status-pulse"], [class*="animate-status-ping"]) {
-  animation-play-state: var(--visible-animation-state, running);
-}
-
-/* Skip GPU backdrop blur passes when glass opacity is already 100% opaque. */
-:root[data-glass-opaque="true"] {
-  --glass-blur: 0px !important;
-  --glass-saturation: 1 !important;
-}
-
-:root[data-glass-opaque="true"]
-  :where(
-    .surface-glass,
-    .alert-glass,
-    .dialog-glass,
-    .dropdown-glass,
-    [class*="backdrop-blur-(--glass-blur)"]
-  ),
-:root[data-glass-opaque="true"] [class*="before:backdrop-blur-(--glass-blur)"]::before {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-/* Pause infinite animations and disable GPU backdrop blur passes while unfocused, hidden, or on battery. */
-:root[data-window-blurred="true"],
-:root[data-on-battery="true"] {
-  --glass-blur: 0px !important;
+/* On battery, drop backdrop blur and decorative motion; loading spinners keep turning. Unlayered and
+   !important so it wins over utilities and the inline glass settings. */
+:root[data-on-battery] {
+  --glass-backdrop-filter: none !important;
   --glass-opacity: 100% !important;
-  --glass-saturation: 1 !important;
 }
 
-:root[data-window-blurred="true"]
-  :where(
-    [class*="animate-status-pulse"],
-    [class*="animate-status-ping"],
-    [class*="animate-pulse"]
-  ) {
-  animation: none !important;
-}
-
-:root[data-window-blurred="true"]
-  :where(
-    [class*="animate-skeleton"],
-    [class*="animate-spin"],
-    [class*="animate-ping"],
-    [class*="animate-bounce"],
-    [class*="visible-animate-spin"],
-    [class*="live-activity-focus"]
-  ) {
-  animation-play-state: paused !important;
-}
-
-/* On battery power, disable cosmetic pulses/shimmers at full contrast while keeping focused loading spinners responsive. */
-:root[data-on-battery="true"]
-  :where(
-    [class*="animate-status-pulse"],
-    [class*="animate-status-ping"],
-    [class*="animate-pulse"]
-  ) {
-  animation: none !important;
-  will-change: auto !important;
-}
-
-:root[data-on-battery="true"] :where([class*="animate-skeleton"], [class*="live-activity-focus"]) {
-  animation-play-state: paused !important;
-  will-change: auto !important;
-}
-
-:root[data-on-battery="true"] .live-activity-focus {
-  opacity: 0 !important;
-}
-
-:root[data-window-blurred="true"]
-  :where(
-    .surface-glass,
-    .alert-glass,
-    .dialog-glass,
-    .dialog-backdrop,
-    .dropdown-glass,
-    [class*="backdrop-blur"]
-  ),
-:root[data-window-blurred="true"] [class*="before:backdrop-blur"]::before,
-:root[data-on-battery="true"]
-  :where(
-    .surface-glass,
-    .alert-glass,
-    .dialog-glass,
-    .dialog-backdrop,
-    .dropdown-glass,
-    [class*="backdrop-blur"]
-  ),
-:root[data-on-battery="true"] [class*="before:backdrop-blur"]::before {
+:root[data-on-battery] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+:root[data-on-battery]
+  :where(
+    [class*="animate-status-pulse"],
+    [class*="animate-status-ping"],
+    [class*="animate-pulse"]
+  ) {
+  animation: none !important;
+}
+
+:root[data-on-battery] :where([class*="animate-skeleton"], [class*="live-activity-focus"]) {
+  animation-play-state: paused !important;
+  will-change: auto !important;
+}
+
+:root[data-on-battery] .live-activity-focus {
+  opacity: 0 !important;
 }
 
 @keyframes live-activity-focus {

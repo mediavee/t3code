@@ -17,8 +17,6 @@ import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-import * as PubSub from "effect/PubSub";
-import * as Stream from "effect/Stream";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import {
@@ -165,8 +163,6 @@ export class DesktopAppSettings extends Context.Service<
     readonly load: Effect.Effect<DesktopSettings>;
     readonly get: Effect.Effect<DesktopSettings>;
     readonly getPreferences: Effect.Effect<DesktopSettings>;
-    /** What `get` returns after each change. */
-    readonly changes: Stream.Stream<DesktopSettings>;
     readonly setCustomFrontend: (
       frontend: CustomFrontend | null,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
@@ -513,7 +509,6 @@ export const make = Effect.gen(function* () {
     settings: environment.defaultDesktopSettings,
     windowsForLaunch: false,
   });
-  const changePubSub = yield* PubSub.unbounded<DesktopSettings>();
   // Writing over a settings file we could not read would erase the preferences it holds.
   const persistenceEnabled = yield* Ref.make(true);
 
@@ -522,7 +517,6 @@ export const make = Effect.gen(function* () {
   const get = Effect.map(SynchronizedRef.get(settingsRef), ({ settings, windowsForLaunch }) =>
     windowsForLaunch ? applyWslWindowsFallback(settings) : settings,
   );
-  const publishChange = Effect.flatMap(get, (settings) => PubSub.publish(changePubSub, settings));
 
   const persist = (
     update: (settings: DesktopSettings) => DesktopSettings,
@@ -558,12 +552,11 @@ export const make = Effect.gen(function* () {
           { settings: nextSettings, windowsForLaunch },
         ] as const),
       );
-    }).pipe(Effect.tap((change) => (change.changed ? publishChange : Effect.void)));
+    });
 
   return DesktopAppSettings.of({
     get,
     getPreferences,
-    changes: Stream.fromPubSub(changePubSub),
     load: Effect.gen(function* () {
       const settings = yield* readSettings(
         fileSystem,
@@ -582,7 +575,6 @@ export const make = Effect.gen(function* () {
         ),
       );
       yield* SynchronizedRef.set(settingsRef, { settings, windowsForLaunch: false });
-      yield* publishChange;
       return settings;
     }).pipe(Effect.withSpan("desktop.settings.load")),
     setMainWindowBounds: Effect.fn("desktop.settings.setMainWindowBounds")(
@@ -647,14 +639,11 @@ export const make = Effect.gen(function* () {
         settingsChange(next, next !== state.settings),
         { settings: next, windowsForLaunch: false },
       ] as const;
-    }).pipe(
-      Effect.tap(publishChange),
-      Effect.withSpan("desktop.settings.applyWslWindowsFallbackInMemory"),
-    ),
+    }).pipe(Effect.withSpan("desktop.settings.applyWslWindowsFallbackInMemory")),
     useWindowsForLaunch: SynchronizedRef.update(settingsRef, (state) => ({
       ...state,
       windowsForLaunch: true,
-    })).pipe(Effect.tap(publishChange), Effect.asVoid),
+    })),
   });
 });
 
@@ -672,13 +661,6 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         SynchronizedRef.get(settingsRef),
         (state) => state.settings,
       );
-      const get = Effect.map(SynchronizedRef.get(settingsRef), ({ settings, windowsForLaunch }) =>
-        windowsForLaunch ? applyWslWindowsFallback(settings) : settings,
-      );
-      const changePubSub = yield* PubSub.unbounded<DesktopSettings>();
-      const publishChange = Effect.flatMap(get, (settings) =>
-        PubSub.publish(changePubSub, settings),
-      );
       const update = (
         f: (settings: DesktopSettings) => DesktopSettings,
         mode: "settings" | "wsl-mode" = "settings",
@@ -693,12 +675,13 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
             settingsChange(nextSettings, true),
             { settings: nextSettings, windowsForLaunch },
           ] as const;
-        }).pipe(Effect.tap((change) => (change.changed ? publishChange : Effect.void)));
+        });
 
       return DesktopAppSettings.of({
-        get,
+        get: Effect.map(SynchronizedRef.get(settingsRef), ({ settings, windowsForLaunch }) =>
+          windowsForLaunch ? applyWslWindowsFallback(settings) : settings,
+        ),
         getPreferences,
-        changes: Stream.fromPubSub(changePubSub),
         load: SynchronizedRef.modify(
           settingsRef,
           (state) =>
@@ -751,11 +734,11 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
             settingsChange(next, next !== state.settings),
             { settings: next, windowsForLaunch: false },
           ] as const;
-        }).pipe(Effect.tap(publishChange)),
+        }),
         useWindowsForLaunch: SynchronizedRef.update(settingsRef, (state) => ({
           ...state,
           windowsForLaunch: true,
-        })).pipe(Effect.tap(publishChange), Effect.asVoid),
+        })),
       });
     }),
   );

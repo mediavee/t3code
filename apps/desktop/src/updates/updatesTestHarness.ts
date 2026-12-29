@@ -9,7 +9,6 @@ import * as PlatformError from "effect/PlatformError";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as Stream from "effect/Stream";
 
 import * as DesktopAlwaysOn from "../backend/DesktopAlwaysOn.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
@@ -189,7 +188,6 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
       restartScheduled: false,
     })),
     waitForReady: () => Effect.succeed(true),
-    changes: Stream.empty,
   };
   const layerBackend = DesktopBackendPool.layerTest(
     options.backendInstances ??
@@ -243,7 +241,6 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
           get: Effect.sync(() => testSettings),
           getPreferences: Effect.sync(() => testSettings),
           load: Effect.sync(() => testSettings),
-          changes: Stream.empty,
           setMainWindowBounds: () => Effect.die("unexpected main window bounds update"),
           setServerExposureMode: () => Effect.die("unexpected server exposure update"),
           setTailscaleServe: () => Effect.die("unexpected Tailscale Serve update"),

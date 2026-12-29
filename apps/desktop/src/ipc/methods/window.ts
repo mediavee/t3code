@@ -48,8 +48,6 @@ import * as WslImagePaste from "../../window/WslImagePaste.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
-import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import { m } from "../../i18n/messages.ts";
@@ -204,53 +202,16 @@ export const installPowerStateChangedForwarding = Effect.fn(
 )(function* () {
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
-  let lastSent = yield* powerMonitor.isOnBatteryPower;
-  const powerStateSignals = yield* Queue.sliding<boolean | "refresh">(1);
+  const runFork = Effect.runForkWith(yield* Effect.context<never>());
+  const send = (onBattery: boolean) =>
+    electronWindow.sendAll(IpcChannels.POWER_STATE_CHANGED_CHANNEL, onBattery);
 
-  yield* powerMonitor.onSimpleEvent("on-battery", () => {
-    Queue.offerUnsafe(powerStateSignals, true);
-  });
-  yield* powerMonitor.onSimpleEvent("on-ac", () => {
-    Queue.offerUnsafe(powerStateSignals, false);
-  });
-  yield* powerMonitor.onSimpleEvent("resume", () => {
-    Queue.offerUnsafe(powerStateSignals, "refresh");
-  });
-  yield* Stream.fromQueue(powerStateSignals).pipe(
-    Stream.runForEach((signal) =>
-      Effect.gen(function* () {
-        const next = signal === "refresh" ? yield* powerMonitor.isOnBatteryPower : signal;
-        if (next === lastSent) return;
-        lastSent = next;
-        yield* electronWindow.sendAll(IpcChannels.POWER_STATE_CHANGED_CHANNEL, next);
-      }),
-    ),
-    Effect.forkScoped({ startImmediately: true }),
-  );
-});
-
-const localEnvironmentSettingsKey = (settings: DesktopAppSettings.DesktopSettings): string =>
-  `${settings.localEnvironmentEnabled ? "1" : "0"}|${settings.wslBackendEnabled ? "1" : "0"}|${settings.wslOnly ? "1" : "0"}|${settings.wslDistro ?? ""}`;
-
-export const installLocalEnvironmentsChangedForwarding = Effect.fn(
-  "desktop.ipc.window.installLocalEnvironmentsChangedForwarding",
-)(function* () {
-  const pool = yield* DesktopBackendPool.DesktopBackendPool;
-  const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
-  const electronWindow = yield* ElectronWindow.ElectronWindow;
-  const notifyChanged = electronWindow.sendAll(IpcChannels.LOCAL_ENVIRONMENTS_CHANGED_CHANNEL);
-  const initialSettingsKey = localEnvironmentSettingsKey(yield* appSettings.get);
-  const settingsChanges = Stream.concat(
-    Stream.make(initialSettingsKey),
-    appSettings.changes.pipe(Stream.map(localEnvironmentSettingsKey)),
-  ).pipe(Stream.changes, Stream.drop(1));
-  yield* pool.changes.pipe(
-    Stream.runForEach(() => notifyChanged),
-    Effect.forkScoped({ startImmediately: true }),
-  );
-  yield* settingsChanges.pipe(
-    Stream.runForEach(() => notifyChanged),
-    Effect.forkScoped({ startImmediately: true }),
+  yield* powerMonitor.onSimpleEvent("on-battery", () => void runFork(send(true)));
+  yield* powerMonitor.onSimpleEvent("on-ac", () => void runFork(send(false)));
+  // The power source can change while the machine sleeps.
+  yield* powerMonitor.onSimpleEvent(
+    "resume",
+    () => void runFork(Effect.flatMap(powerMonitor.isOnBatteryPower, send)),
   );
 });
 
