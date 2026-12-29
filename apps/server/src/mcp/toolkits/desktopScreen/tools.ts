@@ -120,7 +120,7 @@ export const ComputerClickTool = Tool.make("computer_click", {
     displayId: Schema.optionalKey(DesktopDisplayId),
     screenshot: Schema.optionalKey(Schema.Boolean),
     delayMs: Schema.optionalKey(Schema.Finite).annotate({
-      description: "Wait ms before screenshot (default 150, 0-10000).",
+      description: "Wait ms after action (0-10000; 150 if screenshot)",
     }),
   }),
   success: ComputerActionOutput,

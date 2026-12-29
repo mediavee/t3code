@@ -39,14 +39,9 @@ else
   JPEG_LINK=(-ljpeg)
 fi
 
-XSHM_FLAGS=()
-if [ -f /usr/include/X11/extensions/XShm.h ] && [ -f /usr/include/sys/shm.h ]; then
-  XSHM_FLAGS=(-DHAVE_XSHM -lXext)
-fi
-
 "$CC" -O2 -Wall -Wextra -std=c99 \
   "$SCRIPT_DIR/main.c" \
-  -lX11 -lXtst "${XSHM_FLAGS[@]}" "${JPEG_LINK[@]}" -lpthread \
+  -lX11 -lXtst "${JPEG_LINK[@]}" -lpthread \
   -o "$OUTPUT"
 
 chmod 0755 "$OUTPUT"

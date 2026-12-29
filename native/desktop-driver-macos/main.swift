@@ -249,6 +249,13 @@ private final class DisplayCache: @unchecked Sendable {
     let wasCached = !cachedDisplays.isEmpty
     let list = wasCached ? cachedDisplays : (try await refresh())
 
+    if wasCached, let requestedId = displayId,
+      !list.contains(where: { String($0.displayID) == requestedId })
+    {
+      invalidate()
+      return try await resolve(displayId: displayId, forceRefresh: true)
+    }
+
     let targetDisplay =
       list.first(where: { displayId != nil && String($0.displayID) == displayId! })
       ?? list.first(where: { $0.displayID == CGMainDisplayID() })
@@ -259,6 +266,20 @@ private final class DisplayCache: @unchecked Sendable {
         code: 2,
         userInfo: [NSLocalizedDescriptionKey: "No captureable display found."]
       )
+    }
+
+    // Main thread blocks on readLine without a RunLoop, so reconfiguration callbacks may not fire;
+    // verify the cached display is still online with the same logical bounds.
+    if wasCached {
+      let bounds = CGDisplayBounds(display.displayID)
+      let currentW = Int(bounds.size.width.rounded())
+      let currentH = Int(bounds.size.height.rounded())
+      if CGDisplayIsOnline(display.displayID) == 0 || currentW != display.width
+        || currentH != display.height
+      {
+        invalidate()
+        return try await resolve(displayId: displayId, forceRefresh: true)
+      }
     }
 
     if let existingFilter = lock.withLock({ filters[display.displayID] }) {
@@ -313,12 +334,9 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
   private var quality = 60
   private var logicalWidth = 1280
   private var logicalHeight = 800
-  private var minIntervalNs: UInt64 = 55_000_000
-  private var lastFrameNs: UInt64 = 0
   private var lastFrameHash: UInt64 = 0
   private var hasLastFrameHash = false
   private var generation: UInt64 = 0
-  private var encoding = false
 
   func start(
     displayId: String,
@@ -357,8 +375,6 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
         self.quality = quality
         self.logicalWidth = display.width
         self.logicalHeight = display.height
-        self.minIntervalNs = UInt64(1_000_000_000 / clampedFps)
-        self.lastFrameNs = 0
         self.lastFrameHash = 0
         self.hasLastFrameHash = false
         self.generation &+= 1
@@ -432,28 +448,14 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
     }
     guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-    let now = DispatchTime.now().uptimeNanoseconds
-    lock.lock()
-    if encoding || (hasLastFrameHash && now - lastFrameNs < minIntervalNs) {
-      lock.unlock()
-      return
+    // SCStream enforces minimumFrameInterval and delivers serially on self.queue; do not drop
+    // frames by post-encode timestamp or the final frame of a change burst can be lost.
+    let (gen, prevHash, hasPrev, maxW, maxH, q, lw, lh) = lock.withLock {
+      (generation, lastFrameHash, hasLastFrameHash, maxWidth, maxHeight, quality, logicalWidth, logicalHeight)
     }
-    encoding = true
-    let gen = generation
-    let prevHash = lastFrameHash
-    let hasPrev = hasLastFrameHash
-    let maxW = maxWidth
-    let maxH = maxHeight
-    let q = quality
-    let lw = logicalWidth
-    let lh = logicalHeight
-    lock.unlock()
 
     let hash = hashPixelBuffer(pixelBuffer)
     if hasPrev && hash == prevHash {
-      lock.lock()
-      encoding = false
-      lock.unlock()
       return
     }
 
@@ -462,11 +464,9 @@ private final class ScreenStreamController: NSObject, SCStreamOutput, SCStreamDe
     )
 
     let shouldSend = lock.withLock { () -> Bool in
-      encoding = false
       guard generation == gen, encoded != nil else { return false }
       lastFrameHash = hash
       hasLastFrameHash = true
-      lastFrameNs = DispatchTime.now().uptimeNanoseconds
       return true
     }
 
@@ -1059,7 +1059,7 @@ private func handleCommand(_ cmd: [String: Any]) async {
       let displayId = cmd["displayId"] as? String
       let maxWidth = (cmd["maxWidth"] as? Int) ?? 1280
       let maxHeight = (cmd["maxHeight"] as? Int) ?? 800
-      let quality = (cmd["quality"] as? Int) ?? 60
+      let quality = (cmd["quality"] as? Int) ?? 75
       let frame = try await captureSingleFrame(
         displayId: displayId, maxWidth: maxWidth, maxHeight: maxHeight, quality: quality
       )

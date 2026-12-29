@@ -36,8 +36,12 @@ const formatScreenshotFields = (result: DesktopScreenService.AgentScreenshotResu
   },
 });
 
-const formatActionOutput = (result: DesktopScreenService.AgentScreenshotResult | undefined) =>
-  result ? { ok: true as const, ...formatScreenshotFields(result) } : { ok: true as const };
+const formatActionOutput = (result: DesktopScreenService.AgentActionResult) =>
+  result.screenshot
+    ? { ok: true as const, ...formatScreenshotFields(result.screenshot) }
+    : result.note
+      ? { ok: true as const, note: result.note }
+      : { ok: true as const };
 
 export const layerStandard = McpToolAccess.toLayer(DesktopScreenStandardToolkit, {
   computer_screen_info: McpToolAccess.actsAsCaller((input) =>

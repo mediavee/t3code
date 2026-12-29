@@ -46,6 +46,8 @@ const makeTestEnv = (options?: {
   readonly idleShutdownDelay?: "50 millis" | "60 seconds";
   readonly mode?: "physical" | "virtual";
   readonly failStartStream?: boolean;
+  readonly failCaptureAfter?: number;
+  readonly failMouse?: boolean;
 }) => {
   let settings: ServerSettings = {
     ...DEFAULT_SERVER_SETTINGS,
@@ -116,9 +118,20 @@ const makeTestEnv = (options?: {
               : Effect.void,
           stopStream: Effect.void,
           captureFrame: (opts) =>
-            Effect.sync(() => {
+            Effect.suspend(() => {
+              if (
+                options?.failCaptureAfter !== undefined &&
+                captureCount >= options.failCaptureAfter
+              ) {
+                return Effect.fail(
+                  new DesktopScreenDriverError({
+                    operation: "captureFrame",
+                    message: "simulated capture failure",
+                  }),
+                );
+              }
               captureCount += 1;
-              return {
+              return Effect.succeed({
                 data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
                 displayId: opts.displayId,
                 // Simulate a 1920x1080 logical display downscaled to 1280x720 image pixels.
@@ -127,12 +140,19 @@ const makeTestEnv = (options?: {
                 logicalWidth: 1920,
                 logicalHeight: 1080,
                 capturedAtMs: 0,
-              };
+              });
             }),
           mouse: (cmd) =>
-            Effect.sync(() => {
-              mouseCalls.push(cmd);
-            }),
+            options?.failMouse
+              ? Effect.fail(
+                  new DesktopScreenDriverError({
+                    operation: "mouse",
+                    message: "simulated mouse failure",
+                  }),
+                )
+              : Effect.sync(() => {
+                  mouseCalls.push(cmd);
+                }),
           drag: (cmd) =>
             Effect.sync(() => {
               dragCalls.push(cmd);
@@ -566,39 +586,152 @@ describe("DesktopScreenService", () => {
     }),
   );
 
-  it.effect("aborts settle delayMs immediately without capturing when a human takes control", () =>
-    Effect.gen(function* () {
-      const env = makeTestEnv({ enabled: true });
-      yield* Effect.scoped(
-        Effect.gen(function* () {
+  it.effect(
+    "returns ok with a note when follow-up screenshot fails or is interrupted by human takeover, while action errors still fail",
+    () =>
+      Effect.gen(function* () {
+        // Case 1: Human takeover during settle delayMs after a completed click must return ok + note, not fail.
+        const takeoverEnv = makeTestEnv({ enabled: true });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const service = yield* DesktopScreenService;
+            yield* service.agentScreenshot("agent-1");
+            assert.strictEqual(takeoverEnv.getCaptureCount(), 1);
+
+            const viewer = yield* service.attachViewer({ canOperate: true });
+            const pendingFiber = yield* service
+              .agentMouse("agent-1", {
+                action: "click",
+                x: 640,
+                y: 360,
+                screenshot: true,
+                delayMs: 5_000,
+              })
+              .pipe(Effect.forkChild);
+
+            // Let the click complete and enter the 5s settle wait.
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            assert.strictEqual(takeoverEnv.mouseCalls.length, 1);
+            assert.strictEqual(takeoverEnv.getCaptureCount(), 1);
+
+            // Human takeover must resolve immediately without capturing and without failing the completed click.
+            yield* viewer.input({ type: "takeControl" });
+            const result = yield* Fiber.join(pendingFiber);
+            assert.isUndefined(result.screenshot);
+            assert.isDefined(result.note);
+            assert.include(result.note!, "Action completed");
+            assert.include(result.note!, "Do not repeat the action.");
+            assert.strictEqual(takeoverEnv.getCaptureCount(), 1);
+          }),
+        ).pipe(Effect.provide(takeoverEnv.serviceLayer));
+
+        // Case 2: Follow-up captureFrame driver error returns ok: true without image through MCP,
+        // while a failure of the mouse action itself still returns isError: true.
+        const captureFailEnv = makeTestEnv({ enabled: true, failCaptureAfter: 1 });
+        const callerThreadId = ThreadId.make("thread-mcp-capture-fail");
+        const mockThreads = layerThreadShell(() => "full-access");
+        const mcpLayer = McpHttpServer.layerDesktopScreenToolkit.pipe(
+          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+          Layer.provide(captureFailEnv.serviceLayer),
+          Layer.provide(mockThreads),
+        );
+
+        yield* Effect.gen(function* () {
+          const mcp = yield* McpServer.McpServer;
+          const mcpClient = McpSchema.McpServerClient.of({
+            clientId: 1,
+            clientCapabilities: {},
+            clientInfo: { name: "mcp-test", version: "1.0.0" },
+            protocolVersion: "2025-06-18",
+            initializePayload: {
+              protocolVersion: "2025-06-18",
+              capabilities: {},
+              clientInfo: { name: "mcp-test", version: "1.0.0" },
+            },
+            getClient: Effect.die("unused"),
+          });
+          const call = (name: string, args: Record<string, unknown>) =>
+            mcp.callTool({ name, arguments: args }).pipe(
+              Effect.provideService(McpSchema.McpServerClient, mcpClient),
+              Effect.provideService(McpInvocationContext.McpInvocationContext, {
+                environmentId: EnvironmentId.make("env-test"),
+                capabilities: new Set<never>(),
+                issuedAt: 0,
+                requestNamespace: "test",
+                thread: {
+                  threadId: callerThreadId,
+                  providerSessionId: "sess-1",
+                  providerInstanceId: ProviderInstanceId.make("codex"),
+                },
+                client: undefined,
+                desktopScreen: true,
+              }),
+            );
+
+          const initialShot = yield* call("computer_screenshot", {});
+          assert.isFalse(initialShot.isError === true);
+
+          const clickRes = yield* call("computer_click", {
+            x: 640,
+            y: 360,
+            screenshot: true,
+            delayMs: 0,
+          });
+          assert.isFalse(clickRes.isError === true, JSON.stringify(clickRes));
+          assert.strictEqual(clickRes.content.length, 1);
+          assert.strictEqual(clickRes.content[0]?.type, "text");
+          const parsed = JSON.parse(
+            clickRes.content[0]?.type === "text" ? clickRes.content[0].text : "{}",
+          ) as { readonly ok?: boolean; readonly note?: string };
+          assert.strictEqual(parsed.ok, true);
+          assert.include(parsed.note ?? "", "Action completed");
+          assert.include(parsed.note ?? "", "simulated capture failure");
+          assert.include(parsed.note ?? "", "Do not repeat the action.");
+          assert.strictEqual(captureFailEnv.mouseCalls.length, 1);
+        }).pipe(Effect.provide(mcpLayer));
+
+        const actionFailEnv = makeTestEnv({ enabled: true, failMouse: true });
+        yield* Effect.gen(function* () {
           const service = yield* DesktopScreenService;
           yield* service.agentScreenshot("agent-1");
-          assert.strictEqual(env.getCaptureCount(), 1);
-
-          const viewer = yield* service.attachViewer({ canOperate: true });
-          const pendingFiber = yield* service
+          const exit = yield* service
             .agentMouse("agent-1", {
               action: "click",
               x: 640,
               y: 360,
               screenshot: true,
-              delayMs: 5_000,
+              delayMs: 0,
             })
-            .pipe(Effect.forkChild);
-
-          // Let the click complete and enter the 5s settle wait.
-          yield* Effect.yieldNow;
-          yield* Effect.yieldNow;
-          assert.strictEqual(env.mouseCalls.length, 1);
-          assert.strictEqual(env.getCaptureCount(), 1);
-
-          // Human takeover must resolve immediately and abort the pending screenshot.
-          yield* viewer.input({ type: "takeControl" });
-          const exit = yield* Fiber.await(pendingFiber);
+            .pipe(Effect.exit);
           assert.isTrue(Exit.isFailure(exit));
-          assert.strictEqual(env.getCaptureCount(), 1);
-        }),
-      ).pipe(Effect.provide(env.serviceLayer));
+        }).pipe(Effect.provide(actionFailEnv.serviceLayer));
+      }),
+  );
+
+  it.effect("honors delayMs after an action even when screenshot is not requested", () =>
+    Effect.gen(function* () {
+      const env = makeTestEnv({ enabled: true });
+      yield* Effect.gen(function* () {
+        const service = yield* DesktopScreenService;
+        yield* service.agentScreenshot("agent-1");
+        assert.strictEqual(env.getCaptureCount(), 1);
+
+        const pendingFiber = yield* service
+          .agentMouse("agent-1", { action: "click", x: 640, y: 360, delayMs: 250 })
+          .pipe(Effect.forkChild);
+
+        yield* Effect.yieldNow;
+        yield* Effect.yieldNow;
+        assert.strictEqual(env.mouseCalls.length, 1);
+        assert.isUndefined(pendingFiber.pollUnsafe());
+
+        yield* TestClock.adjust("250 millis");
+        const result = yield* Fiber.join(pendingFiber);
+        assert.isUndefined(result.screenshot);
+        assert.isUndefined(result.note);
+        assert.strictEqual(env.getCaptureCount(), 1);
+      }).pipe(Effect.provide(env.serviceLayer));
     }),
   );
 });

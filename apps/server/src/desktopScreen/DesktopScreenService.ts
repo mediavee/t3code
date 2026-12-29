@@ -46,7 +46,7 @@ const DEFAULT_QUALITY = 60;
 const DEFAULT_MAX_FPS = 18;
 const AGENT_SCREENSHOT_MAX_WIDTH = 1280;
 const AGENT_SCREENSHOT_MAX_HEIGHT = 800;
-const AGENT_SCREENSHOT_QUALITY = 60;
+const AGENT_SCREENSHOT_QUALITY = 75;
 const DEFAULT_ACTION_SCREENSHOT_DELAY_MS = 150;
 const MAX_AGENT_DELAY_MS = 10_000;
 
@@ -128,6 +128,11 @@ export interface AgentScreenshotResult {
   readonly logicalHeight: number;
 }
 
+export interface AgentActionResult {
+  readonly screenshot?: AgentScreenshotResult | undefined;
+  readonly note?: string | undefined;
+}
+
 export interface DesktopScreenServiceShape {
   readonly attachViewer: (
     options: AttachDesktopViewerOptions,
@@ -166,7 +171,7 @@ export interface DesktopScreenServiceShape {
       readonly screenshot?: boolean | undefined;
       readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<AgentScreenshotResult | undefined, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentDrag: (
     agentId: string,
     input: {
@@ -179,7 +184,7 @@ export interface DesktopScreenServiceShape {
       readonly screenshot?: boolean | undefined;
       readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<AgentScreenshotResult | undefined, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentScroll: (
     agentId: string,
     input: {
@@ -191,7 +196,7 @@ export interface DesktopScreenServiceShape {
       readonly screenshot?: boolean | undefined;
       readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<AgentScreenshotResult | undefined, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentKey: (
     agentId: string,
     input: {
@@ -200,7 +205,7 @@ export interface DesktopScreenServiceShape {
       readonly screenshot?: boolean | undefined;
       readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<AgentScreenshotResult | undefined, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
   readonly agentType: (
     agentId: string,
     input: {
@@ -208,7 +213,7 @@ export interface DesktopScreenServiceShape {
       readonly screenshot?: boolean | undefined;
       readonly delayMs?: number | undefined;
     },
-  ) => Effect.Effect<AgentScreenshotResult | undefined, DesktopScreenError>;
+  ) => Effect.Effect<AgentActionResult, DesktopScreenError>;
 }
 
 export class DesktopScreenService extends Context.Service<
@@ -1085,8 +1090,21 @@ export const makeLayer = (options?: {
           readonly delayMs?: number | undefined;
           readonly displayId?: DesktopDisplayId | undefined;
         },
-      ): Effect.Effect<AgentScreenshotResult | undefined, DesktopScreenError> => {
-        if (options.screenshot !== true) return Effect.undefined;
+      ): Effect.Effect<AgentActionResult> => {
+        // The input action has already been delivered; post-action wait/capture failures must not
+        // masquerade as a failed action and trick the agent into repeating a side-effecting click.
+        if (options.screenshot !== true) {
+          const waitMs = clampDelayMs(options.delayMs, 0);
+          if (waitMs <= 0) return Effect.succeed<AgentActionResult>({});
+          return sleepWithTakeoverGuard(agentId, waitMs).pipe(
+            Effect.as<AgentActionResult>({}),
+            Effect.catch((error) =>
+              Effect.succeed<AgentActionResult>({
+                note: `Action completed, but the post-action wait stopped early: ${error.message} Do not repeat the action.`,
+              }),
+            ),
+          );
+        }
         const waitMs = clampDelayMs(options.delayMs, DEFAULT_ACTION_SCREENSHOT_DELAY_MS);
         const targetDisplayId =
           options.displayId ??
@@ -1096,7 +1114,14 @@ export const makeLayer = (options?: {
         return agentScreenshot(agentId, {
           displayId: targetDisplayId,
           delayMs: waitMs,
-        });
+        }).pipe(
+          Effect.map((screenshot): AgentActionResult => ({ screenshot })),
+          Effect.catch((error) =>
+            Effect.succeed<AgentActionResult>({
+              note: `Action completed, but the follow-up screenshot failed: ${error.message} Do not repeat the action.`,
+            }),
+          ),
+        );
       };
 
       const agentMouse = Effect.fn("DesktopScreenService.agentMouse")(function* (

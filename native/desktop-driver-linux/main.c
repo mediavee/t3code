@@ -22,11 +22,6 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/XTest.h>
 #include <X11/keysym.h>
-#ifdef HAVE_XSHM
-#include <sys/ipc.h>
-#include <sys/shm.h>
-#include <X11/extensions/XShm.h>
-#endif
 
 #define PACKET_JSON 0x01
 #define PACKET_FRAME 0x02
@@ -34,7 +29,6 @@
 
 static pthread_mutex_t g_stdout_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_x11_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_mutex_t g_capture_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_stream_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_stream_cond;
 static bool g_stream_cond_ready = false;
@@ -55,18 +49,6 @@ static int g_stream_max_w = 1280;
 static int g_stream_max_h = 800;
 static int g_stream_quality = 60;
 static int g_stream_fps = 15;
-
-#ifdef HAVE_XSHM
-static struct {
-  bool checked;
-  bool supported;
-  bool attached;
-  XImage *img;
-  XShmSegmentInfo shminfo;
-  int width;
-  int height;
-} g_shm = {0};
-#endif
 
 static int x11_error_handler(Display *display, XErrorEvent *event) {
   (void)display;
@@ -297,95 +279,6 @@ static bool json_has_modifier(const char *json, const char *mod) {
   return found != NULL && found < end;
 }
 
-#ifdef HAVE_XSHM
-static void cleanup_shm_locked(void) {
-  if (!g_shm.attached) return;
-  if (g_display) {
-    XShmDetach(g_display, &g_shm.shminfo);
-    XSync(g_display, False);
-  }
-  if (g_shm.shminfo.shmaddr && g_shm.shminfo.shmaddr != (char *)-1) {
-    shmdt(g_shm.shminfo.shmaddr);
-  }
-  if (g_shm.img) {
-    XDestroyImage(g_shm.img);
-  }
-  memset(&g_shm.shminfo, 0, sizeof(g_shm.shminfo));
-  g_shm.img = NULL;
-  g_shm.attached = false;
-  g_shm.width = 0;
-  g_shm.height = 0;
-}
-
-static XImage *acquire_shm_image_locked(Window root, int src_w, int src_h) {
-  if (!g_shm.checked) {
-    g_shm.checked = true;
-    g_shm.supported = XShmQueryExtension(g_display) ? true : false;
-  }
-  if (!g_shm.supported) return NULL;
-
-  if (g_shm.attached && (g_shm.width != src_w || g_shm.height != src_h)) {
-    cleanup_shm_locked();
-  }
-
-  if (!g_shm.attached) {
-    XImage *img = XShmCreateImage(
-        g_display,
-        DefaultVisual(g_display, g_screen),
-        (unsigned int)DefaultDepth(g_display, g_screen),
-        ZPixmap,
-        NULL,
-        &g_shm.shminfo,
-        (unsigned int)src_w,
-        (unsigned int)src_h
-    );
-    if (!img) {
-      g_shm.supported = false;
-      return NULL;
-    }
-    int shmid = shmget(IPC_PRIVATE, (size_t)img->bytes_per_line * (size_t)img->height, IPC_CREAT | 0600);
-    if (shmid < 0) {
-      XDestroyImage(img);
-      g_shm.supported = false;
-      return NULL;
-    }
-    char *addr = (char *)shmat(shmid, 0, 0);
-    if (addr == (char *)-1) {
-      shmctl(shmid, IPC_RMID, 0);
-      XDestroyImage(img);
-      g_shm.supported = false;
-      return NULL;
-    }
-    g_shm.shminfo.shmid = shmid;
-    g_shm.shminfo.shmaddr = addr;
-    g_shm.shminfo.readOnly = False;
-    img->data = addr;
-    g_last_x11_error = 0;
-    Status attached = XShmAttach(g_display, &g_shm.shminfo);
-    XSync(g_display, False);
-    // Mark for immediate kernel reclamation once detached or if this process is killed.
-    shmctl(shmid, IPC_RMID, 0);
-    if (!attached || g_last_x11_error != 0) {
-      shmdt(addr);
-      XDestroyImage(img);
-      g_shm.supported = false;
-      return NULL;
-    }
-    g_shm.img = img;
-    g_shm.attached = true;
-    g_shm.width = src_w;
-    g_shm.height = src_h;
-  }
-
-  g_last_x11_error = 0;
-  if (!XShmGetImage(g_display, root, g_shm.img, 0, 0, AllPlanes) || g_last_x11_error != 0) {
-    cleanup_shm_locked();
-    return NULL;
-  }
-  return g_shm.img;
-}
-#endif
-
 static bool capture_x11_jpeg(
     int max_w,
     int max_h,
@@ -399,11 +292,9 @@ static bool capture_x11_jpeg(
     bool check_hash,
     uint64_t *in_out_hash
 ) {
-  pthread_mutex_lock(&g_capture_lock);
   pthread_mutex_lock(&g_x11_lock);
   if (!g_display) {
     pthread_mutex_unlock(&g_x11_lock);
-    pthread_mutex_unlock(&g_capture_lock);
     return false;
   }
   Window root = RootWindow(g_display, g_screen);
@@ -411,30 +302,19 @@ static bool capture_x11_jpeg(
   g_last_x11_error = 0;
   if (!XGetWindowAttributes(g_display, root, &attrs) || g_last_x11_error != 0) {
     pthread_mutex_unlock(&g_x11_lock);
-    pthread_mutex_unlock(&g_capture_lock);
     return false;
   }
   int src_w = attrs.width;
   int src_h = attrs.height;
-  bool using_shm = false;
-  XImage *img = NULL;
-#ifdef HAVE_XSHM
-  img = acquire_shm_image_locked(root, src_w, src_h);
-  if (img) using_shm = true;
-#endif
-  int x11_err = 0;
-  if (!img) {
-    g_last_x11_error = 0;
-    img = XGetImage(
-        g_display, root, 0, 0, (unsigned int)src_w, (unsigned int)src_h, AllPlanes, ZPixmap
-    );
-    x11_err = g_last_x11_error;
-  }
+  g_last_x11_error = 0;
+  XImage *img = XGetImage(
+      g_display, root, 0, 0, (unsigned int)src_w, (unsigned int)src_h, AllPlanes, ZPixmap
+  );
+  int x11_err = g_last_x11_error;
   pthread_mutex_unlock(&g_x11_lock);
 
   if (!img || x11_err != 0) {
-    if (img && !using_shm) XDestroyImage(img);
-    pthread_mutex_unlock(&g_capture_lock);
+    if (img) XDestroyImage(img);
     return false;
   }
 
@@ -448,8 +328,7 @@ static bool capture_x11_jpeg(
 
   int *sx_lut = (int *)malloc((size_t)dst_w * sizeof(int));
   if (!sx_lut) {
-    if (!using_shm) XDestroyImage(img);
-    pthread_mutex_unlock(&g_capture_lock);
+    XDestroyImage(img);
     return false;
   }
   for (int x = 0; x < dst_w; x++) {
@@ -490,8 +369,7 @@ static bool capture_x11_jpeg(
     }
     if (check_hash && *in_out_hash == hash) {
       free(sx_lut);
-      if (!using_shm) XDestroyImage(img);
-      pthread_mutex_unlock(&g_capture_lock);
+      XDestroyImage(img);
       *out_jpeg = NULL;
       *out_len = 0;
       return true;
@@ -502,8 +380,7 @@ static bool capture_x11_jpeg(
   uint8_t *scanline = (uint8_t *)malloc((size_t)dst_w * 3);
   if (!scanline) {
     free(sx_lut);
-    if (!using_shm) XDestroyImage(img);
-    pthread_mutex_unlock(&g_capture_lock);
+    XDestroyImage(img);
     return false;
   }
 
@@ -552,8 +429,7 @@ static bool capture_x11_jpeg(
 
   free(scanline);
   free(sx_lut);
-  if (!using_shm) XDestroyImage(img);
-  pthread_mutex_unlock(&g_capture_lock);
+  XDestroyImage(img);
 
   *out_jpeg = mem_buf;
   *out_len = (size_t)mem_size;
@@ -562,6 +438,20 @@ static bool capture_x11_jpeg(
   *out_logical_w = src_w;
   *out_logical_h = src_h;
   return true;
+}
+
+static void timespec_add_ms(struct timespec *ts, int ms) {
+  ts->tv_sec += ms / 1000;
+  ts->tv_nsec += (long)(ms % 1000) * 1000000L;
+  if (ts->tv_nsec >= 1000000000L) {
+    ts->tv_sec += 1;
+    ts->tv_nsec -= 1000000000L;
+  }
+}
+
+static bool timespec_reached(const struct timespec *now, const struct timespec *target) {
+  return now->tv_sec > target->tv_sec ||
+         (now->tv_sec == target->tv_sec && now->tv_nsec >= target->tv_nsec);
 }
 
 static void wake_stream_worker(void) {
@@ -593,6 +483,9 @@ static void *stream_loop(void *arg) {
 
     if (!running) break;
 
+    struct timespec capture_start;
+    clock_gettime(CLOCK_MONOTONIC, &capture_start);
+
     uint8_t *jpeg = NULL;
     size_t jpeg_len = 0;
     int pw = 0, ph = 0, lw = 0, lh = 0;
@@ -611,33 +504,40 @@ static void *stream_loop(void *arg) {
       }
     }
 
-    int base_ms = fps > 0 ? (1000 / fps) : 66;
+    int base_ms = fps > 0 ? ((1000 + fps - 1) / fps) : 67;
     if (base_ms < 33) base_ms = 33;
-    int wait_ms = base_ms;
-    // Step down poll frequency when static; input commands wake the worker immediately.
-    if (unchanged_streak >= 20) {
-      if (wait_ms < 400) wait_ms = 400;
-    } else if (unchanged_streak >= 8) {
-      if (wait_ms < 150) wait_ms = 150;
-    }
+    // Cap static-screen idle polling at 150 ms; input cancels idle backoff once base_ms elapses.
+    int wait_ms = (unchanged_streak >= 8 && base_ms < 150) ? 150 : base_ms;
+
+    struct timespec min_next = capture_start;
+    timespec_add_ms(&min_next, base_ms);
+    struct timespec target = capture_start;
+    timespec_add_ms(&target, wait_ms);
 
     pthread_mutex_lock(&g_stream_lock);
-    if (g_stream_running && !g_exiting && !g_stream_activity) {
+    while (g_stream_running && !g_exiting) {
+      if (g_stream_activity) {
+        g_stream_activity = false;
+        unchanged_streak = 0;
+        target = min_next;
+      }
+      struct timespec now;
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if (timespec_reached(&now, &target)) break;
       if (g_stream_cond_ready) {
-        struct timespec ts;
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        ts.tv_sec += wait_ms / 1000;
-        ts.tv_nsec += (long)(wait_ms % 1000) * 1000000L;
-        if (ts.tv_nsec >= 1000000000L) {
-          ts.tv_sec += 1;
-          ts.tv_nsec -= 1000000000L;
-        }
-        pthread_cond_timedwait(&g_stream_cond, &g_stream_lock, &ts);
+        pthread_cond_timedwait(&g_stream_cond, &g_stream_lock, &target);
       } else {
+        struct timespec rem = {
+            target.tv_sec - now.tv_sec,
+            target.tv_nsec - now.tv_nsec,
+        };
+        if (rem.tv_nsec < 0) {
+          rem.tv_sec -= 1;
+          rem.tv_nsec += 1000000000L;
+        }
         pthread_mutex_unlock(&g_stream_lock);
-        struct timespec ts = {wait_ms / 1000, (long)(wait_ms % 1000) * 1000000L};
-        nanosleep(&ts, NULL);
-        continue;
+        nanosleep(&rem, NULL);
+        pthread_mutex_lock(&g_stream_lock);
       }
     }
     pthread_mutex_unlock(&g_stream_lock);
@@ -906,7 +806,7 @@ static void handle_command(const char *line) {
   }
 
   if (strcmp(op, "captureFrame") == 0) {
-    long mw = 1280, mh = 800, q = 60;
+    long mw = 1280, mh = 800, q = 75;
     json_get_long(line, "maxWidth", &mw);
     json_get_long(line, "maxHeight", &mh);
     json_get_long(line, "quality", &q);
@@ -1313,14 +1213,9 @@ int main(int argc, char **argv) {
 
   stop_stream_worker();
   if (g_display) {
-    pthread_mutex_lock(&g_capture_lock);
     pthread_mutex_lock(&g_x11_lock);
-#ifdef HAVE_XSHM
-    cleanup_shm_locked();
-#endif
     release_all_x11_inputs_locked();
     pthread_mutex_unlock(&g_x11_lock);
-    pthread_mutex_unlock(&g_capture_lock);
     XCloseDisplay(g_display);
     g_display = NULL;
   }
